@@ -173,7 +173,11 @@ local function talk_key(down)
     end
   elseif not alt_chord then
     hl.timer(function()
+      local ws = hl.get_workspace(SPECIAL)
+      local here = hl.get_active_monitor()
+      local elsewhere = ws and ws.visible and ws.monitor and here and ws.monitor.name ~= here.name
       hl.dispatch(hl.dsp.workspace.toggle_special(CONSOLE))
+      if elsewhere then hl.dispatch(hl.dsp.workspace.toggle_special(CONSOLE)) end
     end, { timeout = AFTER_RELEASE_MS, type = "oneshot" })
   end
 end
