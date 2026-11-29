@@ -93,10 +93,8 @@ def windows_of(stream, clients):
 
 def reconcile():
     monitors = hypr_json("monitors")
-    clients = [c for c in hypr_json("clients") if c.get("mapped", True)]
     sinks = run_json("pactl", "-f", "json", "list", "sinks")
-    streams = run_json("pactl", "-f", "json", "list", "sink-inputs")
-    if not monitors or not sinks or not streams:
+    if not monitors or not sinks:
         return
     own = {}
     for monitor in monitors:
@@ -105,23 +103,35 @@ def reconcile():
             if sink:
                 own[monitor["id"]] = sink
     screen_sinks = {s["index"] for s in own.values()}
+    built_in = [s for s in sinks if s["index"] not in screen_sinks and s.get("properties", {}).get("device.bus") == "pci"
+                and "hdmi" not in s.get("name", "").lower()]
+    lid_open = any(m.get("name", "").startswith("eDP") for m in monitors)
     default_name = subprocess.run(["pactl", "get-default-sink"], capture_output=True, text=True).stdout.strip()
     default = next((s for s in sinks if s.get("name") == default_name), None)
-    if default is None or default["index"] in screen_sinks:
-        default = next((s for s in sinks if s["index"] not in screen_sinks and s.get("properties", {}).get("device.bus") == "pci"
-                        and "hdmi" not in s.get("name", "").lower()), default)
-    for stream in streams:
+    wanted = default
+    if not lid_open and own:
+        wanted = next(iter(own.values()))
+    elif lid_open and (default is None or default["index"] in screen_sinks) and built_in:
+        wanted = built_in[0]
+    if wanted is not None and (default is None or wanted["index"] != default["index"]):
+        subprocess.run(["pactl", "set-default-sink", wanted["name"]])
+        log(f"default output -> {wanted.get('description')}")
+        default = wanted
+    clients = [c for c in hypr_json("clients") if c.get("mapped", True)]
+    for stream in run_json("pactl", "-f", "json", "list", "sink-inputs"):
         found = windows_of(stream, clients)
-        if not found:
+        if found:
+            window = min(found, key=lambda c: c.get("focusHistoryID", 1 << 30))
+            target = own.get(window.get("monitor"), default)
+        elif not lid_open:
+            target = default
+        else:
             continue
-        window = min(found, key=lambda c: c.get("focusHistoryID", 1 << 30))
-        target = own.get(window.get("monitor"), default)
         if target is None or stream.get("sink") == target["index"]:
             continue
-        if stream.get("sink") not in screen_sinks and (default is None or stream.get("sink") != default["index"]):
-            continue
         moved = subprocess.run(["pactl", "move-sink-input", str(stream["index"]), target["name"]]).returncode == 0
-        log(f"{window.get('class')}: stream {stream['index']} -> {target.get('description')}" + ("" if moved else " (failed)"))
+        name = found[0].get("class") if found else stream.get("properties", {}).get("application.name", "stream")
+        log(f"{name}: stream {stream['index']} -> {target.get('description')}" + ("" if moved else " (failed)"))
 
 
 def main():
