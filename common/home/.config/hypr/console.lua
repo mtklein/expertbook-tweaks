@@ -77,8 +77,35 @@ fit(console_monitor())
 
 hl.on("monitor.layout_changed", function() refit() end)
 hl.on("monitor.focused", function() refit() end)
+local lowered = {}
+
+local function lower_pinned(showing)
+  if showing then
+    for _, window in ipairs(hl.get_windows()) do
+      if window.pinned and not lowered[window.address] then
+        lowered[window.address] = true
+        local target = "address:" .. window.address
+        local home = window.monitor and window.monitor.active_workspace
+        hl.dispatch(hl.dsp.window.pin({ window = target, action = "unset" }))
+        if home then hl.dispatch(hl.dsp.window.move({ window = target, workspace = tostring(home.id), follow = false })) end
+      end
+    end
+    return
+  end
+  for _, window in ipairs(hl.get_windows()) do
+    if lowered[window.address] and window.floating and not window.pinned then
+      hl.dispatch(hl.dsp.window.pin({ window = "address:" .. window.address, action = "set" }))
+    end
+  end
+  lowered = {}
+end
+
 hl.on("workspace.special_active", function(ws, mon)
   if ws and ws.name == SPECIAL then refit(mon) end
+  hl.timer(function()
+    local console = hl.get_workspace(SPECIAL)
+    lower_pinned(console ~= nil and console.visible)
+  end, { timeout = 1, type = "oneshot" })
 end)
 hl.on("workspace.move_to_monitor", function(ws, mon)
   if ws and ws.name == SPECIAL then refit(mon) end
