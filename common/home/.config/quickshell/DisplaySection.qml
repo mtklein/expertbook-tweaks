@@ -60,8 +60,7 @@ Column {
 
   function setOther(value) {
     var nits = Math.max(2, Math.pow(value, gamma) * otherLimit)
-    if (tied && measured && lidOpen) setLaptop(laptopPercent(nits) / 100)
-    else otherLevel.send(["hyprctl", "eval", "beside_set(" + nits.toFixed(1) + ")"])
+    otherLevel.send(["hyprctl", "eval", "beside_set(" + nits.toFixed(1) + ")"])
     settle.restart()
   }
 
@@ -182,65 +181,111 @@ Column {
     }
   }
 
-  Line {
-    visible: root.lidOpen
-    icon: "󰃠"
-    label: root.other ? "Laptop" : "Brightness"
-    value: root.percent / 100
-    note: root.measured && root.status.nits ? Math.round(root.status.nits) + " nits" : root.percent + "%"
-    onMoved: function(v) { root.setLaptop(v) }
+  readonly property bool pair: other !== null && lidOpen
+  property bool brightnessOpen: false
+  property bool whiteOpen: false
+
+  function tie(on) {
+    if (tied === on) return
+    tied = on
+    Quickshell.execDetached(["hyprctl", "eval", "beside_tie(" + (on ? "true" : "false") + ")"])
+  }
+
+  function tieWhite(on) {
+    if (whiteTied === on || !other) return
+    otherKelvin = on ? "tied" : String(kelvin)
+    Quickshell.execDetached(["white-point", "--screen", String(other.model), otherKelvin])
   }
 
   Line {
-    visible: root.other !== null
+    visible: root.lidOpen
     icon: "󰃠"
-    label: !root.other ? "" : (root.lidOpen ? String(root.other.model) : "Brightness")
+    label: "Brightness"
+    value: root.percent / 100
+    note: root.measured && root.status.nits ? Math.round(root.status.nits) + " nits" : root.percent + "%"
+    onMoved: function(v) {
+      if (root.pair) root.tie(true)
+      root.setLaptop(v)
+    }
+  }
+
+  Line {
+    visible: root.other !== null && !root.lidOpen
+    icon: "󰃠"
+    label: "Brightness"
     value: Math.pow(Math.max(0, root.otherNits) / root.otherLimit, 1 / root.gamma)
     note: Math.round(root.otherNits) + " nits"
     onMoved: function(v) { root.setOther(v) }
   }
 
   PanelRow {
-    visible: root.other !== null && root.lidOpen
-    icon: "󰌷"
-    label: "Same brightness on both screens"
-    strong: root.tied
-    note: root.tied ? "on" : "off"
-    onClicked: {
-      Quickshell.execDetached(["hyprctl", "eval", "beside_tie(" + (root.tied ? "false" : "true") + ")"])
-      settle.restart()
+    visible: root.pair
+    label: root.tied ? "Each screen" : "Each screen · set apart"
+    note: root.brightnessOpen ? "󰅃" : "󰅀"
+    onClicked: root.brightnessOpen = !root.brightnessOpen
+  }
+
+  Line {
+    visible: root.pair && root.brightnessOpen
+    label: "Laptop"
+    value: root.percent / 100
+    note: root.measured && root.status.nits ? Math.round(root.status.nits) + " nits" : root.percent + "%"
+    onMoved: function(v) {
+      root.tie(false)
+      root.setLaptop(v)
     }
   }
 
   Line {
-    visible: root.kelvin > 0 && root.lidOpen
-    icon: "󰔏"
-    label: root.other ? "Laptop" : "Colour temperature"
-    value: (root.kelvin - root.warmest) / (root.coolest - root.warmest)
-    note: root.kelvin + " K"
-    onMoved: function(v) { root.setWhite(v, false) }
+    visible: root.pair && root.brightnessOpen
+    label: root.other ? String(root.other.model) : ""
+    value: Math.pow(Math.max(0, root.otherNits) / root.otherLimit, 1 / root.gamma)
+    note: Math.round(root.otherNits) + " nits"
+    onMoved: function(v) {
+      root.tied = false
+      root.setOther(v)
+    }
   }
 
   Line {
-    visible: root.kelvin > 0 && root.other !== null
+    visible: root.kelvin > 0
     icon: "󰔏"
-    label: !root.other ? "" : (root.lidOpen ? String(root.other.model) : "Colour temperature")
-    readonly property int shown: root.whiteTied ? root.kelvin : (parseInt(root.otherKelvin) || root.kelvin)
-    value: (shown - root.warmest) / (root.coolest - root.warmest)
-    note: shown + " K"
-    onMoved: function(v) { root.setWhite(v, true) }
+    label: "Colour temperature"
+    value: (root.kelvin - root.warmest) / (root.coolest - root.warmest)
+    note: root.kelvin + " K"
+    onMoved: function(v) {
+      if (root.pair) root.tieWhite(true)
+      root.setWhite(v, false)
+    }
   }
 
   PanelRow {
-    visible: root.kelvin > 0 && root.other !== null && root.lidOpen
-    icon: "󰌷"
-    label: "Same colour temperature on both screens"
-    strong: root.whiteTied
-    note: root.whiteTied ? "on" : "off"
-    onClicked: {
-      var next = root.whiteTied ? String(root.kelvin) : "tied"
-      root.otherKelvin = next
-      Quickshell.execDetached(["white-point", "--screen", String(root.other.model), next])
+    visible: root.kelvin > 0 && root.pair
+    label: root.whiteTied ? "Each screen" : "Each screen · set apart"
+    note: root.whiteOpen ? "󰅃" : "󰅀"
+    onClicked: root.whiteOpen = !root.whiteOpen
+  }
+
+  Line {
+    visible: root.kelvin > 0 && root.pair && root.whiteOpen
+    label: "Laptop"
+    value: (root.kelvin - root.warmest) / (root.coolest - root.warmest)
+    note: root.kelvin + " K"
+    onMoved: function(v) {
+      root.tieWhite(false)
+      root.setWhite(v, false)
+    }
+  }
+
+  Line {
+    visible: root.kelvin > 0 && root.pair && root.whiteOpen
+    label: root.other ? String(root.other.model) : ""
+    readonly property int shown: root.whiteTied ? root.kelvin : (parseInt(root.otherKelvin) || root.kelvin)
+    value: (shown - root.warmest) / (root.coolest - root.warmest)
+    note: shown + " K"
+    onMoved: function(v) {
+      root.tieWhite(false)
+      root.setWhite(v, true)
     }
   }
 }
