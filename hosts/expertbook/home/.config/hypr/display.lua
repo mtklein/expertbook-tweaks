@@ -92,7 +92,7 @@ local function white(nits)
   return whole, math.max(0.0001, math.min(1, nits / whole))
 end
 
-local beside = { name = "Apple Computer Inc Studio XDR", match = "desc:Apple Computer Inc Studio XDR", mode = "5120x2880@120.04", width = 5120, height = 2880, scale = 2, limit = 1000, white = read_number(state .. "beside-white", 1.0) }
+local beside = { name = "Apple Computer Inc Studio XDR", match = "desc:Apple Computer Inc Studio XDR", mode = "5120x2880@120.04", width = 5120, height = 2880, scale = 2, limit = edp_sdr_white, white = read_number(state .. "beside-white", 1.0) }
 
 function edp_hdr_level(level)
   local nits = level <= 0 and 0 or edp_sdr_white * level ^ edp_brightness_gamma
@@ -159,7 +159,7 @@ function beside_step(direction, fine, quiet)
   edp_hdr_level(level)
   if quiet ~= 1 and quiet ~= true then
     local percent = math.floor((nits / beside.limit) ^ (1 / edp_brightness_gamma) * 100 + 0.5)
-    hl.exec_cmd(string.format("qs ipc call osd pop brightness %d '%d nits'", percent, math.floor(nits + 0.5)))
+    hl.exec_cmd(string.format("qs ipc call osd pop brightness %d '%d%%'", percent, percent))
   end
 end
 
