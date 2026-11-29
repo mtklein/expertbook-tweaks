@@ -73,7 +73,7 @@ local function white(nits)
   return whole, math.max(0.0001, math.min(1, nits / whole))
 end
 
-local above = { match = "desc:Apple Computer Inc Studio XDR", mode = "5120x2880@120.04", width = 5120, height = 2880, scale = 2, white = 1.0 }
+local beside = { match = "desc:Apple Computer Inc Studio XDR", mode = "5120x2880@120.04", width = 5120, height = 2880, scale = 2, white = 1.0 }
 
 function edp_hdr_level(level)
   local nits = level <= 0 and 0 or edp_sdr_white * level ^ edp_brightness_gamma
@@ -85,10 +85,10 @@ function edp_hdr_level(level)
     sdrbrightness = remainder,
     sdr_min_luminance = 0,
   })
-  whole, remainder = white(nits * above.white)
+  whole, remainder = white(nits * beside.white)
   hl.monitor({
-    output = above.match, mode = above.mode, scale = above.scale,
-    position = string.format("%dx%d", math.floor((2880 / edp_scale - above.width / above.scale) / 2), -above.height / above.scale),
+    output = beside.match, mode = beside.mode, scale = beside.scale,
+    position = string.format("%dx%d", -beside.width / beside.scale, math.floor(1800 / edp_scale - beside.height / beside.scale)),
     bitdepth = 10, cm = "hdr",
     sdr_max_luminance = whole,
     sdrbrightness = remainder,
