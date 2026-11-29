@@ -7,6 +7,22 @@ Column {
   id: root
   property bool active: false
   property string testing: ""
+  readonly property int nameWidth: 150
+  readonly property var groups: {
+    var order = []
+    var found = {}
+    function slot(node) {
+      var name = Sound.title(node)
+      if (!found[name]) {
+        found[name] = { name: name, output: null, input: null }
+        order.push(found[name])
+      }
+      return found[name]
+    }
+    for (var i = 0; i < Sound.outputs.length; i++) slot(Sound.outputs[i]).output = Sound.outputs[i]
+    for (var j = 0; j < Sound.inputs.length; j++) slot(Sound.inputs[j]).input = Sound.inputs[j]
+    return order
+  }
   width: parent ? parent.width : 0
 
   Process {
@@ -15,123 +31,131 @@ Column {
   }
 
   Repeater {
-    model: Sound.outputs
-    Item {
-      id: output
+    model: root.groups
+    Column {
+      id: group
       required property var modelData
+      readonly property var output: modelData.output
+      readonly property var input: modelData.input
+      readonly property bool chosen: input !== null && Pipewire.defaultAudioSource === input
+      readonly property bool busy: input !== null && root.testing === input.name
       width: root.width
-      height: Theme.rowHeight
-      BarIcon {
-        id: speaker
-        height: parent.height
-        text: output.modelData.audio.muted ? "󰝟" : "󰕾"
-        opacity: output.modelData.audio.muted ? 0.45 : 1
-        MouseArea {
-          anchors.fill: parent
-          onClicked: Sound.toggleMuted()
-        }
-      }
-      BarText {
-        id: speakerName
-        anchors.left: speaker.right
-        anchors.verticalCenter: parent.verticalCenter
-        width: 120
-        elide: Text.ElideRight
-        text: Sound.title(output.modelData)
-      }
-      Slider {
-        anchors.left: speakerName.right
-        anchors.right: speakerLevel.left
-        anchors.rightMargin: 8
-        value: output.modelData.audio.volume
-        onMoved: function(v) {
-          Sound.setMuted(false)
-          output.modelData.audio.volume = v
-        }
-      }
-      BarText {
-        id: speakerLevel
-        anchors.right: parent.right
-        anchors.rightMargin: 8
-        anchors.verticalCenter: parent.verticalCenter
-        width: 34
-        horizontalAlignment: Text.AlignRight
-        color: Theme.dimText
-        text: Math.round(output.modelData.audio.volume * 100) + "%"
-      }
-    }
-  }
 
-  Repeater {
-    model: Sound.inputs
-    Item {
-      id: input
-      required property var modelData
-      readonly property bool chosen: Pipewire.defaultAudioSource === modelData
-      readonly property bool busy: root.testing === modelData.name
-      width: root.width
-      height: Theme.rowHeight
-
-      PwNodePeakMonitor {
-        id: meter
-        node: input.modelData
-        enabled: root.active
-      }
-
-      BarIcon {
-        id: mic
-        height: parent.height
-        text: input.modelData.audio.muted ? "󰍭" : "󰍬"
-        opacity: input.modelData.audio.muted ? 0.45 : 1
-        MouseArea {
-          anchors.fill: parent
-          onClicked: input.modelData.audio.muted = !input.modelData.audio.muted
+      Item {
+        visible: group.output !== null
+        width: parent.width
+        height: Theme.rowHeight
+        BarText {
+          x: 8
+          anchors.verticalCenter: parent.verticalCenter
+          width: root.nameWidth - 8
+          elide: Text.ElideRight
+          text: group.modelData.name
         }
-      }
-      BarText {
-        id: micName
-        anchors.left: mic.right
-        anchors.verticalCenter: parent.verticalCenter
-        width: 120
-        elide: Text.ElideRight
-        text: Sound.title(input.modelData)
-        color: input.chosen ? Theme.selected : Theme.barText
-        MouseArea {
-          anchors.fill: parent
-          onClicked: Pipewire.preferredDefaultAudioSource = input.modelData
-        }
-      }
-      Rectangle {
-        anchors.left: micName.right
-        anchors.right: test.left
-        anchors.rightMargin: 8
-        anchors.verticalCenter: parent.verticalCenter
-        height: 4
-        radius: 2
-        color: Theme.hover
-        Rectangle {
-          width: Math.max(0, Math.min(1, Math.sqrt(meter.peak || 0))) * parent.width
+        BarIcon {
+          id: speaker
+          x: root.nameWidth
           height: parent.height
-          radius: 2
-          color: input.chosen ? Theme.selected : Theme.dimText
+          text: group.output && group.output.audio.muted ? "󰝟" : "󰕾"
+          opacity: group.output && group.output.audio.muted ? 0.45 : 1
+          MouseArea {
+            anchors.fill: parent
+            onClicked: Sound.toggleMuted()
+          }
+        }
+        Slider {
+          anchors.left: speaker.right
+          anchors.right: level.left
+          anchors.rightMargin: 8
+          value: group.output ? group.output.audio.volume : 0
+          onMoved: function(v) {
+            Sound.setMuted(false)
+            group.output.audio.volume = v
+          }
+        }
+        BarText {
+          id: level
+          anchors.right: parent.right
+          anchors.rightMargin: 8
+          anchors.verticalCenter: parent.verticalCenter
+          width: 34
+          horizontalAlignment: Text.AlignRight
+          color: Theme.dimText
+          text: group.output ? Math.round(group.output.audio.volume * 100) + "%" : ""
         }
       }
-      BarText {
-        id: test
-        anchors.right: parent.right
-        anchors.rightMargin: 8
-        anchors.verticalCenter: parent.verticalCenter
-        width: 34
-        horizontalAlignment: Text.AlignRight
-        color: input.busy ? Theme.selected : Theme.dimText
-        text: input.busy ? "…" : "test"
-        MouseArea {
-          anchors.fill: parent
-          onClicked: {
-            if (root.testing !== "") return
-            root.testing = input.modelData.name
-            check.command = ["mic-check", input.modelData.name]
-            check.running = true
+
+      Item {
+        visible: group.input !== null
+        width: parent.width
+        height: Theme.rowHeight
+
+        PwNodePeakMonitor {
+          id: meter
+          node: group.input
+          enabled: root.active && group.input !== null
+        }
+
+        BarText {
+          visible: group.output === null
+          x: 8
+          anchors.verticalCenter: parent.verticalCenter
+          width: root.nameWidth - 8
+          elide: Text.ElideRight
+          text: group.modelData.name
+        }
+        BarIcon {
+          id: mic
+          x: root.nameWidth
+          height: parent.height
+          text: group.input && group.input.audio.muted ? "󰍭" : "󰍬"
+          color: group.chosen ? Theme.selected : Theme.barText
+          opacity: group.input && group.input.audio.muted ? 0.45 : 1
+          MouseArea {
+            anchors.fill: parent
+            onClicked: group.input.audio.muted = !group.input.audio.muted
+          }
+        }
+        Item {
+          anchors.left: mic.right
+          anchors.right: test.left
+          anchors.rightMargin: 8
+          height: parent.height
+          Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width
+            height: 4
+            radius: 2
+            color: Theme.hover
+            Rectangle {
+              width: Math.max(0, Math.min(1, Math.sqrt(meter.peak || 0))) * parent.width
+              height: parent.height
+              radius: 2
+              color: group.chosen ? Theme.selected : Theme.dimText
+            }
+          }
+          MouseArea {
+            anchors.fill: parent
+            onClicked: Pipewire.preferredDefaultAudioSource = group.input
+          }
+        }
+        BarText {
+          id: test
+          anchors.right: parent.right
+          anchors.rightMargin: 8
+          anchors.verticalCenter: parent.verticalCenter
+          width: 34
+          horizontalAlignment: Text.AlignRight
+          color: group.busy ? Theme.selected : Theme.dimText
+          text: group.busy ? "…" : "test"
+          MouseArea {
+            anchors.fill: parent
+            onClicked: {
+              if (root.testing !== "") return
+              root.testing = group.input.name
+              check.command = ["mic-check", group.input.name]
+              check.running = true
+            }
           }
         }
       }

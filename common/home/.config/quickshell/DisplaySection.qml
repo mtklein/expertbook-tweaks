@@ -157,7 +157,7 @@ Column {
       id: name
       anchors.left: glyph.right
       anchors.verticalCenter: parent.verticalCenter
-      width: 120
+      width: 150
       elide: Text.ElideRight
       text: line.label
     }
