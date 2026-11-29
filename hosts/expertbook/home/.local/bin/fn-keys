@@ -5,7 +5,7 @@ DEVICE = "Asus WMI hotkeys"
 EV_MSC, MSC_SCAN = 4, 4
 ACTIONS = {
     0x19: ["hyprctl", "eval", "cycle_window_mode()"],
-    0x1A: ["stay-awake", "toggle"],
+    0x1A: ["media-hold", "toggle"],
 }
 EVENT = struct.Struct("llHHi")
 

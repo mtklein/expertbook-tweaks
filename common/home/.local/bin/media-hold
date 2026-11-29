@@ -2,10 +2,32 @@
 state="${XDG_RUNTIME_DIR:-/tmp}/media-hold"
 path=/org/mpris/MediaPlayer2
 player=org.mpris.MediaPlayer2.Player
-case "$1" in pause | resume) [ -n "${2:-}" ] || exit 2 ;; *) echo "usage: media-hold pause|resume WHO" >&2; exit 2 ;; esac
+case "$1" in pause | resume) [ -n "${2:-}" ] || exit 2 ;; toggle) ;; *) echo "usage: media-hold pause|resume WHO | toggle" >&2; exit 2 ;; esac
 mkdir -p "$state/holders"
 exec 9>"$state/lock"
 flock 9
+players() { busctl --user list --no-legend | awk '/^org\.mpris\.MediaPlayer2\./ { print $1 }'; }
+playing() { busctl --user get-property "$1" "$path" "$player" PlaybackStatus 2>/dev/null | grep -q Playing; }
+if [ "$1" = toggle ]; then
+  rm -f "$state/stopped.new"
+  for name in $(players); do
+    if playing "$name"; then
+      busctl --user call "$name" "$path" "$player" Pause >/dev/null 2>&1 && echo "$name" >>"$state/stopped.new"
+    fi
+  done
+  if [ -e "$state/stopped.new" ]; then
+    mv "$state/stopped.new" "$state/stopped"
+    exit 0
+  fi
+  if [ -e "$state/stopped" ]; then
+    while read -r name; do busctl --user call "$name" "$path" "$player" Play >/dev/null 2>&1; done <"$state/stopped"
+    rm -f "$state/stopped"
+    exit 0
+  fi
+  name=$(players | head -n 1)
+  [ -z "$name" ] || busctl --user call "$name" "$path" "$player" Play >/dev/null 2>&1
+  exit 0
+fi
 if [ "$1" = pause ]; then
   : >"$state/holders/$2"
   busctl --user list --no-legend | awk '/^org\.mpris\.MediaPlayer2\./ { print $1 }' | while read -r name; do
