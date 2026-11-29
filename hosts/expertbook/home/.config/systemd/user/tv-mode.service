@@ -2,6 +2,7 @@
 Description=TV mode: Steam Big Picture on a 1080p TV while docked on power
 PartOf=graphical-session.target
 After=graphical-session.target
+ConditionEnvironment=XDG_CURRENT_DESKTOP=Hyprland
 
 [Service]
 ExecStart=/usr/bin/python3 %h/.local/bin/tv-mode watch

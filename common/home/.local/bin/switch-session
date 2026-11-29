@@ -1,0 +1,8 @@
+#!/bin/sh
+case "$1" in
+plasma) command -v startplasma-wayland >/dev/null || { echo "Plasma is not installed" >&2; exit 1; } ;;
+*) echo "usage: switch-session plasma" >&2; exit 1 ;;
+esac
+mkdir -p "$HOME/.local/state"
+echo "$1" >"$HOME/.local/state/next-session"
+exec uwsm stop
