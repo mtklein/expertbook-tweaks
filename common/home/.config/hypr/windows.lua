@@ -66,6 +66,29 @@ hl.on("window.fullscreen", function(window)
   end, { timeout = 1, type = "oneshot" })
 end)
 
+local function comfortable(window)
+  local monitor = window.monitor or hl.get_active_monitor()
+  if not monitor then return end
+  local width = math.floor(math.min(monitor.width / monitor.scale * 0.85, 1400))
+  local height = math.floor(math.min(monitor.height / monitor.scale * 0.85, 950))
+  hl.dispatch(hl.dsp.window.resize({ x = width, y = height }))
+  hl.dispatch(hl.dsp.window.center())
+end
+
+function toggle_tiling(pinned)
+  local window = hl.get_active_window()
+  if not window then return end
+  if window.fullscreen and window.fullscreen > 0 then hl.dispatch(hl.dsp.window.fullscreen({ action = "unset" })) end
+  if window.floating then
+    if window.pinned then hl.dispatch(hl.dsp.window.pin({ action = "unset" })) end
+    hl.dispatch(hl.dsp.window.float({ action = "unset" }))
+    return
+  end
+  hl.dispatch(hl.dsp.window.float({ action = "set" }))
+  comfortable(window)
+  if pinned then hl.dispatch(hl.dsp.window.pin({ action = "set" })) end
+end
+
 function cycle_window_mode()
   local window = hl.get_active_window()
   if not window then return end

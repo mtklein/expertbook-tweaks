@@ -1,0 +1,17 @@
+#!/usr/bin/python3
+import os
+import sys
+
+path = os.path.realpath(os.path.expanduser("~/.config/white-point-trim"))
+if len(sys.argv) < 5:
+    sys.stdout.write(open(path).read() if os.path.exists(path) else "")
+    sys.exit(0)
+gains = [float(x) for x in sys.argv[1:4]]
+model = " ".join(sys.argv[4:])
+lines = []
+if os.path.exists(path):
+    lines = [line for line in open(path).read().splitlines() if line.split(None, 3)[3:] != [model]]
+lines.append("%g %g %g %s" % (*gains, model))
+with open(path + ".new", "w") as f:
+    f.write("\n".join(lines) + "\n")
+os.replace(path + ".new", path)

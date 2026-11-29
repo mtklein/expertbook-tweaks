@@ -30,6 +30,8 @@ o.bind("SUPER + W", "Close window", hl.dsp.window.close())
 o.bind("SUPER + Q", "Close window", hl.dsp.window.close())
 o.bind("SUPER + mouse:272", "Move window", hl.dsp.window.drag(), { mouse = true })
 o.bind("SUPER + F", "Full screen", hl.dsp.window.fullscreen({ mode = "fullscreen" }))
+o.bind("SUPER + T", "Float or tile window", function() toggle_tiling(false) end)
+o.bind("SUPER + O", "Pop window out, on every workspace", function() toggle_tiling(true) end)
 
 for workspace = 1, 9 do
   local key = "code:" .. (workspace + 9)
