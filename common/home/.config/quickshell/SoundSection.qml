@@ -64,11 +64,13 @@ Column {
 
   Repeater {
     model: Sound.inputs
-    Column {
+    Item {
       id: input
       required property var modelData
       readonly property bool chosen: Pipewire.defaultAudioSource === modelData
+      readonly property bool busy: root.testing === modelData.name
       width: root.width
+      height: Theme.rowHeight
 
       PwNodePeakMonitor {
         id: meter
@@ -76,64 +78,60 @@ Column {
         enabled: root.active
       }
 
-      Item {
-        width: parent.width
-        height: Theme.rowHeight
-        BarIcon {
-          id: mic
-          height: parent.height
-          text: input.modelData.audio.muted ? "󰍭" : "󰍬"
-          opacity: input.modelData.audio.muted ? 0.45 : 1
-          MouseArea {
-            anchors.fill: parent
-            onClicked: input.modelData.audio.muted = !input.modelData.audio.muted
-          }
-        }
-        BarText {
-          id: micName
-          anchors.left: mic.right
-          anchors.verticalCenter: parent.verticalCenter
-          width: 200
-          elide: Text.ElideRight
-          text: Sound.title(input.modelData)
-          color: input.chosen ? Theme.selected : Theme.barText
-          MouseArea {
-            anchors.fill: parent
-            onClicked: Pipewire.preferredDefaultAudioSource = input.modelData
-          }
+      BarIcon {
+        id: mic
+        height: parent.height
+        text: input.modelData.audio.muted ? "󰍭" : "󰍬"
+        opacity: input.modelData.audio.muted ? 0.45 : 1
+        MouseArea {
+          anchors.fill: parent
+          onClicked: input.modelData.audio.muted = !input.modelData.audio.muted
         }
       }
-
-      Item {
-        width: parent.width
-        height: 14
-        Rectangle {
-          x: Theme.slot
-          width: parent.width - Theme.slot - 96
-          height: 3
-          radius: 1.5
-          color: Theme.hover
-          Rectangle {
-            width: Math.max(0, Math.min(1, Math.sqrt(meter.peak || 0))) * parent.width
-            height: parent.height
-            radius: 1.5
-            color: input.chosen ? Theme.selected : Theme.dimText
-          }
+      BarText {
+        id: micName
+        anchors.left: mic.right
+        anchors.verticalCenter: parent.verticalCenter
+        width: 120
+        elide: Text.ElideRight
+        text: Sound.title(input.modelData)
+        color: input.chosen ? Theme.selected : Theme.barText
+        MouseArea {
+          anchors.fill: parent
+          onClicked: Pipewire.preferredDefaultAudioSource = input.modelData
         }
-        BarText {
-          anchors.right: parent.right
-          anchors.rightMargin: 8
-          y: -6
-          color: root.testing === input.modelData.name ? Theme.selected : Theme.dimText
-          text: root.testing === input.modelData.name ? "recording, then playing" : (input.chosen ? "in use · test" : "test")
-          MouseArea {
-            anchors.fill: parent
-            onClicked: {
-              if (root.testing !== "") return
-              root.testing = input.modelData.name
-              check.command = ["mic-check", input.modelData.name]
-              check.running = true
-            }
+      }
+      Rectangle {
+        anchors.left: micName.right
+        anchors.right: test.left
+        anchors.rightMargin: 8
+        anchors.verticalCenter: parent.verticalCenter
+        height: 4
+        radius: 2
+        color: Theme.hover
+        Rectangle {
+          width: Math.max(0, Math.min(1, Math.sqrt(meter.peak || 0))) * parent.width
+          height: parent.height
+          radius: 2
+          color: input.chosen ? Theme.selected : Theme.dimText
+        }
+      }
+      BarText {
+        id: test
+        anchors.right: parent.right
+        anchors.rightMargin: 8
+        anchors.verticalCenter: parent.verticalCenter
+        width: 34
+        horizontalAlignment: Text.AlignRight
+        color: input.busy ? Theme.selected : Theme.dimText
+        text: input.busy ? "…" : "test"
+        MouseArea {
+          anchors.fill: parent
+          onClicked: {
+            if (root.testing !== "") return
+            root.testing = input.modelData.name
+            check.command = ["mic-check", input.modelData.name]
+            check.running = true
           }
         }
       }

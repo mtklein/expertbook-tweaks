@@ -16,6 +16,7 @@ Column {
   property int percent: 0
   property int kelvin: 0
   property string otherKelvin: "tied"
+  property double quietUntil: 0
   readonly property bool measured: status.white !== undefined
   readonly property var other: {
     var all = Hyprland.monitors.values
@@ -47,14 +48,15 @@ Column {
     var wanted = Math.round(value * 100)
     if (wanted === percent) return
     percent = wanted
-    Quickshell.execDetached(measured ? ["hdr-brightness", "--no-osd", "--monitor", "eDP-1", wanted + "%"] : ["brightness", "--no-osd", wanted + "%"])
+    quietUntil = Date.now() + 900
+    laptopLevel.send(measured ? ["hdr-brightness", "--no-osd", "--monitor", "eDP-1", wanted + "%"] : ["brightness", "--no-osd", wanted + "%"])
     settle.restart()
   }
 
   function setOther(value) {
     var nits = Math.max(2, Math.pow(value, gamma) * otherLimit)
     if (tied && measured) setLaptop(laptopPercent(nits) / 100)
-    else Quickshell.execDetached(["hyprctl", "eval", "beside_set(" + nits.toFixed(1) + ")"])
+    else otherLevel.send(["hyprctl", "eval", "beside_set(" + nits.toFixed(1) + ")"])
     settle.restart()
   }
 
@@ -63,11 +65,11 @@ Column {
     if (screen && !whiteTied) {
       if (String(k) === otherKelvin) return
       otherKelvin = String(k)
-      Quickshell.execDetached(["white-point", "--screen", String(other.model), String(k)])
+      otherTint.send(["white-point", "--screen", String(other.model), String(k)])
     } else {
       if (k === kelvin) return
       kelvin = k
-      Quickshell.execDetached(["white-point", "--no-osd", String(k)])
+      tint.send(["white-point", "--no-osd", String(k)])
     }
   }
 
@@ -76,9 +78,14 @@ Column {
 
   Timer {
     id: settle
-    interval: 400
+    interval: 500
     onTriggered: root.refresh()
   }
+
+  Latest { id: laptopLevel }
+  Latest { id: otherLevel }
+  Latest { id: tint }
+  Latest { id: otherTint }
 
   FileView {
     id: statusFile
@@ -88,7 +95,7 @@ Column {
     onFileChanged: reload()
     onLoaded: {
       try { root.status = JSON.parse(text()) } catch (e) { root.status = ({}) }
-      if (root.status.level !== undefined && root.status.level !== null) root.percent = Math.round(root.status.level)
+      if (Date.now() >= root.quietUntil && root.status.level !== undefined && root.status.level !== null) root.percent = Math.round(root.status.level)
     }
   }
 
@@ -125,9 +132,15 @@ Column {
     property string label: ""
     property string note: ""
     property real value: 0
+    property real held: -1
     signal moved(real value)
     width: root.width
     height: Theme.rowHeight
+    Timer {
+      id: release
+      interval: 1100
+      onTriggered: line.held = -1
+    }
     BarIcon {
       id: glyph
       height: parent.height
@@ -145,8 +158,12 @@ Column {
       anchors.left: name.right
       anchors.right: amount.left
       anchors.rightMargin: 8
-      value: line.value
-      onMoved: function(v) { line.moved(v) }
+      value: line.held >= 0 ? line.held : line.value
+      onMoved: function(v) {
+        line.held = v
+        release.restart()
+        line.moved(v)
+      }
     }
     BarText {
       id: amount
