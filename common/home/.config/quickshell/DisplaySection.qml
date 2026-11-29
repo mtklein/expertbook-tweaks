@@ -137,7 +137,10 @@ Column {
     property string note: ""
     property real value: 0
     property real held: -1
+    property string fold: ""
+    property bool bare: false
     signal moved(real value)
+    signal folded()
     width: root.width
     height: Theme.rowHeight
     Timer {
@@ -159,6 +162,7 @@ Column {
       text: line.label
     }
     Slider {
+      visible: !line.bare
       anchors.left: name.right
       anchors.right: amount.left
       anchors.rightMargin: 8
@@ -171,24 +175,35 @@ Column {
     }
     BarText {
       id: amount
-      anchors.right: parent.right
-      anchors.rightMargin: 8
+      anchors.right: chevron.left
       anchors.verticalCenter: parent.verticalCenter
       width: 58
       horizontalAlignment: Text.AlignRight
       color: Theme.dimText
-      text: line.note
+      text: line.bare ? "" : line.note
+    }
+    BarIcon {
+      id: chevron
+      anchors.right: parent.right
+      height: parent.height
+      width: 26
+      color: Theme.dimText
+      text: line.fold === "open" ? "󰅃" : (line.fold === "closed" ? "󰅀" : "")
+      MouseArea {
+        anchors.fill: parent
+        enabled: line.fold !== ""
+        onClicked: line.folded()
+      }
     }
   }
 
   readonly property bool pair: other !== null && lidOpen
-  property bool brightnessOpen: false
-  property bool whiteOpen: false
 
   function tie(on) {
     if (tied === on) return
     tied = on
     Quickshell.execDetached(["hyprctl", "eval", "beside_tie(" + (on ? "true" : "false") + ")"])
+    settle.restart()
   }
 
   function tieWhite(on) {
@@ -201,12 +216,12 @@ Column {
     visible: root.lidOpen
     icon: "󰃠"
     label: "Brightness"
+    fold: !root.pair ? "" : (root.tied ? "closed" : "open")
+    bare: root.pair && !root.tied
     value: root.percent / 100
     note: root.measured && root.status.nits ? Math.round(root.status.nits) + " nits" : root.percent + "%"
-    onMoved: function(v) {
-      if (root.pair) root.tie(true)
-      root.setLaptop(v)
-    }
+    onMoved: function(v) { root.setLaptop(v) }
+    onFolded: root.tie(!root.tied)
   }
 
   Line {
@@ -218,74 +233,48 @@ Column {
     onMoved: function(v) { root.setOther(v) }
   }
 
-  PanelRow {
-    visible: root.pair
-    label: root.tied ? "Each screen" : "Each screen · set apart"
-    note: root.brightnessOpen ? "󰅃" : "󰅀"
-    onClicked: root.brightnessOpen = !root.brightnessOpen
-  }
-
   Line {
-    visible: root.pair && root.brightnessOpen
+    visible: root.pair && !root.tied
     label: "Laptop"
     value: root.percent / 100
     note: root.measured && root.status.nits ? Math.round(root.status.nits) + " nits" : root.percent + "%"
-    onMoved: function(v) {
-      root.tie(false)
-      root.setLaptop(v)
-    }
+    onMoved: function(v) { root.setLaptop(v) }
   }
 
   Line {
-    visible: root.pair && root.brightnessOpen
+    visible: root.pair && !root.tied
     label: root.other ? String(root.other.model) : ""
     value: Math.pow(Math.max(0, root.otherNits) / root.otherLimit, 1 / root.gamma)
     note: Math.round(root.otherNits) + " nits"
-    onMoved: function(v) {
-      root.tied = false
-      root.setOther(v)
-    }
+    onMoved: function(v) { root.setOther(v) }
   }
 
   Line {
     visible: root.kelvin > 0
     icon: "󰔏"
-    label: "Colour temperature"
+    label: "Temperature"
+    fold: !root.pair ? "" : (root.whiteTied ? "closed" : "open")
+    bare: root.pair && !root.whiteTied
     value: (root.kelvin - root.warmest) / (root.coolest - root.warmest)
     note: root.kelvin + " K"
-    onMoved: function(v) {
-      if (root.pair) root.tieWhite(true)
-      root.setWhite(v, false)
-    }
-  }
-
-  PanelRow {
-    visible: root.kelvin > 0 && root.pair
-    label: root.whiteTied ? "Each screen" : "Each screen · set apart"
-    note: root.whiteOpen ? "󰅃" : "󰅀"
-    onClicked: root.whiteOpen = !root.whiteOpen
+    onMoved: function(v) { root.setWhite(v, false) }
+    onFolded: root.tieWhite(!root.whiteTied)
   }
 
   Line {
-    visible: root.kelvin > 0 && root.pair && root.whiteOpen
+    visible: root.kelvin > 0 && root.pair && !root.whiteTied
     label: "Laptop"
     value: (root.kelvin - root.warmest) / (root.coolest - root.warmest)
     note: root.kelvin + " K"
-    onMoved: function(v) {
-      root.tieWhite(false)
-      root.setWhite(v, false)
-    }
+    onMoved: function(v) { root.setWhite(v, false) }
   }
 
   Line {
-    visible: root.kelvin > 0 && root.pair && root.whiteOpen
+    visible: root.kelvin > 0 && root.pair && !root.whiteTied
     label: root.other ? String(root.other.model) : ""
-    readonly property int shown: root.whiteTied ? root.kelvin : (parseInt(root.otherKelvin) || root.kelvin)
+    readonly property int shown: parseInt(root.otherKelvin) || root.kelvin
     value: (shown - root.warmest) / (root.coolest - root.warmest)
     note: shown + " K"
-    onMoved: function(v) {
-      root.tieWhite(false)
-      root.setWhite(v, true)
-    }
+    onMoved: function(v) { root.setWhite(v, true) }
   }
 }
