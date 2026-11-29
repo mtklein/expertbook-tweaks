@@ -270,5 +270,12 @@ end
 if lid_closed() and external() then edp_lid(true) end
 
 hl.on("monitor.removed", function()
-  if not external() then edp_lid(false) end
+  if external() then return end
+  local shut = lid_closed()
+  edp_lid(false)
+  if shut then
+    hl.timer(function()
+      if lid_closed() and not external() then hl.exec_cmd("sleep-now") end
+    end, { timeout = 3000, type = "oneshot" })
+  end
 end)

@@ -194,7 +194,7 @@ Column {
   Line {
     visible: root.other !== null
     icon: "󰃠"
-    label: root.other ? String(root.other.model) : ""
+    label: !root.other ? "" : (root.lidOpen ? String(root.other.model) : "Brightness")
     value: Math.pow(Math.max(0, root.otherNits) / root.otherLimit, 1 / root.gamma)
     note: Math.round(root.otherNits) + " nits"
     onMoved: function(v) { root.setOther(v) }
@@ -224,7 +224,7 @@ Column {
   Line {
     visible: root.kelvin > 0 && root.other !== null
     icon: "󰔏"
-    label: root.other ? String(root.other.model) : ""
+    label: !root.other ? "" : (root.lidOpen ? String(root.other.model) : "Colour temperature")
     readonly property int shown: root.whiteTied ? root.kelvin : (parseInt(root.otherKelvin) || root.kelvin)
     value: (shown - root.warmest) / (root.coolest - root.warmest)
     note: shown + " K"
