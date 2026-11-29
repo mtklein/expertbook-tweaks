@@ -3,7 +3,6 @@ Description=Desktop shell
 PartOf=graphical-session.target
 After=graphical-session.target
 ConditionEnvironment=WAYLAND_DISPLAY
-ConditionEnvironment=XDG_CURRENT_DESKTOP=Hyprland
 
 [Service]
 Environment=QS_NO_RELOAD_POPUP=1

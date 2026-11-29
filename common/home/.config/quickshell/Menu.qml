@@ -14,7 +14,6 @@ PanelWindow {
     { name: "Sleep", words: "sleep suspend", glyph: "󰒲", command: ["sleep-now"] },
     { name: "Hibernate", words: "hibernate", glyph: "󰤄", hibernate: true, command: ["systemctl", "hibernate"] },
     { name: "Log Out", words: "log out logout", glyph: "󰍃", command: ["uwsm", "stop"] },
-    { name: "Switch to Plasma", words: "switch to plasma kde", glyph: "󰍃", command: ["switch-session", "plasma"] },
     { name: "Restart", words: "restart reboot", glyph: "󰜉", command: ["systemctl", "reboot"] },
     { name: "Shut Down", words: "shut down shutdown power off poweroff", glyph: "󰐥", command: ["systemctl", "poweroff"] }
   ]
