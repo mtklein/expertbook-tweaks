@@ -148,7 +148,23 @@ def reconcile():
         log(f"{name}: stream {stream['index']} -> {target.get('description')}" + ("" if moved else " (failed)"))
 
 
+def console_sink():
+    monitors = hypr_json("monitors")
+    sinks = run_json("pactl", "-f", "json", "list", "sinks")
+    consoles = [c for c in hypr_json("clients") if c.get("workspace", {}).get("name", "").startswith("special:")]
+    if not consoles:
+        return ""
+    monitor = next((m for m in monitors if m.get("id") == consoles[0].get("monitor")), None)
+    if monitor is None or monitor.get("name", "").startswith("eDP"):
+        return ""
+    sink = sink_for_monitor(monitor, sinks)
+    return sink["name"] if sink else ""
+
+
 def main():
+    if sys.argv[1:] == ["console-sink"]:
+        print(console_sink())
+        return 0
     events = socket.socket(socket.AF_UNIX)
     events.connect(hypr_socket(".socket2.sock"))
     audio = subprocess.Popen(["pactl", "subscribe"], stdout=subprocess.PIPE)

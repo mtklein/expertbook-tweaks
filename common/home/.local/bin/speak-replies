@@ -123,9 +123,13 @@ def speak(message):
     PID.write_text(str(os.getpgrp()))
     from piper import PiperVoice, SynthesisConfig
     voice = PiperVoice.load(VOICE)
+    try:
+        sink = subprocess.run(["screen-audio", "console-sink"], capture_output=True, text=True, timeout=3).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        sink = ""
     player = subprocess.Popen(
         ["pw-cat", "-p", "--raw", "--format", "s16", "--rate", str(RATE), "--channels", "1",
-         "--properties", '{ application.name = "Spoken replies" }', "-"],
+         "--properties", '{ application.name = "Spoken replies" }'] + (["--target", sink] if sink else []) + ["-"],
         stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     pause = bytes(2 * (RATE // 4))
     try:
