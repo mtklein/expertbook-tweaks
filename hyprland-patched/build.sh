@@ -31,5 +31,5 @@ assert "patch -Np1" in p, "prepare() layout changed; update build.sh"
 open("PKGBUILD", "w").write(p)
 PY
 
-makepkg --cleanbuild --force --noconfirm   # --force: rebuild when only the patches changed
+makepkg --syncdeps --cleanbuild --force --noconfirm   # --force: rebuild when only the patches changed
 ls -1t "$work"/hyprland-[0-9]*.pkg.tar.zst | head -1
