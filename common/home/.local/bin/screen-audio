@@ -76,6 +76,8 @@ def windows_of(stream, clients):
     for c in clients:
         by_pid.setdefault(c.get("pid"), []).append(c)
     properties = stream.get("properties", {})
+    if properties.get("application.name") == "Spoken replies":
+        return [c for c in clients if c.get("workspace", {}).get("name", "").startswith("special:")]
     try:
         pid = int(properties.get("application.process.id", 0))
     except ValueError:

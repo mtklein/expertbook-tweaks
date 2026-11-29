@@ -124,7 +124,8 @@ def speak(message):
     from piper import PiperVoice, SynthesisConfig
     voice = PiperVoice.load(VOICE)
     player = subprocess.Popen(
-        ["pw-cat", "-p", "--raw", "--format", "s16", "--rate", str(RATE), "--channels", "1", "-"],
+        ["pw-cat", "-p", "--raw", "--format", "s16", "--rate", str(RATE), "--channels", "1",
+         "--properties", '{ application.name = "Spoken replies" }', "-"],
         stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     pause = bytes(2 * (RATE // 4))
     try:
