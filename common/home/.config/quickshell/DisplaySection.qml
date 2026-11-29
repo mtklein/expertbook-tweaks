@@ -26,6 +26,11 @@ Column {
     }
     return null
   }
+  readonly property bool lidOpen: {
+    var all = Hyprland.monitors.values
+    for (var i = 0; i < all.length; i++) if (/^eDP/.test(String(all[i].name))) return true
+    return false
+  }
   readonly property real otherNits: other ? other.sdrMaxLuminance * other.sdrBrightness : 0
   readonly property real otherLimit: 1000
   readonly property bool whiteTied: otherKelvin === "tied"
@@ -55,7 +60,7 @@ Column {
 
   function setOther(value) {
     var nits = Math.max(2, Math.pow(value, gamma) * otherLimit)
-    if (tied && measured) setLaptop(laptopPercent(nits) / 100)
+    if (tied && measured && lidOpen) setLaptop(laptopPercent(nits) / 100)
     else otherLevel.send(["hyprctl", "eval", "beside_set(" + nits.toFixed(1) + ")"])
     settle.restart()
   }
@@ -178,6 +183,7 @@ Column {
   }
 
   Line {
+    visible: root.lidOpen
     icon: "󰃠"
     label: root.other ? "Laptop" : "Brightness"
     value: root.percent / 100
@@ -195,7 +201,7 @@ Column {
   }
 
   PanelRow {
-    visible: root.other !== null
+    visible: root.other !== null && root.lidOpen
     icon: "󰌷"
     label: "Same brightness on both screens"
     strong: root.tied
@@ -207,7 +213,7 @@ Column {
   }
 
   Line {
-    visible: root.kelvin > 0
+    visible: root.kelvin > 0 && root.lidOpen
     icon: "󰔏"
     label: root.other ? "Laptop" : "Colour temperature"
     value: (root.kelvin - root.warmest) / (root.coolest - root.warmest)
@@ -226,7 +232,7 @@ Column {
   }
 
   PanelRow {
-    visible: root.kelvin > 0 && root.other !== null
+    visible: root.kelvin > 0 && root.other !== null && root.lidOpen
     icon: "󰌷"
     label: "Same colour temperature on both screens"
     strong: root.whiteTied

@@ -8,8 +8,7 @@ import sys
 import time
 
 SETTLE = 0.2
-WINDOW_EVENTS = (b"openwindow>>", b"closewindow>>", b"movewindowv2>>", b"moveworkspacev2>>", b"monitoraddedv2>>",
-                 b"monitorremovedv2>>", b"activewindowv2>>")
+WINDOW_EVENTS = (b"openwindow>>", b"movewindowv2>>", b"moveworkspacev2>>", b"monitoraddedv2>>", b"monitorremovedv2>>")
 
 
 def log(text):
@@ -117,6 +116,19 @@ def reconcile():
         subprocess.run(["pactl", "set-default-sink", wanted["name"]])
         log(f"default output -> {wanted.get('description')}")
         default = wanted
+    sources = [s for s in run_json("pactl", "-f", "json", "list", "sources") if s.get("properties", {}).get("device.class") != "monitor"]
+    microphone_name = subprocess.run(["pactl", "get-default-source"], capture_output=True, text=True).stdout.strip()
+    theirs = [s for m in monitors if not m.get("name", "").startswith("eDP") for s in [sink_for_monitor(m, sources)] if s]
+    their_names = {s["name"] for s in theirs}
+    ours = [s for s in sources if s["name"] not in their_names and s.get("properties", {}).get("device.bus") == "pci"]
+    microphone = None
+    if not lid_open and theirs and microphone_name not in their_names:
+        microphone = theirs[0]
+    elif lid_open and microphone_name in their_names and ours:
+        microphone = ours[0]
+    if microphone is not None:
+        subprocess.run(["pactl", "set-default-source", microphone["name"]])
+        log(f"default microphone -> {microphone.get('description')}")
     clients = [c for c in hypr_json("clients") if c.get("mapped", True)]
     for stream in run_json("pactl", "-f", "json", "list", "sink-inputs"):
         found = windows_of(stream, clients)
