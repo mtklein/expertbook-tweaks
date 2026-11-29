@@ -1,16 +1,34 @@
 #!/bin/sh
+hushed="${XDG_RUNTIME_DIR:-/tmp}/dictation-hushed"
 recording() {
   pactl list source-outputs 2>/dev/null |
     grep -Eq 'application\.name = "PipeWire ALSA \[[0-9]+\.[0-9]+\.[0-9]+\]"'
 }
 press() { hyprctl eval 'console_voice_key()' >/dev/null; }
+hush() {
+  [ ! -e "$hushed" ] || return 0
+  pactl list short sinks | cut -f2 | while read -r sink; do
+    if [ "$(pactl get-sink-mute "$sink")" = "Mute: no" ]; then
+      pactl set-sink-mute "$sink" 1
+      echo "$sink"
+    fi
+  done >"$hushed"
+}
+unhush() {
+  [ -e "$hushed" ] || return 0
+  while read -r sink; do pactl set-sink-mute "$sink" 0; done <"$hushed"
+  rm -f "$hushed"
+}
 case "$1" in
   recording) recording ;;
-  start) recording || press ;;
+  start) hush; recording || press ;;
   stop)
     for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
-      if recording; then press; exit 0; fi
+      if recording; then press; break; fi
       sleep 0.05
-    done ;;
-  *) echo "usage: dictation-key recording | start | stop" >&2; exit 2 ;;
+    done
+    unhush ;;
+  hush) hush ;;
+  unhush) unhush ;;
+  *) echo "usage: dictation-key recording | start | stop | hush | unhush" >&2; exit 2 ;;
 esac
