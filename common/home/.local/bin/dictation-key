@@ -6,6 +6,7 @@ recording() {
 }
 press() { hyprctl eval 'console_voice_key()' >/dev/null; }
 hush() {
+  media-hold pause dictation
   [ ! -e "$hushed" ] || return 0
   pactl list short sinks | cut -f2 | while read -r sink; do
     if [ "$(pactl get-sink-mute "$sink")" = "Mute: no" ]; then
@@ -15,6 +16,7 @@ hush() {
   done >"$hushed"
 }
 unhush() {
+  media-hold resume dictation
   [ -e "$hushed" ] || return 0
   while read -r sink; do pactl set-sink-mute "$sink" 0; done <"$hushed"
   rm -f "$hushed"

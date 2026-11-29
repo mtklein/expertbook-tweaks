@@ -31,12 +31,20 @@ CONTEXT = (
 )
 
 
+def media(action, who):
+    try:
+        subprocess.run(["media-hold", action, who], timeout=5, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def hush():
     try:
         os.killpg(int(PID.read_text()), signal.SIGTERM)
     except (OSError, ValueError):
         pass
     PID.unlink(missing_ok=True)
+    media("resume", "speech")
 
 
 def event():
@@ -132,6 +140,7 @@ def speak(message):
          "--properties", '{ application.name = "Spoken replies" }'] + (["--target", sink] if sink else []) + ["-"],
         stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     pause = bytes(2 * (RATE // 4))
+    media("pause", "speech")
     try:
         for speaker, text in parts:
             for chunk in voice.synthesize(text, SynthesisConfig(speaker_id=speaker, length_scale=PACE[speaker])):
@@ -143,6 +152,7 @@ def speak(message):
         pass
     if PID.exists() and PID.read_text() == str(os.getpgrp()):
         PID.unlink(missing_ok=True)
+        media("resume", "speech")
     os._exit(0)
 
 
@@ -153,6 +163,7 @@ def main():
     elif command == "hush":
         hush()
     elif command == "dictating":
+        media("pause", "dictation")
         hush()
         DICTATED.touch()
     elif command == "context":
