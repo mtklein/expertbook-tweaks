@@ -359,6 +359,27 @@ class Ctm:
     def __init__(self):
         self.proc = None
         self.retry_at = 0.0
+        self.screens = {}
+
+    def screen(self, model, gains):
+        if gains is None:
+            self.screens.pop(model, None)
+        else:
+            self.screens[model] = gains
+        self.tell(self.screen_line(model))
+
+    def screen_line(self, model):
+        gains = self.screens.get(model)
+        return f"screen - {model}\n" if gains is None else "screen {:.5f} {:.5f} {:.5f} {}\n".format(*gains, model)
+
+    def tell(self, text):
+        if self.proc is None or self.proc.poll() is not None:
+            return
+        try:
+            self.proc.stdin.write(text.encode())
+            self.proc.stdin.flush()
+        except OSError:
+            pass
 
     def lost(self):
         """True once after the helper has died: whatever it held is gone."""
@@ -388,6 +409,8 @@ class Ctm:
                 log(f"white: can't start {CTM}: {e}")
                 self.retry_at = now + 30
                 return False
+            for model in self.screens:
+                self.tell(self.screen_line(model))
         try:
             self.proc.stdin.write(f"{r:.5f} {g:.5f} {b:.5f}\n".encode())
             self.proc.stdin.flush()
@@ -831,6 +854,8 @@ class WhitePoint:
         self.gliding = False     # moving toward the target (vs holding still)
         self.hold = None         # the user's choice while it owns the screen (see tick)
         self.ctm = Ctm()
+        for model, k in store.d.get("screen_white", {}).items():
+            self.ctm.screens[model] = kelvin_gains(k)
         self.follow = Follower(SETTLE_WHITE)     # in mireds
         self.sent_mired = None   # what the helper was last given
         self.asleep = True       # the screen was off (or we just started): nobody saw the last white
@@ -854,6 +879,21 @@ class WhitePoint:
             store.save()
         if store.d.pop("white_manual_seen", None) is not None:
             store.save()
+
+    def screen_request(self, arg, model):
+        saved = self.store.d.setdefault("screen_white", {})
+        if arg == "tied":
+            saved.pop(model, None)
+            self.ctm.screen(model, None)
+        elif arg.isdigit():
+            k = min(MAX_K, max(MIN_K, int(arg)))
+            saved[model] = k
+            self.ctm.screen(model, kelvin_gains(k))
+        elif arg != "":
+            return "err usage: white-point-screen [tied | kelvin] model"
+        self.store.save()
+        k = saved.get(model)
+        return f"ok {k if k else 'tied'} {self.sent if isinstance(self.sent, int) else 0}"
 
     def request(self, arg, now):
         """A person's change (Shift + brightness keys): "warmer", "cooler", kelvin, or "" to ask."""
@@ -1121,6 +1161,8 @@ def serve(listener, brightness, white, now):
             elif words == ["screen"]:
                 screen_changed.set()
                 reply = "ok"
+            elif len(words) >= 3 and words[0] == "screen-white":
+                reply = white.screen_request("" if words[1] == "-" else words[1], " ".join(words[2:]))
             elif words and words[0] == "white" and len(words) <= 2:
                 reply = white.request(words[1] if len(words) == 2 else "", now)
             else:

@@ -42,6 +42,8 @@ static double gain[3] = {1, 1, 1};
 static int have_gain;
 static struct trim trims[16];
 static int trim_count;
+static struct trim fixed[16];
+static int fixed_count;
 static char trim_path[PATH_MAX];
 
 static void load_trims(void) {
@@ -68,14 +70,33 @@ static const double *trim_for(const struct output *o) {
     return neutral;
 }
 
+static const double *base_for(const struct output *o) {
+    for (int i = 0; i < fixed_count; i++)
+        if (strstr(o->model, fixed[i].model)) return fixed[i].gain;
+    return gain;
+}
+
+static void fix(const char *model, const double *gains) {
+    int at = 0;
+    while (at < fixed_count && strcmp(fixed[at].model, model)) at++;
+    if (!gains) {
+        if (at < fixed_count) fixed[at] = fixed[--fixed_count];
+        return;
+    }
+    if (at == 16) return;
+    if (at == fixed_count) fixed_count++;
+    snprintf(fixed[at].model, sizeof fixed[at].model, "%s", model);
+    memcpy(fixed[at].gain, gains, sizeof fixed[at].gain);
+}
+
 static void apply(void) {
     if (!manager || !have_gain) return;
     for (struct output *o = outputs; o; o = o->next) {
-        const double *t = trim_for(o);
+        const double *t = trim_for(o), *b = base_for(o);
         hyprland_ctm_control_manager_v1_set_ctm_for_output(manager, o->wl,
-            wl_fixed_from_double(gain[0] * t[0]), 0, 0,
-            0, wl_fixed_from_double(gain[1] * t[1]), 0,
-            0, 0, wl_fixed_from_double(gain[2] * t[2]));
+            wl_fixed_from_double(b[0] * t[0]), 0, 0,
+            0, wl_fixed_from_double(b[1] * t[1]), 0,
+            0, 0, wl_fixed_from_double(b[2] * t[2]));
     }
     hyprland_ctm_control_manager_v1_commit(manager);
     wl_display_flush(display);
@@ -131,6 +152,18 @@ static const struct wl_registry_listener registry_listener = {.global = global, 
 
 static void line(char *s) {
     double r, g, b;
+    int used = 0;
+    if (!strncmp(s, "screen - ", 9)) {
+        fix(s + 9, NULL);
+        apply();
+        return;
+    }
+    if (sscanf(s, "screen %lf %lf %lf %n", &r, &g, &b, &used) >= 3 && used) {
+        double gains[3] = {r, g, b};
+        if (r >= 0 && g >= 0 && b >= 0 && s[used]) fix(s + used, gains);
+        apply();
+        return;
+    }
     if (sscanf(s, "%lf %lf %lf", &r, &g, &b) != 3) return;
     if (r < 0 || g < 0 || b < 0) return;
     gain[0] = r; gain[1] = g; gain[2] = b;

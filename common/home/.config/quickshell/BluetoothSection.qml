@@ -1,0 +1,100 @@
+import QtQuick
+import Quickshell
+import Quickshell.Bluetooth
+
+Column {
+  id: root
+  property bool active: false
+  property bool expanded: false
+  width: parent ? parent.width : 0
+  readonly property var adapter: Bluetooth.defaultAdapter
+  readonly property bool on: adapter !== null && adapter.enabled
+  readonly property bool panelOpen: active && expanded
+  readonly property var devices: {
+    var all = Bluetooth.devices ? Bluetooth.devices.values.slice() : []
+    all = all.filter(function(d) { return d.paired || d.connected || root.title(d) !== "" })
+    all.sort(function(a, b) {
+      if (a.connected !== b.connected) return a.connected ? -1 : 1
+      if (a.paired !== b.paired) return a.paired ? -1 : 1
+      return root.title(a).localeCompare(root.title(b))
+    })
+    return all
+  }
+  function title(device) {
+    var name = (device.name || device.deviceName || "").trim()
+    return /^([0-9A-F]{2}-){5}[0-9A-F]{2}$/i.test(name) ? "" : name
+  }
+
+  property string forgetting: ""
+
+  readonly property bool connected: devices.some(function(d) { return d.connected })
+
+
+  onPanelOpenChanged: {
+    forgetting = ""
+    if (adapter && on) adapter.discovering = panelOpen
+  }
+  onOnChanged: if (adapter && on && panelOpen) adapter.discovering = true
+
+
+
+  PanelRow {
+    visible: root.adapter !== null
+    icon: !root.on ? "󰂲" : (root.connected ? "󰂱" : "󰂯")
+    label: "Bluetooth"
+    strong: root.connected
+    note: !root.on ? "off" : (root.connected ? root.title(root.devices[0]) : "on")
+    onClicked: Quickshell.execDetached(["rfkill", root.on ? "block" : "unblock", "bluetooth"])
+  }
+
+  PanelRow {
+    visible: root.on
+    label: "Devices"
+    note: root.expanded ? "󰅃" : "󰅀"
+    onClicked: root.expanded = !root.expanded
+  }
+
+  PanelList {
+    rows: 6
+    visible: root.on && root.expanded && root.devices.length > 0
+    Repeater {
+      model: root.on && root.expanded ? root.devices : []
+      PanelRow {
+        id: row
+        required property var modelData
+        icon: modelData.connected ? "󰂱" : (modelData.paired ? "󰂯" : "󰐕")
+        label: root.title(modelData) || modelData.address
+        strong: modelData.connected
+        note: {
+          if (root.forgetting === modelData.address) return "forget?"
+          if (modelData.pairing) return "pairing…"
+          if (modelData.state === BluetoothDeviceState.Connecting) return "connecting…"
+          if (modelData.state === BluetoothDeviceState.Disconnecting) return "disconnecting…"
+          if (modelData.connected) return modelData.batteryAvailable ? Math.round(modelData.battery * 100) + "%" : "connected"
+          return modelData.paired ? "" : "new"
+        }
+        onRightClicked: root.forgetting = modelData.paired && root.forgetting !== modelData.address ? modelData.address : ""
+        onClicked: {
+          if (root.forgetting === modelData.address) {
+            root.forgetting = ""
+            modelData.forget()
+            return
+          }
+          root.forgetting = ""
+          if (modelData.connected) modelData.disconnect()
+          else if (modelData.paired) modelData.connect()
+          else {
+            modelData.trusted = true
+            modelData.pair()
+          }
+        }
+      }
+    }
+  }
+
+  PanelRow {
+    clickable: false
+    visible: root.on && root.expanded && root.devices.length === 0
+    label: "Looking for devices…"
+  }
+}

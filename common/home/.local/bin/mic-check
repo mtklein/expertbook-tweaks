@@ -1,0 +1,6 @@
+#!/bin/sh
+source=${1:?usage: mic-check SOURCE}
+folder=$HOME/mic-test
+mkdir -p "$folder"
+timeout 5 pw-record --target "$source" "$folder/check.wav"
+pw-play "$folder/check.wav"

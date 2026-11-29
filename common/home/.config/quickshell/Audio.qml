@@ -27,12 +27,12 @@ Scope {
   function report() {
     if (!sink || !sink.audio) return
     var percent = Math.round(sink.audio.volume * 100)
-    osd.show(sink.audio.muted ? "muted" : "volume", percent, percent + "%")
+    osd.show(Sound.muted ? "muted" : "volume", percent, percent + "%")
   }
 
   function step(amount) {
     if (!sink || !sink.audio) return
-    sink.audio.muted = false
+    Sound.setMuted(false)
     sink.audio.volume = Math.max(0, Math.min(1, Math.round((sink.audio.volume + amount) * 20) / 20))
     report()
   }
@@ -60,8 +60,7 @@ Scope {
     name: "mute"
     description: "Mute"
     onPressed: {
-      if (!root.sink || !root.sink.audio) return
-      root.sink.audio.muted = !root.sink.audio.muted
+      Sound.toggleMuted()
       root.report()
     }
   }

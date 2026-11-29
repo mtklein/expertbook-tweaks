@@ -5,7 +5,7 @@ import Quickshell.Widgets
 
 Item {
   id: root
-  property bool revealed: hover.hovered || linger.running || Panels.open === "bluetooth" || Panels.open === "microphone"
+  property bool revealed: hover.hovered || linger.running
   height: Theme.barHeight
   width: Math.max(row.width, Theme.slot)
 
@@ -53,18 +53,6 @@ Item {
           }
         }
       }
-    }
-
-    StayAwake {
-      visible: root.revealed || on
-    }
-
-    MicIcon {
-      visible: root.revealed
-    }
-
-    BluetoothIcon {
-      visible: root.revealed
     }
   }
 }

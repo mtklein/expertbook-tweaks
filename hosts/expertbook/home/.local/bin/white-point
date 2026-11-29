@@ -2,6 +2,14 @@
 no_osd=0
 [[ ${1:-} == --no-osd ]] && { no_osd=1; shift; }
 
+if [[ ${1:-} == --screen ]]; then
+  reply=$(socat -t 2 - "UNIX-CONNECT:${XDG_RUNTIME_DIR:-/run/user/$UID}/ambient-display.sock" <<<"screen-white ${3:--} $2" 2>/dev/null)
+  read -r status own shared <<<"$reply"
+  [[ $status == ok ]] || { echo "white-point: ${reply#err }" >&2; exit 1; }
+  echo "$own $shared"
+  exit
+fi
+
 reply=$(socat -t 2 - "UNIX-CONNECT:${XDG_RUNTIME_DIR:-/run/user/$UID}/ambient-display.sock" <<<"white ${1:-}" 2>/dev/null)
 [[ -n $reply ]] || reply="err ambient-display isn't running"
 read -r status kelvin meter <<<"$reply"

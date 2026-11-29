@@ -40,11 +40,7 @@ Variants {
       height: Theme.barHeight
       spacing: 4
       Tray {}
-      Weather {}
-      Wifi {}
-      Battery {}
-      Item { width: 6; height: 1 }
-      Clock {}
+      ControlCenter {}
     }
   }
 }

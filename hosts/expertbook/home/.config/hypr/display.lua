@@ -92,7 +92,7 @@ local function white(nits)
   return whole, math.max(0.0001, math.min(1, nits / whole))
 end
 
-local beside = { name = "Apple Computer Inc Studio XDR", match = "desc:Apple Computer Inc Studio XDR", mode = "5120x2880@120.04", width = 5120, height = 2880, scale = 2, limit = 1000, white = read_number(state .. "beside-white", 1.0) }
+local beside = { name = "Apple Computer Inc Studio XDR", match = "desc:Apple Computer Inc Studio XDR", mode = "5120x2880@120.04", width = 5120, height = 2880, scale = 2, limit = 1000, tied = read_number(state .. "beside-tied", 1) ~= 0, nits = read_number(state .. "beside-nits", 200) }
 
 function edp_hdr_level(level)
   local nits = level <= 0 and 0 or edp_sdr_white * level ^ edp_brightness_gamma
@@ -104,7 +104,7 @@ function edp_hdr_level(level)
     sdrbrightness = remainder,
     sdr_min_luminance = 0,
   })
-  whole, remainder = white(math.min(beside.limit, nits * beside.white))
+  whole, remainder = white(math.min(beside.limit, beside.tied and nits or beside.nits))
   hl.monitor({
     output = beside.match, mode = beside.mode, scale = beside.scale,
     position = string.format("%dx%d", origin(beside.name, beside.width / beside.scale, beside.height / beside.scale, "left", 1)),
@@ -142,23 +142,48 @@ end
 
 hl.on("monitor.added", function() place_others() end)
 
-function beside_step(direction, fine, quiet)
+local function beside_focused()
   local ok, monitors = pcall(hl.get_monitors)
-  local focused
   for _, monitor in ipairs(ok and monitors or {}) do
-    if monitor.focused then focused = monitor end
+    if monitor.focused then return (monitor.description or ""):find(beside.name, 1, true) ~= nil end
   end
-  if not focused or not (focused.description or ""):find(beside.match:gsub("^desc:", ""), 1, true) then return end
+  return false
+end
+
+local function laptop_nits()
   local level = saved_level()
-  local base = edp_sdr_white * level ^ edp_brightness_gamma
-  if base <= 0 then return end
-  local nits = math.min(beside.limit, base * beside.white) * (fine and 1.03 or 1.15) ^ direction
-  nits = math.max(2, math.min(beside.limit, nits))
-  beside.white = nits / base
-  write_number(state .. "beside-white", beside.white)
-  edp_hdr_level(level)
-  if quiet ~= 1 and quiet ~= true then
-    local percent = math.floor((nits / beside.limit) ^ (1 / edp_brightness_gamma) * 100 + 0.5)
+  return level <= 0 and 0 or edp_sdr_white * level ^ edp_brightness_gamma
+end
+
+function beside_set(nits)
+  beside.tied = false
+  beside.nits = math.max(2, math.min(beside.limit, nits))
+  write_number(state .. "beside-tied", 0)
+  write_number(state .. "beside-nits", beside.nits)
+  edp_hdr_level(saved_level())
+end
+
+function beside_tie(on)
+  beside.tied = on
+  if not on then
+    beside.nits = math.max(2, math.min(beside.limit, laptop_nits()))
+    write_number(state .. "beside-nits", beside.nits)
+  end
+  write_number(state .. "beside-tied", on and 1 or 0)
+  edp_hdr_level(saved_level())
+end
+
+function beside_step(direction, fine, quiet)
+  if not beside_focused() then return end
+  local silent = quiet == 1 or quiet == true
+  if beside.tied then
+    hl.exec_cmd(string.format("hdr-brightness %s--monitor eDP-1 %s", silent and "--no-osd " or "",
+      direction > 0 and (fine and "+1%" or "+5%") or (fine and "1%-" or "5%-")))
+    return
+  end
+  beside_set(beside.nits * (fine and 1.03 or 1.15) ^ direction)
+  if not silent then
+    local percent = math.floor((beside.nits / beside.limit) ^ (1 / edp_brightness_gamma) * 100 + 0.5)
     hl.exec_cmd(string.format("qs ipc call osd pop brightness %d '%d%%'", percent, percent))
   end
 end
