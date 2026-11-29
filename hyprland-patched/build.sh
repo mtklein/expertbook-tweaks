@@ -31,5 +31,8 @@ assert "patch -Np1" in p, "prepare() layout changed; update build.sh"
 open("PKGBUILD", "w").write(p)
 PY
 
-makepkg --syncdeps --cleanbuild --force --noconfirm   # --force: rebuild when only the patches changed
+missing=$(makepkg --printsrcinfo | awk '$1 ~ /^(make)?depends$/ { print $3 }' | xargs -r pacman -T || true)
+[[ -z $missing ]] || sudo pacman -S --needed --noconfirm $missing
+
+makepkg --cleanbuild --force --noconfirm   # --force: rebuild when only the patches changed
 ls -1t "$work"/hyprland-[0-9]*.pkg.tar.zst | head -1
