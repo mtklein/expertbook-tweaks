@@ -102,10 +102,8 @@ end
 
 hl.on("workspace.special_active", function(ws, mon)
   if ws and ws.name == SPECIAL then refit(mon) end
-  hl.timer(function()
-    local console = hl.get_workspace(SPECIAL)
-    lower_pinned(console ~= nil and console.visible)
-  end, { timeout = 1, type = "oneshot" })
+  local showing = ws ~= nil and ws.name == SPECIAL
+  hl.timer(function() lower_pinned(showing) end, { timeout = 1, type = "oneshot" })
 end)
 hl.on("workspace.move_to_monitor", function(ws, mon)
   if ws and ws.name == SPECIAL then refit(mon) end
