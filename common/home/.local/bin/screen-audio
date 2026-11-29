@@ -1,0 +1,156 @@
+#!/usr/bin/python3
+import json
+import os
+import select
+import socket
+import subprocess
+import sys
+import time
+
+SETTLE = 0.2
+WINDOW_EVENTS = (b"openwindow>>", b"closewindow>>", b"movewindowv2>>", b"moveworkspacev2>>", b"monitoraddedv2>>",
+                 b"monitorremovedv2>>", b"activewindowv2>>")
+
+
+def log(text):
+    print(text, file=sys.stderr, flush=True)
+
+
+def run_json(*command):
+    try:
+        out = subprocess.run(command, capture_output=True, text=True, timeout=5).stdout
+        return json.loads(out) if out.strip() else []
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return []
+
+
+def hypr_socket(name):
+    signature = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE", "")
+    return os.path.join(os.environ.get("XDG_RUNTIME_DIR", ""), "hypr", signature, name)
+
+
+def hypr_json(command):
+    try:
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(3)
+            s.connect(hypr_socket(".socket.sock"))
+            s.sendall(b"j/" + command.encode())
+            chunks = []
+            while True:
+                chunk = s.recv(65536)
+                if not chunk:
+                    break
+                chunks.append(chunk)
+        return json.loads(b"".join(chunks))
+    except (OSError, ValueError):
+        return []
+
+
+def parent(pid):
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            return int(f.read().rsplit(")", 1)[1].split()[1])
+    except (OSError, ValueError, IndexError):
+        return 0
+
+
+def words(text):
+    return [w for w in "".join(c if c.isalnum() else " " for c in text.lower()).split() if w]
+
+
+def sink_for_monitor(monitor, sinks):
+    wanted = words(monitor.get("model", ""))
+    if not wanted:
+        return None
+    for sink in sinks:
+        properties = sink.get("properties", {})
+        if properties.get("device.bus") == "pci" and "hdmi" not in sink.get("name", "").lower():
+            continue
+        have = words(sink.get("description", "") + " " + properties.get("node.nick", ""))
+        if all(w in have for w in wanted):
+            return sink
+    return None
+
+
+def windows_of(stream, clients):
+    by_pid = {}
+    for c in clients:
+        by_pid.setdefault(c.get("pid"), []).append(c)
+    properties = stream.get("properties", {})
+    try:
+        pid = int(properties.get("application.process.id", 0))
+    except ValueError:
+        pid = 0
+    seen = 0
+    while pid > 1 and seen < 32:
+        if pid in by_pid:
+            return by_pid[pid]
+        pid = parent(pid)
+        seen += 1
+    names = {properties.get(k, "").lower() for k in ("application.process.binary", "application.name")} - {""}
+    return [c for c in clients if c.get("class", "").lower() in names]
+
+
+def reconcile():
+    monitors = hypr_json("monitors")
+    clients = [c for c in hypr_json("clients") if c.get("mapped", True)]
+    sinks = run_json("pactl", "-f", "json", "list", "sinks")
+    streams = run_json("pactl", "-f", "json", "list", "sink-inputs")
+    if not monitors or not sinks or not streams:
+        return
+    own = {}
+    for monitor in monitors:
+        if not monitor.get("name", "").startswith("eDP"):
+            sink = sink_for_monitor(monitor, sinks)
+            if sink:
+                own[monitor["id"]] = sink
+    screen_sinks = {s["index"] for s in own.values()}
+    default_name = subprocess.run(["pactl", "get-default-sink"], capture_output=True, text=True).stdout.strip()
+    default = next((s for s in sinks if s.get("name") == default_name), None)
+    if default is None or default["index"] in screen_sinks:
+        default = next((s for s in sinks if s["index"] not in screen_sinks and s.get("properties", {}).get("device.bus") == "pci"
+                        and "hdmi" not in s.get("name", "").lower()), default)
+    for stream in streams:
+        found = windows_of(stream, clients)
+        if not found:
+            continue
+        window = min(found, key=lambda c: c.get("focusHistoryID", 1 << 30))
+        target = own.get(window.get("monitor"), default)
+        if target is None or stream.get("sink") == target["index"]:
+            continue
+        if stream.get("sink") not in screen_sinks and (default is None or stream.get("sink") != default["index"]):
+            continue
+        moved = subprocess.run(["pactl", "move-sink-input", str(stream["index"]), target["name"]]).returncode == 0
+        log(f"{window.get('class')}: stream {stream['index']} -> {target.get('description')}" + ("" if moved else " (failed)"))
+
+
+def main():
+    events = socket.socket(socket.AF_UNIX)
+    events.connect(hypr_socket(".socket2.sock"))
+    audio = subprocess.Popen(["pactl", "subscribe"], stdout=subprocess.PIPE)
+    due = time.monotonic()
+    while True:
+        timeout = None if due is None else max(0, due - time.monotonic())
+        ready, _, _ = select.select([events, audio.stdout], [], [], timeout)
+        if events in ready:
+            data = events.recv(65536)
+            if not data:
+                return 0
+            if any(line.startswith(WINDOW_EVENTS) for line in data.split(b"\n")) and due is None:
+                due = time.monotonic() + SETTLE
+        if audio.stdout in ready:
+            data = os.read(audio.stdout.fileno(), 65536)
+            if not data:
+                return 1
+            for line in data.split(b"\n"):
+                fresh = line.startswith(b"Event 'new' on sink-input")
+                device = b" on sink #" in line and not line.startswith(b"Event 'change'")
+                if (fresh or device) and due is None:
+                    due = time.monotonic() + SETTLE
+        if due is not None and time.monotonic() >= due:
+            due = None
+            reconcile()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

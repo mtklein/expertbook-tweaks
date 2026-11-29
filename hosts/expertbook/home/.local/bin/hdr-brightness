@@ -26,6 +26,18 @@ if [[ -z $step ]]; then
   exit
 fi
 
+if [[ $monitor == - && $step =~ ^(\+?)([0-9]+)%(-?)$ && -n ${BASH_REMATCH[1]}${BASH_REMATCH[3]} ]]; then
+  focused=$(hyprctl monitors -j | jq -r '.[] | select(.focused).name')
+  if [[ $focused != eDP-1 ]]; then
+    direction=1
+    [[ -z ${BASH_REMATCH[3]} ]] || direction=-1
+    fine=false
+    (( BASH_REMATCH[2] >= 5 )) || fine=true
+    hyprctl eval "beside_step($direction, $fine, $no_osd)" >/dev/null
+    exit 0
+  fi
+fi
+
 reply=$(socat -t 2 - "UNIX-CONNECT:${XDG_RUNTIME_DIR:-/run/user/$UID}/ambient-display.sock" <<<"brightness $monitor $step" 2>/dev/null)
 case $reply in
   "ok "*) percent=${reply#ok } ;;

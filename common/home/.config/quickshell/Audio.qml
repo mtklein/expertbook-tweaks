@@ -7,7 +7,21 @@ import Quickshell.Services.Pipewire
 Scope {
   id: root
   required property var osd
-  readonly property var sink: Pipewire.defaultAudioSink
+  readonly property var screenSink: {
+    var monitor = Hyprland.focusedMonitor
+    if (!monitor || /^eDP/.test(monitor.name)) return null
+    var wanted = String((monitor.lastIpcObject || {}).model || "").toLowerCase().split(/[^a-z0-9]+/).filter(function(w) { return w !== "" })
+    if (wanted.length === 0) return null
+    var nodes = Pipewire.nodes.values
+    for (var i = 0; i < nodes.length; i++) {
+      var node = nodes[i]
+      if (!node.isSink || node.isStream || !node.audio) continue
+      var have = (String(node.description || "") + " " + String(node.nickname || "")).toLowerCase().split(/[^a-z0-9]+/)
+      if (wanted.every(function(w) { return have.indexOf(w) >= 0 })) return node
+    }
+    return null
+  }
+  readonly property var sink: screenSink || Pipewire.defaultAudioSink
   readonly property var source: Pipewire.defaultAudioSource
 
   function report() {

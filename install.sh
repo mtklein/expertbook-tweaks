@@ -53,7 +53,7 @@ done
 "$R/tools/claude-settings"
 
 systemctl --user daemon-reload
-systemctl --user enable --now hypridle.service shell.service
+systemctl --user enable --now hypridle.service shell.service screen-audio.service
 [[ -x $H/setup ]] && "$H/setup" "$R" enable
 
 if [[ ${1:-} == --system ]]; then

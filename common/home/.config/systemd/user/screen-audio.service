@@ -1,0 +1,13 @@
+[Unit]
+Description=Send each window's sound to the screen it is on
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+
+[Service]
+ExecStart=/usr/bin/python3 %h/.local/bin/screen-audio
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target
