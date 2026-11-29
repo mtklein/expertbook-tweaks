@@ -10,6 +10,10 @@ players() { busctl --user list --no-legend | awk '/^org\.mpris\.MediaPlayer2\./ 
 playing() { busctl --user get-property "$1" "$path" "$player" PlaybackStatus 2>/dev/null | grep -q Playing; }
 if [ "$1" = toggle ]; then
   rm -f "$state/stopped.new"
+  if [ -e "$state/paused" ]; then
+    [ -e "$state/stopped" ] || sort -u "$state/paused" >"$state/stopped"
+    rm -f "$state/paused"
+  fi
   for name in $(players); do
     if playing "$name"; then
       busctl --user call "$name" "$path" "$player" Pause >/dev/null 2>&1 && echo "$name" >>"$state/stopped.new"
