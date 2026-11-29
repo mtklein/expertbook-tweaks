@@ -99,4 +99,3 @@ local function guard_touchpad()
 end
 hl.on("window.active", guard_touchpad)
 hl.on("window.fullscreen", function() hl.timer(guard_touchpad, { timeout = 1, type = "oneshot" }) end)
-hl.timer(guard_touchpad, { timeout = 200, type = "oneshot" })
