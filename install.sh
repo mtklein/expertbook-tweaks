@@ -64,5 +64,12 @@ if [[ ${1:-} == --system ]]; then
       magick "$original" -resize 2880x1800^ -gravity center -extent 2880x1800 -quality 92 "$wallpaper"
     rm -f "$original"
   fi
+  second="${wallpaper%.jpg}-second.jpg"
+  if [[ ! -f $second ]]; then
+    original=$(mktemp --suffix=.jpg)
+    curl -fsSL -o "$original" https://media.512pixels.net/downloads/macos-wallpapers-6k/10-3-6k.jpg &&
+      magick "$original" -resize 5120x2880^ -gravity center -extent 5120x2880 -quality 92 "$second"
+    rm -f "$original"
+  fi
   pkexec "$R/install-system" "$R" "$H"
 fi

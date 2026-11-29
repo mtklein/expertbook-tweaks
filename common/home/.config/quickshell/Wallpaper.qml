@@ -21,7 +21,7 @@ Variants {
 
     Image {
       anchors.fill: parent
-      source: Theme.wallpaper
+      source: /^eDP/.test(modelData.name) ? Theme.wallpaper : Theme.wallpaperSecond
       fillMode: Image.PreserveAspectCrop
       sourceSize.width: parent.width * 2
       sourceSize.height: parent.height * 2
