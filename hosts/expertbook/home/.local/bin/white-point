@@ -12,9 +12,9 @@ fi
 
 reply=$(socat -t 2 - "UNIX-CONNECT:${XDG_RUNTIME_DIR:-/run/user/$UID}/ambient-display.sock" <<<"white ${1:-}" 2>/dev/null)
 [[ -n $reply ]] || reply="err ambient-display isn't running"
-read -r status kelvin meter <<<"$reply"
+read -r status kelvin meter apart <<<"$reply"
 [[ $status == ok ]] || { echo "white-point: ${reply#err }" >&2; exit 1; }
 [[ -n ${1:-} ]] || { echo "$kelvin"; exit; }
 (( no_osd )) && exit
 
-qs ipc call osd pop white-point "$meter" "$meter%" >/dev/null
+qs ipc call osd popExcept "${apart:-}" white-point "$meter" "$meter%" >/dev/null

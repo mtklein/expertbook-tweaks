@@ -922,7 +922,8 @@ class WhitePoint:
             self.current, self.gliding = mired(k), False
             self.store.save()
         meter = (mired(MIN_K) - mired(k)) / (mired(MIN_K) - mired(MAX_K)) * 100
-        return f"ok {k} {meter:.0f}"
+        apart = ",".join(self.store.d.get("screen_white", {}))
+        return f"ok {k} {meter:.0f} {apart}"
 
     def feed(self, t, lux, raw):
         x = L(lux)

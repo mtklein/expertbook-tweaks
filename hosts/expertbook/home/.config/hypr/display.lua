@@ -173,6 +173,21 @@ function beside_tie(on)
   edp_hdr_level(saved_level())
 end
 
+local function beside_pop()
+  local ok, monitors = pcall(hl.get_monitors)
+  for _, monitor in ipairs(ok and monitors or {}) do
+    if (monitor.description or ""):find(beside.name, 1, true) then
+      local nits = math.min(beside.limit, beside.tied and laptop_nits() or beside.nits)
+      local percent = math.floor((nits / beside.limit) ^ (1 / edp_brightness_gamma) * 100 + 0.5)
+      hl.exec_cmd(string.format("qs ipc call osd popOn %s brightness %d '%d%%'", monitor.name, percent, percent))
+    end
+  end
+end
+
+function beside_osd()
+  if beside.tied then beside_pop() end
+end
+
 function beside_step(direction, fine, quiet)
   if not beside_focused() then return end
   local silent = quiet == 1 or quiet == true
@@ -182,10 +197,7 @@ function beside_step(direction, fine, quiet)
     return
   end
   beside_set(beside.nits * (fine and 1.03 or 1.15) ^ direction)
-  if not silent then
-    local percent = math.floor((beside.nits / beside.limit) ^ (1 / edp_brightness_gamma) * 100 + 0.5)
-    hl.exec_cmd(string.format("qs ipc call osd pop brightness %d '%d%%'", percent, percent))
-  end
+  if not silent then beside_pop() end
 end
 
 function edp_cycle_scale()

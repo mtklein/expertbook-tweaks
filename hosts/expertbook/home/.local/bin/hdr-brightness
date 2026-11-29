@@ -59,4 +59,6 @@ case $reply in
     ;;
 esac
 
-(( no_osd )) || qs ipc call osd pop brightness "$percent" "$percent%" >/dev/null
+(( no_osd )) && exit 0
+qs ipc call osd popOn eDP-1 brightness "$percent" "$percent%" >/dev/null
+hyprctl eval 'beside_osd()' >/dev/null

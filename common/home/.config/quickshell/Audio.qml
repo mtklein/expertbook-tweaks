@@ -7,8 +7,7 @@ import Quickshell.Services.Pipewire
 Scope {
   id: root
   required property var osd
-  readonly property var screenSink: {
-    var monitor = Hyprland.focusedMonitor
+  function sinkFor(monitor) {
     if (!monitor || /^eDP/.test(monitor.name)) return null
     var wanted = String((monitor.lastIpcObject || {}).model || "").toLowerCase().split(/[^a-z0-9]+/).filter(function(w) { return w !== "" })
     if (wanted.length === 0) return null
@@ -21,6 +20,18 @@ Scope {
     }
     return null
   }
+
+  function reportEverywhere() {
+    var monitors = Hyprland.monitors.values
+    for (var i = 0; i < monitors.length; i++) {
+      var node = sinkFor(monitors[i]) || Pipewire.defaultAudioSink
+      if (!node || !node.audio) continue
+      var percent = Math.round(node.audio.volume * 100)
+      osd.showOn(String(monitors[i].name), Sound.muted ? "muted" : "volume", Sound.muted ? 0 : percent, Sound.muted ? "muted" : percent + "%")
+    }
+  }
+
+  readonly property var screenSink: sinkFor(Hyprland.focusedMonitor)
   readonly property var sink: screenSink || Pipewire.defaultAudioSink
   readonly property var source: Pipewire.defaultAudioSource
 
@@ -61,7 +72,7 @@ Scope {
     description: "Mute"
     onPressed: {
       Sound.toggleMuted()
-      root.report()
+      root.reportEverywhere()
     }
   }
 
