@@ -105,6 +105,7 @@ Item {
     name: "control"
     anchorItem: root
     panelWidth: 400
+    modal: false
 
     WifiSection {
       id: wifi
