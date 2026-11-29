@@ -18,6 +18,10 @@ end
 hl.env("GDK_SCALE", "2")
 hl.env("QSG_DISTANCEFIELD_ANTIALIASING", "gray")
 hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 2 })
+hl.monitor({
+  output = "desc:Apple Computer Inc Studio XDR", mode = "5120x2880@120.04", position = "auto", scale = 2,
+  bitdepth = 10, cm = "hdr", sdr_max_luminance = 200, sdr_min_luminance = 0,
+})
 
 local edp_scale = read_number(state .. "edp-scale", 1.8)
 
