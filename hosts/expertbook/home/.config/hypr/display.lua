@@ -18,10 +18,6 @@ end
 hl.env("GDK_SCALE", "2")
 hl.env("QSG_DISTANCEFIELD_ANTIALIASING", "gray")
 hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 2 })
-hl.monitor({
-  output = "desc:Apple Computer Inc Studio XDR", mode = "5120x2880@120.04", position = "auto", scale = 2,
-  bitdepth = 10, cm = "hdr", sdr_max_luminance = 200, sdr_min_luminance = 0,
-})
 
 local edp_scale = read_number(state .. "edp-scale", 1.8)
 
@@ -71,19 +67,30 @@ local function saved_level()
   return read_number(state .. "hdr-brightness", 1.0)
 end
 
+local function white(nits)
+  if nits <= 0 then return 1, 0.0001 end
+  local whole = math.max(1, math.ceil(nits - 1e-6))
+  return whole, math.max(0.0001, math.min(1, nits / whole))
+end
+
+local above = { match = "desc:Apple Computer Inc Studio XDR", mode = "5120x2880@120.04", width = 5120, height = 2880, scale = 2, white = 1.0 }
+
 function edp_hdr_level(level)
-  local nits = edp_sdr_white * level ^ edp_brightness_gamma
-  local whole_nits, remainder
-  if level <= 0 then
-    whole_nits, remainder = 1, 0.0001
-  else
-    whole_nits = math.max(1, math.ceil(nits - 1e-6))
-    remainder = math.max(0.0001, math.min(1, nits / whole_nits))
-  end
+  local nits = level <= 0 and 0 or edp_sdr_white * level ^ edp_brightness_gamma
+  local whole, remainder = white(nits)
   hl.monitor({
-    output = "eDP-1", mode = "preferred", position = "auto", scale = edp_scale,
+    output = "eDP-1", mode = "preferred", position = "0x0", scale = edp_scale,
     bitdepth = 10, cm = "hdr",
-    sdr_max_luminance = whole_nits,
+    sdr_max_luminance = whole,
+    sdrbrightness = remainder,
+    sdr_min_luminance = 0,
+  })
+  whole, remainder = white(nits * above.white)
+  hl.monitor({
+    output = above.match, mode = above.mode, scale = above.scale,
+    position = string.format("%dx%d", math.floor((2880 / edp_scale - above.width / above.scale) / 2), -above.height / above.scale),
+    bitdepth = 10, cm = "hdr",
+    sdr_max_luminance = whole,
     sdrbrightness = remainder,
     sdr_min_luminance = 0,
   })

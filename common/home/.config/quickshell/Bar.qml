@@ -3,7 +3,10 @@ import Quickshell
 import Quickshell.Wayland
 
 Variants {
-  model: Quickshell.screens
+  id: bars
+  readonly property var builtIn: Quickshell.screens.filter(function(s) { return /^eDP/.test(s.name) })
+  readonly property bool single: builtIn.length > 0 && Quickshell.screens.length > builtIn.length
+  model: builtIn.length > 0 ? builtIn : Quickshell.screens
 
   PanelWindow {
     id: bar
@@ -23,6 +26,7 @@ Variants {
       anchors.left: parent.left
       anchors.leftMargin: 8
       screen: bar.modelData
+      everyMonitor: bars.single
       maxWidth: bar.width / 2 - Theme.slot - 8
     }
 

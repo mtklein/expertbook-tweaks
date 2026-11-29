@@ -6,7 +6,8 @@ Row {
   id: root
   property var screen: null
   property real maxWidth: 0
-  readonly property var monitor: screen ? Hyprland.monitorFor(screen) : Hyprland.focusedMonitor
+  property bool everyMonitor: false
+  readonly property var monitor: everyMonitor || !screen ? Hyprland.focusedMonitor : Hyprland.monitorFor(screen)
   readonly property int activeId: monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : -1
   readonly property int numberWidth: 20
   readonly property int nameGap: 10
@@ -37,7 +38,7 @@ Row {
     for (var i = 0; i < all.length; i++) {
       var ws = all[i]
       if (ws.id <= 0) continue
-      if (ws.monitor && root.monitor && ws.monitor.name !== root.monitor.name) continue
+      if (!root.everyMonitor && ws.monitor && root.monitor && ws.monitor.name !== root.monitor.name) continue
       var windows = ws.toplevels.values.slice()
       if (ws.id !== root.activeId && windows.length === 0) continue
       windows.sort(function(a, b) {
