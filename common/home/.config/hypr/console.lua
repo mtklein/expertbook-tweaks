@@ -142,12 +142,8 @@ local RIGHT_ALT = 108
 local TALK_AFTER_MS = 200
 local alt_held, alt_chord, alt_press, talking = false, false, 0, false
 
-hl.on("input.keyboard.key", function(code, _, state)
-  if code ~= RIGHT_ALT then
-    if state == 1 and alt_held then alt_chord = true end
-    return
-  end
-  if state == 1 then
+local function talk_key(down)
+  if down then
     if alt_held and talking then
       talking = false
       hl.exec_cmd("dictation-key stop")
@@ -160,24 +156,39 @@ hl.on("input.keyboard.key", function(code, _, state)
     hl.timer(function()
       if mine == alt_press and alt_held and not alt_chord then talking = console_dictate() end
     end, { timeout = TALK_AFTER_MS, type = "oneshot" })
-  elseif state == 0 then
-    if not alt_held then return end
-    alt_held = false
-    alt_press = alt_press + 1
-    if talking then
-      talking = false
-      hl.timer(function() hl.exec_cmd("dictation-key stop") end, { timeout = 150, type = "oneshot" })
-      if opened_to_talk then
-        opened_to_talk = false
-        hl.timer(function()
-          local ws = hl.get_workspace(SPECIAL)
-          if ws and ws.visible then hl.dispatch(hl.dsp.workspace.toggle_special(CONSOLE)) end
-        end, { timeout = HIDE_AFTER_TALK_MS, type = "oneshot" })
-      end
-    elseif not alt_chord then
+    return
+  end
+  if not alt_held then return end
+  alt_held = false
+  alt_press = alt_press + 1
+  if talking then
+    talking = false
+    hl.timer(function() hl.exec_cmd("dictation-key stop") end, { timeout = 150, type = "oneshot" })
+    if opened_to_talk then
+      opened_to_talk = false
       hl.timer(function()
-        hl.dispatch(hl.dsp.workspace.toggle_special(CONSOLE))
-      end, { timeout = AFTER_RELEASE_MS, type = "oneshot" })
+        local ws = hl.get_workspace(SPECIAL)
+        if ws and ws.visible then hl.dispatch(hl.dsp.workspace.toggle_special(CONSOLE)) end
+      end, { timeout = HIDE_AFTER_TALK_MS, type = "oneshot" })
     end
+  elseif not alt_chord then
+    hl.timer(function()
+      hl.dispatch(hl.dsp.workspace.toggle_special(CONSOLE))
+    end, { timeout = AFTER_RELEASE_MS, type = "oneshot" })
+  end
+end
+
+hl.on("input.keyboard.key", function(code, _, state)
+  if code ~= RIGHT_ALT then
+    if state == 1 and alt_held then alt_chord = true end
+    return
+  end
+  if state == 1 then
+    talk_key(true)
+  elseif state == 0 then
+    talk_key(false)
   end
 end)
+
+hl.bind("mouse:276", function() talk_key(true) end, { description = "Console: click to show or hide, hold to dictate" })
+hl.bind("mouse:276", function() talk_key(false) end, { description = "Console: release", release = true })
