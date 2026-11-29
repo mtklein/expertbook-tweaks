@@ -93,7 +93,7 @@ Column {
           id: micName
           anchors.left: mic.right
           anchors.verticalCenter: parent.verticalCenter
-          width: 120
+          width: 200
           elide: Text.ElideRight
           text: Sound.title(input.modelData)
           color: input.chosen ? Theme.selected : Theme.barText
@@ -101,23 +101,6 @@ Column {
             anchors.fill: parent
             onClicked: Pipewire.preferredDefaultAudioSource = input.modelData
           }
-        }
-        Slider {
-          anchors.left: micName.right
-          anchors.right: micLevel.left
-          anchors.rightMargin: 8
-          value: input.modelData.audio.volume
-          onMoved: function(v) { input.modelData.audio.volume = v }
-        }
-        BarText {
-          id: micLevel
-          anchors.right: parent.right
-          anchors.rightMargin: 8
-          anchors.verticalCenter: parent.verticalCenter
-          width: 34
-          horizontalAlignment: Text.AlignRight
-          color: Theme.dimText
-          text: Math.round(input.modelData.audio.volume * 100) + "%"
         }
       }
 

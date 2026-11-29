@@ -112,7 +112,12 @@ static void geometry(void *data, struct wl_output *wl, int32_t x, int32_t y, int
 static void mode(void *data, struct wl_output *wl, uint32_t flags, int32_t width, int32_t height, int32_t refresh) {
     (void)data; (void)wl; (void)flags; (void)width; (void)height; (void)refresh;
 }
-static const struct wl_output_listener output_listener = {.geometry = geometry, .mode = mode};
+static void done(void *data, struct wl_output *wl) { (void)data; (void)wl; }
+static void scale(void *data, struct wl_output *wl, int32_t factor) { (void)data; (void)wl; (void)factor; }
+static void named(void *data, struct wl_output *wl, const char *text) { (void)data; (void)wl; (void)text; }
+static const struct wl_output_listener output_listener = {
+    .geometry = geometry, .mode = mode, .done = done, .scale = scale, .name = named, .description = named,
+};
 
 static void blocked(void *data, struct hyprland_ctm_control_manager_v1 *m) {
     (void)data; (void)m;
