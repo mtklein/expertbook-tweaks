@@ -67,13 +67,32 @@ local function saved_level()
   return read_number(state .. "hdr-brightness", 1.0)
 end
 
+local places = {}
+do
+  local f = io.open(state .. "monitor-places")
+  for line in f and f:lines() or function() end do
+    local side, along, description = line:match("^(%a+) (%-?[%d.]+) (.+)$")
+    if side then places[description] = { side = side, along = tonumber(along) } end
+  end
+  if f then f:close() end
+end
+
+local function origin(description, width, height, side, along)
+  local place = places[description] or { side = side, along = along }
+  local laptop_width, laptop_height = 2880 / edp_scale, 1800 / edp_scale
+  if place.side == "left" then return -width, math.floor(place.along * (laptop_height - height)) end
+  if place.side == "right" then return math.floor(laptop_width), math.floor(place.along * (laptop_height - height)) end
+  if place.side == "above" then return math.floor(place.along * (laptop_width - width)), -height end
+  return math.floor(place.along * (laptop_width - width)), math.floor(laptop_height)
+end
+
 local function white(nits)
   if nits <= 0 then return 1, 0.0001 end
   local whole = math.max(1, math.ceil(nits - 1e-6))
   return whole, math.max(0.0001, math.min(1, nits / whole))
 end
 
-local beside = { match = "desc:Apple Computer Inc Studio XDR", mode = "5120x2880@120.04", width = 5120, height = 2880, scale = 2, limit = 1000, white = read_number(state .. "beside-white", 1.0) }
+local beside = { name = "Apple Computer Inc Studio XDR", match = "desc:Apple Computer Inc Studio XDR", mode = "5120x2880@120.04", width = 5120, height = 2880, scale = 2, limit = 1000, white = read_number(state .. "beside-white", 1.0) }
 
 function edp_hdr_level(level)
   local nits = level <= 0 and 0 or edp_sdr_white * level ^ edp_brightness_gamma
@@ -88,13 +107,40 @@ function edp_hdr_level(level)
   whole, remainder = white(math.min(beside.limit, nits * beside.white))
   hl.monitor({
     output = beside.match, mode = beside.mode, scale = beside.scale,
-    position = string.format("%dx%d", -beside.width / beside.scale, math.floor(1800 / edp_scale - beside.height / beside.scale)),
+    position = string.format("%dx%d", origin(beside.name, beside.width / beside.scale, beside.height / beside.scale, "left", 1)),
     bitdepth = 10, cm = "hdr",
     sdr_max_luminance = whole,
     sdrbrightness = remainder,
     sdr_min_luminance = 0,
   })
 end
+
+local function place_others()
+  local ok, monitors = pcall(hl.get_monitors)
+  for _, monitor in ipairs(ok and monitors or {}) do
+    local description = (monitor.description or ""):gsub(" 0x%x+$", "")
+    if monitor.name ~= "eDP-1" and description ~= beside.name and places[description] then
+      hl.monitor({
+        output = "desc:" .. description, mode = "preferred", scale = monitor.scale,
+        position = string.format("%dx%d", origin(description, monitor.width / monitor.scale, monitor.height / monitor.scale)),
+      })
+    end
+  end
+end
+
+function place_monitor(description, side, along)
+  description = description:gsub(" 0x%x+$", "")
+  places[description] = { side = side, along = along }
+  local f = io.open(state .. "monitor-places", "w")
+  if f then
+    for name, place in pairs(places) do f:write(string.format("%s %g %s\n", place.side, place.along, name)) end
+    f:close()
+  end
+  edp_hdr_level(saved_level())
+  place_others()
+end
+
+hl.on("monitor.added", function() place_others() end)
 
 function beside_step(direction, fine, quiet)
   local ok, monitors = pcall(hl.get_monitors)
@@ -125,6 +171,7 @@ function edp_cycle_scale()
   edp_scale = following
   write_number(state .. "edp-scale", edp_scale)
   edp_hdr_level(saved_level())
+  place_others()
   hl.exec_cmd(string.format("qs ipc call osd pop scale -1 '%gx'", edp_scale))
 end
 

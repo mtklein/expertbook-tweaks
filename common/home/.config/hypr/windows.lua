@@ -37,6 +37,8 @@ end)
 o.window("GeForceNOW", { idle_inhibit = "fullscreen", tag = "+wheel_scroll" })
 o.window({ class = "GeForceNOW", fullscreen = true }, { tag = "+touch_mouse" })
 
+o.window({ title = "^Arrange Displays$" }, { float = true, center = true, size = { 820, 560 } })
+
 hl.layer_rule({ match = { namespace = "^shell-.*$" }, no_anim = true, animation = "none" })
 
 local function empty_workspace(from)
