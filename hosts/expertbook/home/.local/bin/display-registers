@@ -1,0 +1,16 @@
+#!/usr/bin/python3
+import mmap
+import os
+import struct
+import sys
+
+RANGES = ((0x60000, 0x61000), (0x67000, 0x68000), (0x6b000, 0x6c000), (0x70000, 0x71000), (0x78000, 0x79000))
+device = sys.argv[1] if len(sys.argv) > 1 else "/sys/bus/pci/devices/0000:00:02.0/resource0"
+fd = os.open(device, os.O_RDONLY | os.O_SYNC)
+for start, end in RANGES:
+    page = mmap.mmap(fd, end - start, mmap.MAP_SHARED, mmap.PROT_READ, offset=start)
+    for at in range(0, end - start, 4):
+        value = struct.unpack_from("<I", page, at)[0]
+        if value:
+            print(f"{start + at:06x} {value:08x}")
+    page.close()

@@ -19,4 +19,5 @@ as-root sh -c '
     echo "== dpcd $aux at $start"; dd if=$aux bs=1 skip=$start count=256 2>/dev/null | od -A x -t x1
   done
 ' >"$folder/kernel-display.txt" 2>&1
+as-root python3 "$(command -v display-registers)" >"$folder/registers.txt" 2>&1
 echo "$folder"
