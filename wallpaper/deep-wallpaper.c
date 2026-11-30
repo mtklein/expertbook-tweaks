@@ -58,6 +58,14 @@ static int clock_seconds(const char *text) {
     return h * 3600 + m * 60 + sec;
 }
 
+static float strength(float angle) {
+    const float at[] = {0, 40, 80, 120, 170}, size[] = {1, 0.6f, 0.5f, 0.5f, 0.75f};
+    for (int i = 0; i < 4; i++) {
+        if (angle <= at[i + 1]) return size[i] + (size[i + 1] - size[i]) * (angle - at[i]) / (at[i + 1] - at[i]);
+    }
+    return size[4];
+}
+
 static int mood(void) {
     int dawn = 6 * 3600 + 30 * 60, rise = 7 * 3600, set = 18 * 3600, dusk = 18 * 3600 + 30 * 60;
     char path[512], a[16], b[16], c[16], d[16];
@@ -87,7 +95,7 @@ static int mood(void) {
         }
         fclose(f);
     }
-    const float bronze = 170, pink = 80, rose = 110, dull = 0.75f, soft = 0.9f, muted = 0.45f, degrees = 3.14159265f / 180;
+    const float bronze = 170, pink = 80, rose = 110, dull = 0.75f, muted = 0.4f, degrees = 3.14159265f / 180;
     float at = (float)now, morning[] = {(float)dawn - 2700, (float)rise, (float)rise + 1200, (float)rise + 7200};
     float evening[] = {(float)set - 4500, (float)dusk + 1200};
     float x, y;
@@ -102,21 +110,16 @@ static int mood(void) {
         x = (1 - k) * (1 - k) + 2 * k * (1 - k) * cx + k * k * bx;
         y = 2 * k * (1 - k) * cy + k * k * by;
     } else {
-        float angle = bronze, size = dull;
+        float angle = bronze;
         if (at >= morning[0] && at < morning[1]) {
-            float k = (at - morning[0]) / (morning[1] - morning[0]);
-            angle = bronze + (pink - bronze) * k;
-            size = dull + (soft - dull) * k;
+            angle = bronze + (pink - bronze) * (at - morning[0]) / (morning[1] - morning[0]);
         } else if (at >= morning[1] && at < morning[2]) {
             angle = pink;
-            size = soft;
         } else if (at >= morning[2] && at < morning[3]) {
-            float k = (at - morning[2]) / (morning[3] - morning[2]);
-            angle = pink * (1 - k);
-            size = soft + (1 - soft) * k;
+            angle = pink * (1 - (at - morning[2]) / (morning[3] - morning[2]));
         }
-        x = size * cosf(angle * degrees);
-        y = size * sinf(angle * degrees);
+        x = strength(angle) * cosf(angle * degrees);
+        y = strength(angle) * sinf(angle * degrees);
     }
     int changed = fabsf(x - turn[0]) > 0.004f || fabsf(y - turn[1]) > 0.004f;
     if (changed) {
@@ -155,6 +158,7 @@ static int load(const char *file, struct image *image) {
 
 static void draw(struct output *o) {
     if (!eglMakeCurrent(egl, o->egl, o->egl, context)) return;
+    eglSwapInterval(egl, 0);
     GLuint texture;
     glGenTextures(1, &texture);
     glBindTexture(GL_TEXTURE_2D, texture);
@@ -396,13 +400,6 @@ int main(int argc, char **argv) {
             wl_display_cancel_read(display);
             continue;
         }
-        int turned = mood();
-        previewing = turned >> 1;
-        if (turned & 1) {
-            for (struct output *o = outputs; o; o = o->next) {
-                if (o->egl != EGL_NO_SURFACE && o->drawn) draw(o);
-            }
-        }
         if (fds[0].revents & POLLIN) {
             if (wl_display_read_events(display) < 0) return 1;
         } else {
@@ -410,6 +407,13 @@ int main(int argc, char **argv) {
         }
         if (fds[0].revents & (POLLERR | POLLHUP)) return 1;
         if (wl_display_dispatch_pending(display) < 0) return 1;
+        int turned = mood();
+        previewing = turned >> 1;
+        if (turned & 1) {
+            for (struct output *o = outputs; o; o = o->next) {
+                if (o->egl != EGL_NO_SURFACE && o->drawn) draw(o);
+            }
+        }
         if (events >= 0 && (fds[1].revents & (POLLIN | POLLHUP))) {
             ssize_t got = read(events, pending + held, sizeof pending - 1 - held);
             if (got <= 0) {
