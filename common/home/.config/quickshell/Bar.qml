@@ -15,9 +15,10 @@ Variants {
     anchors {
       left: true
       right: true
-      bottom: true
+      top: true
     }
     implicitHeight: Theme.barHeight
+    exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: "shell-bar"
     WlrLayershell.layer: WlrLayer.Bottom
     color: "transparent"
@@ -34,7 +35,7 @@ Variants {
       height: parent.height
       width: spaces.visible ? spaces.x + spaces.width + 6 : 0
       color: Theme.barBackground
-      topRightRadius: bar.corner
+      bottomRightRadius: bar.corner
     }
 
     Rectangle {
@@ -43,7 +44,7 @@ Variants {
       height: parent.height
       width: status.active && status.item ? status.item.width + 12 + 12 : 0
       color: Theme.barBackground
-      topLeftRadius: bar.corner
+      bottomLeftRadius: bar.corner
     }
 
     Rectangle {
@@ -52,8 +53,8 @@ Variants {
       height: parent.height
       width: attention.active && attention.item && attention.item.on ? Theme.slot + 16 : 0
       color: Theme.barBackground
-      topLeftRadius: bar.corner
-      topRightRadius: bar.corner
+      bottomLeftRadius: bar.corner
+      bottomRightRadius: bar.corner
     }
 
     Workspaces {

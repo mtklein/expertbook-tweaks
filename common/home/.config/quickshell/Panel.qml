@@ -21,11 +21,11 @@ PanelWindow {
   anchors {
     left: root.modal
     right: true
-    top: root.modal
-    bottom: true
+    top: true
+    bottom: root.modal
   }
   margins.right: root.modal ? 0 : root.gap
-  margins.bottom: root.modal ? 0 : Theme.barHeight + root.gap
+  margins.top: root.modal ? 0 : Theme.barHeight + root.gap
   implicitWidth: root.panelWidth
   implicitHeight: card.height
   exclusionMode: ExclusionMode.Ignore
@@ -43,7 +43,7 @@ PanelWindow {
   Rectangle {
     id: card
     x: root.modal ? Math.max(root.gap, Math.min(root.width - width - root.gap, root.centre - width / 2)) : 0
-    y: root.modal ? root.height - Theme.barHeight - root.gap - height : 0
+    y: root.modal ? Theme.barHeight + root.gap : 0
     width: root.panelWidth
     height: body.implicitHeight + 2 * Theme.pad
     color: Theme.panelBackground
