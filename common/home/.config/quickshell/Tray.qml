@@ -5,19 +5,9 @@ import Quickshell.Widgets
 
 Item {
   id: root
-  property bool revealed: hover.hovered || linger.running
+  property bool revealed: true
   height: Theme.barHeight
-  width: Math.max(row.width, Theme.slot)
-
-  HoverHandler {
-    id: hover
-    onHoveredChanged: if (!hovered) linger.restart()
-  }
-
-  Timer {
-    id: linger
-    interval: 600
-  }
+  width: row.width
 
   Row {
     id: row

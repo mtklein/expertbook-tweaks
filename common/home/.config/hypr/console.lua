@@ -12,6 +12,7 @@ hl.on("workspace.created", function(ws)
 end)
 
 hl.config({ decoration = { dim_special = 0.6 } })
+o.window("console", { rounding = 0 })
 
 local beside, below = nil, nil
 local function cover(side, bottom)
