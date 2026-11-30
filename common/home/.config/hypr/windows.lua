@@ -182,7 +182,10 @@ end)
 
 hl.on("monitor.added", function(back)
   local loan = back and lent[back.name]
-  if not loan then return end
+  if not loan then
+    hl.timer(note_showing, { timeout = 500, type = "oneshot" })
+    return
+  end
   lent[back.name] = nil
   hl.timer(function()
     local there = {}
