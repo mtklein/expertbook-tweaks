@@ -130,6 +130,26 @@ hl.animation({ leaf = "specialWorkspaceOut", enabled = true, speed = 2, bezier =
 
 local came_from = nil
 
+local function where()
+  local ws = hl.get_workspace(SPECIAL)
+  local active = hl.get_active_monitor()
+  return string.format("console on %s%s, focus %s", ws and ws.monitor and ws.monitor.name or "none", ws and ws.visible and " shown" or " hidden", active and active.name or "none")
+end
+
+local function trace(text)
+  local f = io.open(os.getenv("HOME") .. "/.local/state/console-trace.log", "a")
+  if not f then return end
+  f:write(os.date("!%Y-%m-%dT%H:%M:%SZ"), " ", text, "\n")
+  f:close()
+end
+
+hl.on("workspace.special_active", function(ws, mon)
+  trace("event special_active " .. tostring(ws and ws.name) .. " on " .. tostring(mon and mon.name) .. "; " .. where())
+end)
+hl.on("workspace.move_to_monitor", function(ws, mon)
+  trace("event move_to_monitor " .. tostring(ws and ws.name) .. " to " .. tostring(mon and mon.name) .. "; " .. where())
+end)
+
 local function primary()
   local ok, monitors = pcall(hl.get_monitors)
   if not ok or not monitors then return nil end
@@ -146,7 +166,7 @@ local function toggle_console()
   local showing = ws and ws.visible
   local home = showing and ws.monitor and ws.monitor.name or primary()
   local here = hl.get_active_monitor()
-  hl.config({ cursor = { no_warps = true } })
+  trace("toggle begins, home " .. tostring(home) .. "; " .. where())
   if home and here and here.name ~= home then
     if not showing then
       came_from = here.name
@@ -156,7 +176,9 @@ local function toggle_console()
   elseif not showing then
     came_from = nil
   end
+  trace("toggle after focus; " .. where())
   hl.dispatch(hl.dsp.workspace.toggle_special(CONSOLE))
+  trace("toggle done; " .. where())
   if showing then
     hl.config({ input = { follow_mouse = 1 } })
     if came_from then
@@ -165,7 +187,6 @@ local function toggle_console()
       hl.dispatch(hl.dsp.focus({ monitor = back }))
     end
   end
-  hl.config({ cursor = { no_warps = false } })
 end
 
 function console_toggle() toggle_console() end
@@ -201,13 +222,18 @@ function console_dictate()
   hl.exec_cmd("speak-replies dictating")
   local ws = hl.get_workspace(SPECIAL)
   opened_to_talk = not (ws and ws.visible)
+  trace("dictate; " .. where())
   if opened_to_talk then
     toggle_console()
   end
   local target = ws and console_window()
   if not target then return false end
   hl.timer(function()
-    hl.dispatch(hl.dsp.focus({ window = target }))
+    local shown = hl.get_workspace(SPECIAL)
+    if shown and shown.visible and shown.monitor then
+      hl.dispatch(hl.dsp.focus({ monitor = shown.monitor.name }))
+      hl.dispatch(hl.dsp.focus({ window = target }))
+    end
     hl.exec_cmd("dictation-key start")
   end, { timeout = 60, type = "oneshot" })
   return true

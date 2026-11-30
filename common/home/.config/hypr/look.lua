@@ -36,7 +36,7 @@ hl.config({
     initial_workspace_tracking = 0,
     allow_session_lock_restore = true,
   },
-  cursor = { hide_on_key_press = false, warp_on_change_workspace = 1 },
+  cursor = { hide_on_key_press = false, no_warps = true, warp_on_change_workspace = 0, warp_on_monitor_change = 0, warp_on_toggle_special = 0, persistent_warps = false, warp_back_after_non_mouse_input = false },
   render = { cm_auto_hdr = 0, keep_unmodified_copy = 0 },
   binds = { hide_special_on_workspace_change = true },
 })
