@@ -25,9 +25,19 @@ def connect():
 def remaining():
     try:
         with open(STATUS) as f:
-            return max(0, int(f.read().strip()) - int(time.time()))
+            text = f.read().strip()
+        return -1 if text == "held" else max(0, int(text) - int(time.time()))
     except (OSError, ValueError):
         return 0
+
+
+def send(request):
+    s = connect()
+    if s:
+        socket.send_fds(s, [json.dumps(request).encode()], [])
+        s.recv(16)
+    tell_bar()
+    return 0
 
 
 def tell_bar():
@@ -38,17 +48,14 @@ def main():
     args = sys.argv[1:]
     if args == ["--status"]:
         left = remaining() if connect() else 0
-        print(f"{left} s left" if left else "none")
+        print("held until ended" if left < 0 else (f"{left} s left" if left else "none"))
         return 0
     if args == ["--end"]:
-        s = connect()
-        if s:
-            socket.send_fds(s, [json.dumps({"end": True}).encode()], [])
-            s.recv(16)
-        tell_bar()
-        return 0
+        return send({"end": True})
+    if args in (["--hold"], ["--timed"]):
+        return send({"hold": args == ["--hold"]})
     if not args:
-        print("usage: as-root COMMAND... | --status | --end", file=sys.stderr)
+        print("usage: as-root COMMAND... | --status | --end | --hold | --timed", file=sys.stderr)
         return 2
     s = connect()
     if s is None:
