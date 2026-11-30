@@ -2,12 +2,15 @@
 #include <EGL/eglext.h>
 #include <GLES3/gl3.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/un.h>
 #include <unistd.h>
 #include <wayland-client.h>
 #include <wayland-egl.h>
@@ -30,6 +33,7 @@ struct output {
     struct wl_egl_window *window;
     EGLSurface egl;
     int drawn;
+    int dimmed;
     struct output *next;
 };
 
@@ -43,6 +47,7 @@ static EGLConfig config;
 static EGLContext context;
 static GLuint program;
 static const char *folder;
+static float dim = 0.6f;
 
 static int load(const char *file, struct image *image) {
     char path[512];
@@ -81,6 +86,7 @@ static void draw(struct output *o) {
     glViewport(0, 0, (GLsizei)o->image.width, (GLsizei)o->image.height);
     glUseProgram(program);
     glUniform1i(glGetUniformLocation(program, "height"), (GLint)o->image.height);
+    glUniform1f(glGetUniformLocation(program, "grain"), o->dimmed ? 1.0f / (1.0f - dim) : 1.0f);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     eglSwapBuffers(egl, o->egl);
     glDeleteTextures(1, &texture);
@@ -221,6 +227,7 @@ static int graphics(void) {
         "precision highp float;\n"
         "uniform highp sampler2D picture;\n"
         "uniform int height;\n"
+        "uniform float grain;\n"
         "out vec4 colour;\n"
         "const float white = 150.0 / 10000.0;\n"
         "vec3 linear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }\n"
@@ -234,7 +241,7 @@ static int graphics(void) {
         "  vec3 c = clamp(texelFetch(picture, at, 0).rgb, 0.0, 1.0);\n"
         "  vec3 noise;\n"
         "  for (int i = 0; i < 3; i++) noise[i] = hash(uvec3(at, i)) - hash(uvec3(at, i + 3));\n"
-        "  vec3 out_signal = signal(linear(c) * white) + noise / 1023.0;\n"
+        "  vec3 out_signal = signal(linear(c) * white) + noise * grain / 1023.0;\n"
         "  colour = vec4(encoded(light(max(out_signal, 0.0)) / white), 1.0);\n"
         "}\n"));
     glLinkProgram(program);
@@ -252,7 +259,84 @@ int main(int argc, char **argv) {
     wl_display_roundtrip(display);
     if (!compositor || !shell || !viewporter) { fprintf(stderr, "compositor lacks layer shell or viewporter\n"); return 1; }
     if (!graphics()) { fprintf(stderr, "no floating-point EGL surface available\n"); return 1; }
+    if (argc > 2) dim = strtof(argv[2], NULL);
     for (struct output *o = outputs; o; o = o->next) start(o);
-    while (wl_display_dispatch(display) >= 0) {}
-    return 1;
+    wl_display_roundtrip(display);
+    wl_display_roundtrip(display);
+    FILE *state = dim > 0 && dim < 1 ? popen("hyprctl monitors", "r") : NULL;
+    if (state) {
+        char line[512], name[64] = "";
+        while (fgets(line, sizeof line, state)) {
+            if (sscanf(line, "Monitor %63s", name) == 1) continue;
+            char *special = strstr(line, "special workspace:");
+            if (!special) continue;
+            int shown = strstr(special, "(special:") != NULL;
+            for (struct output *o = outputs; o; o = o->next) {
+                if (!strcmp(o->label, name) && o->dimmed != shown) {
+                    o->dimmed = shown;
+                    if (o->egl != EGL_NO_SURFACE) draw(o);
+                }
+            }
+        }
+        pclose(state);
+    }
+    int events = -1;
+    const char *runtime = getenv("XDG_RUNTIME_DIR"), *instance = getenv("HYPRLAND_INSTANCE_SIGNATURE");
+    if (runtime && instance && dim > 0 && dim < 1) {
+        struct sockaddr_un address = {.sun_family = AF_UNIX};
+        snprintf(address.sun_path, sizeof address.sun_path, "%s/hypr/%s/.socket2.sock", runtime, instance);
+        events = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+        if (events >= 0 && connect(events, (struct sockaddr *)&address, sizeof address) < 0) {
+            close(events);
+            events = -1;
+        }
+    }
+    char pending[4096];
+    size_t held = 0;
+    for (;;) {
+        while (wl_display_prepare_read(display) != 0) wl_display_dispatch_pending(display);
+        wl_display_flush(display);
+        struct pollfd fds[2] = {{.fd = wl_display_get_fd(display), .events = POLLIN}, {.fd = events, .events = POLLIN}};
+        if (poll(fds, events >= 0 ? 2 : 1, -1) < 0) {
+            wl_display_cancel_read(display);
+            continue;
+        }
+        if (fds[0].revents & POLLIN) {
+            if (wl_display_read_events(display) < 0) return 1;
+        } else {
+            wl_display_cancel_read(display);
+        }
+        if (fds[0].revents & (POLLERR | POLLHUP)) return 1;
+        if (wl_display_dispatch_pending(display) < 0) return 1;
+        if (events >= 0 && (fds[1].revents & (POLLIN | POLLHUP))) {
+            ssize_t got = read(events, pending + held, sizeof pending - 1 - held);
+            if (got <= 0) {
+                close(events);
+                events = -1;
+                continue;
+            }
+            held += (size_t)got;
+            pending[held] = 0;
+            char *line = pending, *end;
+            while ((end = strchr(line, '\n'))) {
+                *end = 0;
+                if (!strncmp(line, "activespecial>>", 15)) {
+                    char *comma = strrchr(line, ',');
+                    if (comma) {
+                        int shown = comma > line + 15;
+                        for (struct output *o = outputs; o; o = o->next) {
+                            if (!strcmp(o->label, comma + 1) && o->dimmed != shown && o->egl != EGL_NO_SURFACE) {
+                                o->dimmed = shown;
+                                draw(o);
+                            }
+                        }
+                    }
+                }
+                line = end + 1;
+            }
+            held = strlen(line);
+            memmove(pending, line, held);
+            if (held >= sizeof pending - 1) held = 0;
+        }
+    }
 }
