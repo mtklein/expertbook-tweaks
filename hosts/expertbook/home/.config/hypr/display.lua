@@ -143,12 +143,6 @@ local function place_others()
   end
 end
 
-function edp_refresh()
-  if edp_closed then return end
-  edp_hdr_level(saved_level(), "2880x1800@60")
-  hl.timer(function() edp_hdr_level(saved_level()) end, { timeout = 1500, type = "oneshot" })
-end
-
 function place_monitor(description, side, along)
   description = description:gsub(" 0x%x+$", "")
   places[description] = { side = side, along = along }
