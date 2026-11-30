@@ -45,6 +45,9 @@ Variants {
     color: "transparent"
     readonly property int corner: 10
     readonly property bool leftShown: bars.superHeld || near.hovered || linger.running
+    readonly property bool strip: rightPart.width > 0 || middlePart.width > 0 || (leftShown && leftPart.width > 0)
+    onStripChanged: Quickshell.execDetached(["hyprctl", "eval", "bar_strip('" + modelData.name + "', " + (strip ? "true" : "false") + ")"])
+    Component.onCompleted: Quickshell.execDetached(["hyprctl", "eval", "bar_strip('" + modelData.name + "', " + (strip ? "true" : "false") + ")"])
     mask: Region {
       item: leftZone
       Region { item: rightPart }
@@ -54,7 +57,7 @@ Variants {
     Item {
       id: leftZone
       anchors.left: parent.left
-      height: parent.height
+      height: bar.leftShown ? parent.height : 8
       width: leftPart.width > 0 ? leftPart.width + 48 : 0
       HoverHandler {
         id: near

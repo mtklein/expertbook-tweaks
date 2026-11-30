@@ -78,29 +78,46 @@ local function comfortable(window)
 end
 
 local ALONE_SHARE = 0.6
-local alone = {}
+local STRIPS = (os.getenv("XDG_RUNTIME_DIR") or "/tmp") .. "/bar-strips"
+local fitted = {}
+local bare = {}
+do
+  local f = io.open(STRIPS)
+  for name in f and f:lines() or function() end do bare[name] = true end
+  if f then f:close() end
+end
 
-local function fit_alone()
+local function fit_screens()
   local ok, monitors = pcall(hl.get_monitors)
   local changed = false
   for _, monitor in ipairs(ok and monitors or {}) do
     local width = monitor.scale and monitor.scale > 0 and monitor.width / monitor.scale or 0
     local side = width >= 2000 and math.floor(width * (1 - ALONE_SHARE) / 2) or 10
-    if alone[monitor.name] ~= side then
-      alone[monitor.name] = side
+    local top = bare[monitor.name] and 10 or 36
+    local key = side .. " " .. top
+    if fitted[monitor.name] ~= key then
+      fitted[monitor.name] = key
       changed = true
-      hl.workspace_rule({
-        workspace = "m[" .. monitor.name .. "] w[tv1]",
-        gaps_out = { top = 36, right = side, bottom = 10, left = side },
-      })
+      hl.workspace_rule({ workspace = "m[" .. monitor.name .. "]", gaps_out = { top = top, right = 10, bottom = 10, left = 10 } })
+      hl.workspace_rule({ workspace = "m[" .. monitor.name .. "] w[tv1]", gaps_out = { top = top, right = side, bottom = 10, left = side } })
     end
   end
   if changed then hl.exec_scheduled_prop_refresh_immediately() end
 end
 
-fit_alone()
-hl.on("monitor.layout_changed", fit_alone)
-hl.on("monitor.added", fit_alone)
+function bar_strip(name, shown)
+  bare[name] = not shown or nil
+  local f = io.open(STRIPS, "w")
+  if f then
+    for monitor in pairs(bare) do f:write(monitor, "\n") end
+    f:close()
+  end
+  fit_screens()
+end
+
+fit_screens()
+hl.on("monitor.layout_changed", fit_screens)
+hl.on("monitor.added", fit_screens)
 
 function toggle_tiling(pinned)
   local window = hl.get_active_window()
