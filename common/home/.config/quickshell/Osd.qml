@@ -34,6 +34,7 @@ Scope {
     model: Quickshell.screens
 
     PanelWindow {
+      Swallow {}
       id: window
       required property var modelData
       property string icon: ""

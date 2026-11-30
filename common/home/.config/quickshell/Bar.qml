@@ -29,6 +29,7 @@ Variants {
   }
 
   PanelWindow {
+    Swallow {}
     id: bar
     required property var modelData
     screen: modelData

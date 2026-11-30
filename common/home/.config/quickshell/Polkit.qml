@@ -4,6 +4,7 @@ import Quickshell.Services.Polkit
 import Quickshell.Wayland
 
 PanelWindow {
+  Swallow {}
   id: root
   readonly property var flow: agent.flow
   readonly property bool fingerWaiting: flow !== null && !flow.supplementaryIsError && !flow.failed && /finger/i.test(flow.supplementaryMessage)

@@ -143,6 +143,7 @@ Scope {
     id: session
 
     WlSessionLockSurface {
+      Swallow {}
       id: surface
       color: "#000000"
 

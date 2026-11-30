@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Wayland
 
 PanelWindow {
+  Swallow {}
   id: root
   required property Item anchorItem
   required property string name

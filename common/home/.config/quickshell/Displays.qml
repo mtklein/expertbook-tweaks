@@ -60,6 +60,7 @@ Scope {
   LazyLoader {
     active: root.open
     FloatingWindow {
+      Swallow {}
       id: window
       title: "Arrange Displays"
       implicitWidth: 820

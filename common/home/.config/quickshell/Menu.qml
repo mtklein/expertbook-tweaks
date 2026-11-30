@@ -6,6 +6,7 @@ import Quickshell.Wayland
 import Quickshell.Widgets
 
 PanelWindow {
+  Swallow {}
   id: root
   property bool open: false
   property bool canHibernate: false
