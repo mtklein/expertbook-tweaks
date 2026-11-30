@@ -1,0 +1,60 @@
+#!/usr/bin/python3
+import json
+import os
+import sys
+
+CLIENT = os.path.expanduser("~/.var/app/com.nvidia.geforcenow/.local/state/NVIDIA/GeForceNOW/sharedstorage.json")
+SAVED = os.path.expanduser("~/.local/state/geforcenow-profiles.json")
+NOT_PER_SCREEN = ("networkInfo", "primaryDisplayResolution")
+
+
+def read(path, fallback):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return fallback
+
+
+def write(path, data):
+    with open(path + ".new", "w") as f:
+        json.dump(data, f, indent=1)
+    os.replace(path + ".new", path)
+
+
+def ratio(width, height):
+    for a, b in ((16, 9), (16, 10), (21, 9), (32, 9), (4, 3), (3, 2)):
+        if abs(width / height - a / b) < 0.01:
+            return f"({a}:{b})"
+    return f"({width}:{height})"
+
+
+def main():
+    action, key = sys.argv[1], sys.argv[2]
+    client = read(CLIENT, None)
+    if client is None:
+        return 0
+    settings = client.setdefault("appSettingsConfig", {})
+    current = settings.get("customProfile")
+    if not isinstance(current, dict):
+        return 0
+    saved = read(SAVED, {})
+    if action == "save":
+        saved[key] = {k: v for k, v in current.items() if k not in NOT_PER_SCREEN}
+        write(SAVED, saved)
+        return 0
+    if not saved:
+        saved["Samsung Display Corp. ATNA40LE01-0"] = {k: v for k, v in current.items() if k not in NOT_PER_SCREEN}
+        write(SAVED, saved)
+    if key in saved:
+        current.update(saved[key])
+    else:
+        width, height, fps = int(sys.argv[3]), int(sys.argv[4]), int(float(sys.argv[5]) + 0.5)
+        current.update(width=width, height=height, fps=min(fps, 120), aspectRatio=ratio(width, height))
+    settings["streamingProfiles"] = "custom"
+    write(CLIENT, client)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

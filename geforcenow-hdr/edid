@@ -35,16 +35,27 @@ def with_checksum(block):
     return block[:127] + bytes([-sum(block[:127]) % 256])
 
 
+def cta_hdr_block(edid):
+    for n in range(1, len(edid) // 128):
+        block = edid[n * 128:(n + 1) * 128]
+        if block[0] == CTA_EXTENSION and any(b[1] == HDR_STATIC_METADATA for b in hdr_data_blocks(block[4:block[2] or 4])):
+            return block
+    return None
+
+
 def main():
-    source = glob.glob("/sys/class/drm/card*-eDP-1/edid")[0]
+    connector = sys.argv[2] if len(sys.argv) > 2 else "eDP-1"
+    source = glob.glob(f"/sys/class/drm/card*-{connector}/edid")[0]
     edid = open(source, "rb").read()
-    data = b"".join(b for payload in cta_blocks_in_displayid(edid) for b in hdr_data_blocks(payload))
-    if not any(b[1] == HDR_STATIC_METADATA for b in hdr_data_blocks(data)):
-        sys.exit("the panel's EDID declares no HDR static metadata")
     base = bytearray(edid[:128])
     base[126] = 1
-    cta = bytes([CTA_EXTENSION, 3, 4 + len(data), 0]) + data
-    cta += bytes(128 - len(cta))
+    cta = cta_hdr_block(edid)
+    if cta is None:
+        data = b"".join(b for payload in cta_blocks_in_displayid(edid) for b in hdr_data_blocks(payload))
+        if not any(b[1] == HDR_STATIC_METADATA for b in hdr_data_blocks(data)):
+            sys.exit("the screen's EDID declares no HDR static metadata")
+        cta = bytes([CTA_EXTENSION, 3, 4 + len(data), 0]) + data
+        cta += bytes(128 - len(cta))
     open(sys.argv[1], "wb").write(with_checksum(bytes(base)) + with_checksum(cta))
 
 
