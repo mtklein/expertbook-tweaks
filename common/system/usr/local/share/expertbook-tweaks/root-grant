@@ -12,10 +12,10 @@ SOCKET = "/run/root-grant.sock"
 HERE = os.path.abspath(__file__)
 
 
-def start(uid, minutes):
+def start(uid):
     subprocess.run(["systemctl", "stop", "root-grant.service"], capture_output=True)
-    subprocess.run(["systemd-run", "--quiet", "--collect", "--unit=root-grant", "--description=Root access granted for a few minutes",
-                    sys.executable, HERE, "serve", str(uid), str(minutes)], check=True)
+    subprocess.run(["systemd-run", "--quiet", "--collect", "--unit=root-grant", "--description=Root access granted for a turn",
+                    sys.executable, HERE, "serve", str(uid)], check=True)
     for _ in range(50):
         if os.path.exists(SOCKET):
             return 0
@@ -23,9 +23,9 @@ def start(uid, minutes):
     return 1
 
 
-def serve(uid, minutes):
+def serve(uid):
     status = f"/run/user/{uid}/root-grant"
-    deadline = [time.time() + minutes * 60]
+    held = [False]
     if os.path.exists(SOCKET):
         os.unlink(SOCKET)
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -36,7 +36,7 @@ def serve(uid, minutes):
     server.listen(8)
     def report():
         with open(status + ".new", "w") as f:
-            f.write("held\n" if deadline[0] == float("inf") else f"{int(deadline[0])}\n")
+            f.write("held\n" if held[0] else "turn\n")
         os.chown(status + ".new", uid, 0)
         os.replace(status + ".new", status)
 
@@ -54,21 +54,19 @@ def serve(uid, minutes):
                 return
             request = json.loads(data)
             if request.get("end"):
-                over.set()
+                if not (request.get("unless_held") and held[0]):
+                    over.set()
                 connection.sendall(b"0\n")
                 return
             if request.get("hold") is not None:
-                deadline[0] = float("inf") if request["hold"] else time.time() + minutes * 60
+                held[0] = bool(request["hold"])
                 report()
-                print("held until ended" if request["hold"] else "timed again", flush=True)
+                print("held until ended" if held[0] else "for this turn", flush=True)
                 connection.sendall(b"0\n")
                 return
             if len(fds) != 3:
                 return
             print("run:", json.dumps(request["argv"]), "in", request["cwd"], flush=True)
-            if deadline[0] != float("inf") and deadline[0] < time.time() + minutes * 60:
-                deadline[0] = time.time() + minutes * 60
-                report()
             try:
                 code = subprocess.run(request["argv"], cwd=request["cwd"], stdin=fds[0], stdout=fds[1], stderr=fds[2],
                                       env={"PATH": "/usr/local/sbin:/usr/local/bin:/usr/bin", "HOME": "/root", "USER": "root", "LOGNAME": "root",
@@ -81,8 +79,8 @@ def serve(uid, minutes):
             connection.sendall(f"{code}\n".encode())
 
     try:
-        while not over.is_set() and time.time() < deadline[0]:
-            server.settimeout(max(0.1, min(1.0, deadline[0] - time.time())))
+        while not over.is_set():
+            server.settimeout(1.0)
             try:
                 connection, _ = server.accept()
             except socket.timeout:
@@ -104,5 +102,5 @@ def serve(uid, minutes):
 
 
 if __name__ == "__main__":
-    mode, uid, minutes = sys.argv[1], int(sys.argv[2]), float(sys.argv[3])
-    sys.exit(start(uid, minutes) if mode == "start" else serve(uid, minutes))
+    mode, uid = sys.argv[1], int(sys.argv[2])
+    sys.exit(start(uid) if mode == "start" else serve(uid))

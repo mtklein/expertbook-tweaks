@@ -4,12 +4,10 @@ import os
 import socket
 import subprocess
 import sys
-import time
 
 SOCKET = "/run/root-grant.sock"
 HELPER = "/usr/local/share/expertbook-tweaks/root-grant"
 STATUS = os.path.join(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"), "root-grant")
-MINUTES = 5
 
 
 def connect():
@@ -22,13 +20,12 @@ def connect():
         return None
 
 
-def remaining():
+def state():
     try:
         with open(STATUS) as f:
-            text = f.read().strip()
-        return -1 if text == "held" else max(0, int(text) - int(time.time()))
-    except (OSError, ValueError):
-        return 0
+            return f.read().strip()
+    except OSError:
+        return ""
 
 
 def send(request):
@@ -47,19 +44,21 @@ def tell_bar():
 def main():
     args = sys.argv[1:]
     if args == ["--status"]:
-        left = remaining() if connect() else 0
-        print("held until ended" if left < 0 else (f"{left} s left" if left else "none"))
+        now = state() if connect() else ""
+        print({"held": "held until ended", "turn": "for this turn"}.get(now, "none"))
         return 0
     if args == ["--end"]:
         return send({"end": True})
-    if args in (["--hold"], ["--timed"]):
+    if args == ["--turn-end"]:
+        return send({"end": True, "unless_held": True})
+    if args in (["--hold"], ["--turn"]):
         return send({"hold": args == ["--hold"]})
     if not args:
-        print("usage: as-root COMMAND... | --status | --end | --hold | --timed", file=sys.stderr)
+        print("usage: as-root COMMAND... | --status | --end | --turn-end | --hold | --turn", file=sys.stderr)
         return 2
     s = connect()
     if s is None:
-        asked = subprocess.run(["pkexec", "/usr/bin/python3", HELPER, "start", str(os.getuid()), str(MINUTES)], stdin=subprocess.DEVNULL)
+        asked = subprocess.run(["pkexec", "/usr/bin/python3", HELPER, "start", str(os.getuid())], stdin=subprocess.DEVNULL)
         if asked.returncode != 0:
             return asked.returncode
         tell_bar()
