@@ -14,6 +14,7 @@ Item {
   readonly property bool discharging: battery && battery.state === UPowerDeviceState.Discharging
   readonly property string flag: Quickshell.env("HOME") + "/.local/state/stay-awake"
   property bool awake: false
+  property var charge: ["full", "auto", "0"]
 
   function duration(seconds) {
     var minutes = Math.round(seconds / 60)
@@ -31,6 +32,13 @@ Item {
 
   height: Theme.barHeight
   width: row.width
+
+  FileView {
+    path: Quickshell.env("XDG_RUNTIME_DIR") + "/charge-limit"
+    watchChanges: true
+    onFileChanged: reload()
+    onLoaded: root.charge = text().trim().split(" ")
+  }
 
   Process {
     id: check
@@ -131,7 +139,17 @@ Item {
       icon: root.batteryGlyph()
       label: Math.round(root.level * 100) + "%" + (root.rate >= 0.05 && (root.charging || root.discharging) ? "   " + root.rate.toFixed(1) + " W " + (root.charging ? "in" : "out") : "")
       readonly property real seconds: root.battery ? (root.charging ? root.battery.timeToFull : root.battery.timeToEmpty) : 0
-      note: seconds > 0 && (root.charging || root.discharging) ? root.duration(seconds) + (root.charging ? " until full" : " left") : (root.charging ? "charging" : (root.discharging ? "on battery" : "plugged in"))
+      note: seconds > 0 && (root.charging || root.discharging) ? root.duration(seconds) + (root.charging ? " until full" : " left") : (root.charging ? "charging" : (root.discharging ? "on battery" : (root.charge[0] === "limited" ? "holding at 80%" : "plugged in")))
+    }
+    PanelRow {
+      readonly property bool held: root.charge[0] === "limited"
+      readonly property real wait: Number(root.charge[2] || 0)
+      visible: root.plugged
+      icon: "󰂃"
+      label: "Charge to"
+      strong: root.charge[1] !== "auto"
+      note: held ? "80%" : (wait > 0 ? "100%, then 80% in " + (wait >= 86400 ? Math.round(wait / 86400) + " d" : Math.max(1, Math.round(wait / 3600)) + " h") : "100%")
+      onClicked: Quickshell.execDetached(["charge-limit", "toggle"])
     }
     PanelRow {
       readonly property var names: ["Power saver", "Balanced", "Performance"]

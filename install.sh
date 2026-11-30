@@ -54,7 +54,7 @@ done
 "$R/tools/claude-settings"
 
 systemctl --user daemon-reload
-systemctl --user enable --now hypridle.service shell.service screen-audio.service deep-wallpaper.service
+systemctl --user enable --now hypridle.service shell.service screen-audio.service deep-wallpaper.service charge-limit.service
 [[ -x $H/setup ]] && "$H/setup" "$R" enable
 
 if [[ ${1:-} == --system ]]; then

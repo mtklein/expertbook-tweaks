@@ -1,0 +1,10 @@
+[Unit]
+Description=Hold the battery at 80% after two days on mains power
+
+[Service]
+ExecStart=/usr/bin/python3 %h/.local/bin/charge-limit
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=default.target

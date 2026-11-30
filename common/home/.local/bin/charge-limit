@@ -1,0 +1,103 @@
+#!/usr/bin/python3
+import glob
+import json
+import os
+import subprocess
+import sys
+import time
+
+WAIT = 2 * 24 * 3600
+TICK = 60
+STATE = os.path.expanduser("~/.local/state/charge-limit.json")
+SHOWN = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "charge-limit")
+UPOWER = "org.freedesktop.UPower"
+
+
+def read(path):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def write(path, text):
+    with open(path + ".new", "w") as f:
+        f.write(text)
+    os.replace(path + ".new", path)
+
+
+def battery():
+    found = sorted(glob.glob("/sys/class/power_supply/BAT*"))
+    return found[0] if found else None
+
+
+def on_mains():
+    for supply in glob.glob("/sys/class/power_supply/*"):
+        if read(supply + "/type") != "Battery" and read(supply + "/online") == "1":
+            return True
+    return False
+
+
+def limited(bat):
+    return read(bat + "/charge_control_end_threshold") not in ("", "100")
+
+
+def set_limited(bat, wanted):
+    device = "/org/freedesktop/UPower/devices/battery_" + os.path.basename(bat)
+    done = subprocess.run(["busctl", "call", UPOWER, device, UPOWER + ".Device", "EnableChargeThreshold", "b", "true" if wanted else "false"],
+                          capture_output=True, text=True)
+    if done.returncode != 0:
+        print("could not set the charge limit: " + done.stderr.strip(), file=sys.stderr, flush=True)
+
+
+def tick(choose=None):
+    bat = battery()
+    if bat is None:
+        return
+    try:
+        with open(STATE) as f:
+            state = json.load(f)
+    except (OSError, ValueError):
+        state = {}
+    now = int(time.time())
+    level = int(read(bat + "/capacity") or 0)
+    mains = on_mains()
+    away = now - state.get("seen", now) > 5 * TICK and level < state.get("level", level) - 3
+    if not mains or away:
+        state["since"] = now if mains else None
+        state["choice"] = None
+    elif state.get("since") is None:
+        state["since"] = now
+    if choose == "toggle":
+        choose = "full" if limited(bat) else "limit"
+    if choose in ("full", "limit") and mains:
+        state["choice"] = choose
+    elif choose == "auto":
+        state["choice"] = None
+    waited = now - state["since"] if state.get("since") else 0
+    wanted = mains and (state.get("choice") == "limit" or (state.get("choice") is None and waited >= WAIT))
+    if wanted != limited(bat):
+        set_limited(bat, wanted)
+        print("charge limit %s (%s)" % ("on" if wanted else "off", state.get("choice") or ("plugged in %d h" % (waited // 3600) if mains else "on battery")),
+              file=sys.stderr, flush=True)
+    state["seen"], state["level"] = now, level
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    write(STATE, json.dumps(state))
+    left = max(0, WAIT - waited) if mains and state.get("choice") is None and not wanted else 0
+    write(SHOWN, "%s %s %d\n" % ("limited" if limited(bat) else "full", state.get("choice") or "auto", left))
+
+
+def main():
+    if len(sys.argv) > 1:
+        if sys.argv[1] not in ("full", "limit", "auto", "toggle", "status"):
+            sys.exit("usage: charge-limit [full|limit|auto|toggle|status]")
+        tick(None if sys.argv[1] == "status" else sys.argv[1])
+        print(read(SHOWN))
+        return
+    while True:
+        tick()
+        time.sleep(TICK)
+
+
+main()
