@@ -77,19 +77,30 @@ local function comfortable(window)
   hl.dispatch(hl.dsp.window.center())
 end
 
-hl.on("window.open", function(window)
-  hl.timer(function()
-    if not window or not window.mapped or window.floating or window.fullscreen > 0 then return end
-    local monitor, ws = window.monitor, window.workspace
-    if not monitor or not ws or ws.special or monitor.width / monitor.scale < 2000 then return end
-    local target = "address:" .. window.address
-    local width = math.floor(math.min(monitor.width / monitor.scale * 0.85, 1400))
-    local height = math.floor(math.min(monitor.height / monitor.scale * 0.85, 950))
-    hl.dispatch(hl.dsp.window.float({ window = target, action = "set" }))
-    hl.dispatch(hl.dsp.window.resize({ window = target, x = width, y = height }))
-    hl.dispatch(hl.dsp.window.center({ window = target }))
-  end, { timeout = 1, type = "oneshot" })
-end)
+local ALONE_SHARE = 0.6
+local alone = {}
+
+local function fit_alone()
+  local ok, monitors = pcall(hl.get_monitors)
+  local changed = false
+  for _, monitor in ipairs(ok and monitors or {}) do
+    local width = monitor.scale and monitor.scale > 0 and monitor.width / monitor.scale or 0
+    local side = width >= 2000 and math.floor(width * (1 - ALONE_SHARE) / 2) or 10
+    if alone[monitor.name] ~= side then
+      alone[monitor.name] = side
+      changed = true
+      hl.workspace_rule({
+        workspace = "m[" .. monitor.name .. "] w[tv1]",
+        gaps_out = { top = 36, right = side, bottom = 10, left = side },
+      })
+    end
+  end
+  if changed then hl.exec_scheduled_prop_refresh_immediately() end
+end
+
+fit_alone()
+hl.on("monitor.layout_changed", fit_alone)
+hl.on("monitor.added", fit_alone)
 
 function toggle_tiling(pinned)
   local window = hl.get_active_window()
