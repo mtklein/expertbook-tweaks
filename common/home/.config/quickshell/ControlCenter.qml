@@ -148,8 +148,8 @@ Item {
       icon: "󰂃"
       label: "Charge to"
       strong: root.charge[1] !== "auto"
-      note: held ? "80%" : (wait > 0 ? "100%, then 80% in " + (wait >= 86400 ? Math.round(wait / 86400) + " d" : Math.max(1, Math.round(wait / 3600)) + " h") : "100%")
-      onClicked: Quickshell.execDetached(["charge-limit", "toggle"])
+      note: root.charge[1] !== "auto" ? (held ? "80%" : "100%") : (held ? "automatic, 80%" : "automatic, 80% in " + (wait >= 86400 ? Math.round(wait / 86400) + " d" : Math.max(1, Math.round(wait / 3600)) + " h"))
+      onClicked: Quickshell.execDetached(["charge-limit", "cycle"])
     }
     PanelRow {
       readonly property var names: ["Power saver", "Balanced", "Performance"]
