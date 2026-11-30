@@ -290,27 +290,8 @@ local function external()
   return false
 end
 
-local stills = 0
-local screen_motion = read_number(state .. "screen-motion", 0) ~= 0
-function display_motion(on)
-  screen_motion = on
-  write_number(state .. "screen-motion", on and 1 or 0)
-end
-local function still()
-  if screen_motion then return end
-  stills = stills + 1
-  local mine = stills
-  hl.config({ animations = { enabled = false } })
-  hl.timer(function()
-    if mine == stills then hl.config({ animations = { enabled = true } }) end
-  end, { timeout = 2000, type = "oneshot" })
-end
-hl.on("monitor.added", still)
-hl.on("monitor.removed", still)
-
 function display_externals(on)
   externals_off = not on
-  still()
   write_number(state .. "externals-off", externals_off and 1 or 0)
   if externals_off and edp_closed then
     edp_closed = false
