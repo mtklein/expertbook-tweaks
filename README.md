@@ -166,7 +166,7 @@ Measured here: about 4.8 W for the whole machine idle, about 10.4 W streaming Ge
 - Each read of the light sensor blocks about a second.
 - Stock Hyprland rewrites the keyboard LEDs on every key event, which flickers the attention light; `03-leds-only-on-change` stops that, and `attention` still re-asserts the light in case the Caps Lock state changes.
 - Hyprland's Lua key event carries xkb keycodes (evdev + 8).
-- The wallpapers are Apple's artwork, fetched by `install.sh`, not committed: Tiger on the built-in screen, Panther on any other. The sources are 8-bit JPEGs with visible bands in their gradients, so `install.sh` runs them through `tools/wallpaper-rebuild` (the picture as a smooth field one eighth the size, interpolated back up, with the original kept only along its few sharp arcs), resizes in floating point, and writes 8-bit PNGs with one step of random dither on every pixel; the shell draws them pixel for pixel so the dither survives.
+- The wallpapers are Apple's artwork, fetched by `install.sh`, not committed: Tiger on the built-in screen, Panther on any other. The sources are 8-bit JPEGs with visible bands in their gradients, so `install.sh` runs them through `tools/wallpaper-rebuild` (the picture as a smooth field one eighth the size, interpolated back up, with the original kept only along its few sharp arcs), resizes in floating point, and writes each picture twice: a `.f16` file of half floats, which `deep-wallpaper` (source in `wallpaper/`, a user service) draws into a 16-bit floating-point surface so nothing between the file and Hyprland is 8-bit, and an 8-bit PNG with one step of random dither on every pixel, which the shell draws underneath as the fallback and on the lock screen.
 
 ## Omarchy is frozen
 

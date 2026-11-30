@@ -4,3 +4,7 @@ common/system/usr/local/share/expertbook-tweaks/wallpaper.png
 common/system/usr/local/share/expertbook-tweaks/wallpaper-second.png
 geforcenow-hdr/redirect.so
 geforcenow-hdr/sdl/
+common/system/usr/local/share/expertbook-tweaks/*.f16
+common/home/.local/bin/deep-wallpaper
+wallpaper/*-protocol.c
+wallpaper/*-client-protocol.h

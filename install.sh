@@ -25,6 +25,7 @@ link() {
 }
 
 make -s -C "$R/geforcenow-hdr"
+make -s -C "$R/wallpaper"
 if [[ ! -e $R/geforcenow-hdr/sdl/lib/libSDL2-2.0.so.0 ]] && flatpak info com.nvidia.geforcenow &>/dev/null; then
   flatpak install --user --noninteractive -y flathub org.freedesktop.Sdk//24.08
   "$R/geforcenow-hdr/build-sdl" >/dev/null
@@ -53,7 +54,7 @@ done
 "$R/tools/claude-settings"
 
 systemctl --user daemon-reload
-systemctl --user enable --now hypridle.service shell.service screen-audio.service
+systemctl --user enable --now hypridle.service shell.service screen-audio.service deep-wallpaper.service
 [[ -x $H/setup ]] && "$H/setup" "$R" enable
 
 if [[ ${1:-} == --system ]]; then
