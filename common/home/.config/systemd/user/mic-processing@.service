@@ -5,6 +5,7 @@ BindsTo=pipewire.service
 
 [Service]
 ExecStart=%h/.local/bin/mic-mode run %i
+ExecStartPost=%h/.local/bin/mic-mode wire
 ExecStopPost=%h/.local/bin/mic-mode stopped
 Restart=on-failure
 

@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
+import Quickshell.Io
 import Quickshell.Services.Pipewire
 
 Singleton {
@@ -22,13 +23,28 @@ Singleton {
     for (var i = 0; i < all.length; i++) {
       var n = all[i]
       if (n.isStream || !n.audio || n.isSink !== sink) continue
-      if (/HDMI/i.test(String(n.name))) continue
+      if (/HDMI/i.test(String(n.name)) || /^mic\./.test(String(n.name))) continue
       out.push(n)
     }
     var apart = out.filter(function(n) { return !/\.pci-/.test(String(n.name)) })
     if (!lidOpen && apart.length > 0) out = apart
     out.sort(function(a, b) { return String(a.name).localeCompare(String(b.name)) })
     return out
+  }
+
+  property string picked: ""
+
+  FileView {
+    path: Quickshell.env("HOME") + "/.local/state/mic-choice"
+    watchChanges: true
+    onFileChanged: reload()
+    onLoaded: root.picked = text().trim()
+  }
+
+  function isChosen(node) {
+    var current = Pipewire.defaultAudioSource
+    if (current && !/^mic\./.test(String(current.name))) return current === node
+    return String(node.name) === picked
   }
 
   function title(node) {

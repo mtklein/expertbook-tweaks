@@ -1,4 +1,5 @@
 #!/usr/bin/python3
+import json
 import os
 import subprocess
 import sys
@@ -8,6 +9,61 @@ INSTANCES = {(True, False): "echo", (False, True): "isolate", (True, True): "ech
 SWITCHES = ("echo", "isolate")
 CARD = "sofsoundwire"
 COMPRESSOR = "name='Microphone Capture DRC switch'"
+
+
+CHOICE = os.path.expanduser("~/.local/state/mic-choice")
+
+
+def listed(kind):
+    out = subprocess.run(["pactl", "-f", "json", "list", kind], capture_output=True, text=True).stdout
+    try:
+        return json.loads(out) if out.strip() else []
+    except ValueError:
+        return []
+
+
+def real(item):
+    name = item.get("name", "")
+    return item.get("properties", {}).get("device.class") != "monitor" and not name.startswith("mic.") and "HDMI" not in name
+
+
+def chosen():
+    sources = {s["name"] for s in listed("sources") if real(s)}
+    default = subprocess.run(["pactl", "get-default-source"], capture_output=True, text=True).stdout.strip()
+    if default in sources:
+        return default
+    try:
+        with open(CHOICE) as f:
+            saved = f.read().strip()
+    except OSError:
+        saved = ""
+    return saved if saved in sources else next(iter(sorted(sources)), "")
+
+
+def wire():
+    streams = {s.get("properties", {}).get("node.name"): s for s in listed("source-outputs")}
+    first = streams.get("mic.echo.capture") or streams.get("mic.isolate.capture")
+    if first is None:
+        return False
+    microphone = chosen()
+    sources = {s["index"]: s["name"] for s in listed("sources")}
+    if microphone and sources.get(first.get("source")) != microphone:
+        subprocess.run(["pactl", "move-source-output", str(first["index"]), microphone])
+    if "mic.echo.reference" in streams:
+        for sink in listed("sinks"):
+            if real(sink):
+                for side in ("FL", "FR"):
+                    subprocess.run(["pw-link", f"{sink['name']}:monitor_{side}", f"mic.echo.reference:input_{side}"], capture_output=True)
+    return True
+
+
+def use(name):
+    os.makedirs(os.path.dirname(CHOICE), exist_ok=True)
+    with open(CHOICE + ".new", "w") as f:
+        f.write(name + "\n")
+    os.replace(CHOICE + ".new", CHOICE)
+    if not wire():
+        subprocess.run(["pactl", "set-default-source", name])
 
 
 def unit(instance):
@@ -34,16 +90,24 @@ def compressor(on):
 
 def apply(switches):
     wanted = INSTANCES.get(switches)
+    microphone = chosen()
     for instance in INSTANCES.values():
         if instance != wanted:
             systemctl("disable", "--now", unit(instance))
     if wanted is None:
+        if microphone:
+            subprocess.run(["pactl", "set-default-source", microphone])
         return
+    if microphone:
+        with open(CHOICE + ".new", "w") as f:
+            f.write(microphone + "\n")
+        os.replace(CHOICE + ".new", CHOICE)
     systemctl("enable", "--now", unit(wanted))
     for _ in range(40):
         sources = subprocess.run(["pactl", "list", "short", "sources"], capture_output=True, text=True).stdout
         if "\tmic.processed\t" in sources:
             subprocess.run(["pactl", "set-default-source", "mic.processed"])
+            wire()
             return
         time.sleep(0.1)
     sys.exit(f"{unit(wanted)} did not produce a microphone")
@@ -68,10 +132,19 @@ def main():
     elif len(args) == 2 and args[0] == "run" and args[1] in INSTANCES.values():
         compressor(not args[1].startswith("echo"))
         os.execv("/usr/bin/pipewire", ["pipewire", "-c", f"mic-{args[1]}.conf"])
+    elif len(args) == 2 and args[0] == "use":
+        use(args[1])
+    elif args == ["wire"]:
+        for _ in range(40):
+            if wire():
+                break
+            time.sleep(0.25)
+    elif args == ["chosen"]:
+        print(chosen())
     elif args == ["stopped"]:
         compressor(True)
     else:
-        sys.exit("usage: mic-mode [status] | echo on|off|toggle | isolate on|off|toggle")
+        sys.exit("usage: mic-mode [status] | echo on|off|toggle | isolate on|off|toggle | use SOURCE | chosen | wire")
 
 
 if __name__ == "__main__":

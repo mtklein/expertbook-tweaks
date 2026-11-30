@@ -37,7 +37,7 @@ Column {
       required property var modelData
       readonly property var output: modelData.output
       readonly property var input: modelData.input
-      readonly property bool chosen: input !== null && Pipewire.defaultAudioSource === input
+      readonly property bool chosen: input !== null && Sound.isChosen(input)
       readonly property bool busy: input !== null && root.testing === input.name
       width: root.width
 
@@ -136,7 +136,7 @@ Column {
           }
           MouseArea {
             anchors.fill: parent
-            onClicked: Pipewire.preferredDefaultAudioSource = group.input
+            onClicked: Quickshell.execDetached(["mic-mode", "use", String(group.input.name)])
           }
         }
         BarText {
