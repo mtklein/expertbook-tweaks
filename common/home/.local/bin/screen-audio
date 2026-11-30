@@ -213,6 +213,20 @@ def reconcile():
         microphone_tool("wire")
 
 
+def playing():
+    monitors = hypr_json("monitors")
+    sinks = run_json("pactl", "-f", "json", "list", "sinks")
+    found = []
+    for monitor in monitors:
+        if monitor.get("name", "").startswith("eDP"):
+            sink = next((s for s in sinks if s.get("properties", {}).get("device.bus") == "pci" and "hdmi" not in s.get("name", "").lower()), None)
+        else:
+            sink = sink_for_monitor(monitor, sinks)
+        if sink and sink.get("state") == "RUNNING":
+            found.append(f"{sink['name']} {monitor['name']}")
+    return found[0] if len(found) == 1 else ""
+
+
 def console_sink():
     monitors = hypr_json("monitors")
     sinks = run_json("pactl", "-f", "json", "list", "sinks")
@@ -227,6 +241,9 @@ def console_sink():
 
 
 def main():
+    if sys.argv[1:] == ["playing"]:
+        print(playing())
+        return 0
     if sys.argv[1:] == ["console-sink"]:
         print(console_sink())
         return 0

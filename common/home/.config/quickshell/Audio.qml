@@ -35,21 +35,68 @@ Scope {
   readonly property var sink: screenSink || Pipewire.defaultAudioSink
   readonly property var source: Pipewire.defaultAudioSource
 
-  function report() {
-    if (!sink || !sink.audio) return
-    var percent = Math.round(sink.audio.volume * 100)
-    osd.show(Sound.muted ? "muted" : "volume", percent, percent + "%")
+  property var playing: null
+  property string playingOn: ""
+  property double askedAt: 0
+  property real pending: 0
+
+  function nodeNamed(name) {
+    var nodes = Pipewire.nodes.values
+    for (var i = 0; i < nodes.length; i++) if (nodes[i].isSink && !nodes[i].isStream && String(nodes[i].name) === name) return nodes[i]
+    return null
+  }
+
+  function report(node, screen) {
+    if (!node || !node.audio) return
+    var percent = Math.round(node.audio.volume * 100)
+    if (screen !== "") osd.showOn(screen, Sound.muted ? "muted" : "volume", percent, percent + "%")
+    else osd.show(Sound.muted ? "muted" : "volume", percent, percent + "%")
+  }
+
+  function apply(amount) {
+    var node = playing && playing.audio ? playing : sink
+    if (!node || !node.audio) return
+    Sound.setMuted(false)
+    node.audio.volume = Math.max(0, Math.min(1, Math.round((node.audio.volume + amount) * 20) / 20))
+    report(node, playing && playing.audio ? playingOn : "")
   }
 
   function step(amount) {
-    if (!sink || !sink.audio) return
-    Sound.setMuted(false)
-    sink.audio.volume = Math.max(0, Math.min(1, Math.round((sink.audio.volume + amount) * 20) / 20))
-    report()
+    if (Date.now() - askedAt < 1500) {
+      askedAt = Date.now()
+      apply(amount)
+      return
+    }
+    pending += amount
+    if (!ask.running) ask.running = true
+  }
+
+  Process {
+    id: ask
+    command: ["screen-audio", "playing"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        var parts = String(text).trim().split(" ")
+        root.playing = parts.length === 2 ? root.nodeNamed(parts[0]) : null
+        root.playingOn = root.playing ? parts[1] : ""
+        root.askedAt = Date.now()
+        settle.restart()
+      }
+    }
+  }
+
+  Timer {
+    id: settle
+    interval: 1
+    onTriggered: {
+      var amount = root.pending
+      root.pending = 0
+      if (amount !== 0) root.apply(amount)
+    }
   }
 
   PwObjectTracker {
-    objects: [root.sink, root.source]
+    objects: [root.sink, root.source, root.playing]
   }
 
   GlobalShortcut {
