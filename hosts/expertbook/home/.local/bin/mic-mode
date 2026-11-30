@@ -46,6 +46,11 @@ def ports(direction, prefix):
     return sorted(p for p in out if p.startswith(prefix))
 
 
+def same_clock(one, other):
+    a, b = one.get("properties", {}), other.get("properties", {})
+    return a.get("device.bus") == "pci" and b.get("device.bus") == "pci" and a.get("alsa.card") is not None and a.get("alsa.card") == b.get("alsa.card")
+
+
 def wire():
     first = next((n for n in ("mic.echo.capture", "mic.isolate.capture") if ports("-i", n + ":input_")), None)
     if first is None:
@@ -65,7 +70,9 @@ def wire():
         for pair in pairs:
             subprocess.run(["pw-link"] + ([] if source["name"] == microphone else ["-d"]) + list(pair), capture_output=True)
     if ports("-i", "mic.echo.reference:input_"):
-        names = {s["name"] for s in listed("sources")}
+        every = listed("sources")
+        names = {s["name"] for s in every}
+        mine = next((s for s in every if s["name"] == microphone), {})
         warm = "mic.echo" if "mic.echo" in names else "mic.processed"
         for sink in listed("sinks"):
             if not real(sink):
@@ -78,9 +85,12 @@ def wire():
                     if ports("-o", f"bridge.{tag}:output_"):
                         break
                     time.sleep(0.1)
+            shared = same_clock(sink, mine)
             for side in ("FL", "FR"):
-                subprocess.run(["pw-link", "-d", f"{sink['name']}:monitor_{side}", f"mic.echo.reference:input_{side}"], capture_output=True)
-                subprocess.run(["pw-link", f"bridge.{tag}:output_{side}", f"mic.echo.reference:input_{side}"], capture_output=True)
+                direct = [f"{sink['name']}:monitor_{side}", f"mic.echo.reference:input_{side}"]
+                bridged = [f"bridge.{tag}:output_{side}", f"mic.echo.reference:input_{side}"]
+                subprocess.run(["pw-link"] + ([] if shared else ["-d"]) + direct, capture_output=True)
+                subprocess.run(["pw-link"] + (["-d"] if shared else []) + bridged, capture_output=True)
     return True
 
 

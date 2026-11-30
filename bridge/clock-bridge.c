@@ -55,6 +55,7 @@ struct bridge {
     uint32_t starved;
     struct pace in_pace, out_pace;
     uint64_t played;
+    double ratio;
     float sinc[PHASES + 1][TAPS];
 };
 
@@ -114,7 +115,7 @@ static void on_out(void *data) {
     pace(&b->out_pace, b->played, now);
     b->played += frames;
     double nominal = (double)RATE / 1e9;
-    double arriving = b->in_pace.rate > 0 ? b->in_pace.rate : nominal;
+    double arriving = b->in_pace.rate > 0 ? b->in_pace.rate : nominal * b->ratio;
     double leaving = b->out_pace.rate > 0 ? b->out_pace.rate : nominal;
     int fresh = b->in_pace.time != 0 && now - b->in_pace.time < 200000000;
     double head = (double)b->in_pace.frames + arriving * (double)(now - b->in_pace.time);
@@ -136,9 +137,11 @@ static void on_out(void *data) {
         double trim = (held - target) / RATE * 0.02;
         if (trim > 30e-6) trim = 30e-6;
         if (trim < -30e-6) trim = -30e-6;
-        double step = arriving / leaving;
-        if (step > 1.001 || step < 0.999) step = 1.0;
-        step *= 1.0 + trim;
+        if (b->in_pace.time - b->in_pace.time0 > 10000000000LL && b->out_pace.time - b->out_pace.time0 > 10000000000LL) {
+            double measured = arriving / leaving;
+            if (measured < 1.001 && measured > 0.999) b->ratio = measured;
+        }
+        double step = b->ratio * (1.0 + trim);
         for (uint32_t i = 0; i < frames; i++) {
             uint64_t whole = (uint64_t)b->read;
             double part = b->read - (double)whole;
@@ -202,6 +205,7 @@ int main(int argc, char **argv) {
     }
     struct bridge *b = calloc(1, sizeof *b);
     table(b);
+    b->ratio = 1.0;
     pw_init(&argc, &argv);
     b->loop = pw_main_loop_new(NULL);
     struct pw_loop *loop = pw_main_loop_get_loop(b->loop);
