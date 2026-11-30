@@ -1,11 +1,17 @@
 #!/usr/bin/python3
+import json
 import sys
 import numpy as np
 from PIL import Image
-from scipy import ndimage, sparse
+from scipy import interpolate, ndimage, sparse
 from scipy.sparse.linalg import splu
+from scipy.spatial import cKDTree
 
 Image.MAX_IMAGE_PIXELS = None
+source, target = sys.argv[1], sys.argv[2]
+width, height = (int(n) for n in sys.argv[3].split("x"))
+STRENGTH, LEAST = float(sys.argv[4]), float(sys.argv[5])
+SEED, FLOOR, SHARP, STEP = 1.2, 0.25, 1.12, 2.0
 
 
 def shrink(image, factor, how=np.mean):
@@ -15,20 +21,10 @@ def shrink(image, factor, how=np.mean):
 
 
 def grow(grid, size, method=Image.BICUBIC):
-    return np.stack([np.asarray(Image.fromarray(grid[:, :, c].astype(np.float32), mode="F").resize(size, method), dtype=np.float64)
-                     for c in range(grid.shape[2])], axis=2)
-
-
-def arcs(src):
-    soft = np.stack([ndimage.gaussian_filter(src[:, :, c], 1.5) for c in range(3)], axis=2)
-    gy, gx = np.gradient(soft, axis=(0, 1))
-    slope = np.hypot(gx, gy).max(axis=2)
-    labels, count = ndimage.label(slope > 0.6, structure=np.ones((3, 3)))
-    peak = ndimage.maximum(slope, labels, index=np.arange(count + 1))
-    size = np.bincount(labels.ravel(), minlength=count + 1)
-    keep = (peak > 2.0) & (size >= 2000)
-    keep[0] = False
-    return keep[labels]
+    planes = grid if grid.ndim == 3 else grid[:, :, None]
+    out = np.stack([np.asarray(Image.fromarray(planes[:, :, c].astype(np.float32), mode="F").resize(size, method), dtype=np.float64)
+                    for c in range(planes.shape[2])], axis=2)
+    return out if grid.ndim == 3 else out[:, :, 0]
 
 
 def operator(open_cells):
@@ -113,57 +109,239 @@ def slopes_of(field, barrier):
     return np.stack([slope_of(field[:, :, c], barrier) for c in range(field.shape[2])], axis=2)
 
 
-STRENGTH = float(sys.argv[4]) if len(sys.argv) > 4 else 300.0
-
-
 def weight_for(slope_cells, cell):
     cap = min((2 * np.pi * cell / 12) ** 4, 4.0)
     floor = (2 * np.pi * cell / 800) ** 4 / STRENGTH
     return np.clip((2 * np.pi * slope_cells) ** 4 / STRENGTH, floor, cap)
 
 
-def fit(src):
-    barrier1 = arcs(src)
-    clear1 = (~barrier1).astype(np.float64)
+def slope_map(src, sigma):
+    soft = np.stack([ndimage.gaussian_filter(src[:, :, c], sigma) for c in range(3)], axis=2)
+    gy, gx = np.gradient(soft, axis=(0, 1))
+    return np.hypot(gx, gy).max(axis=2)
+
+
+def at(grid, p):
+    return float(ndimage.map_coordinates(grid, [[p[1]], [p[0]]], order=1, mode="nearest")[0])
+
+
+def line(grid, centre, normal, offsets):
+    pts = centre[None, :] + normal[None, :] * offsets[:, None]
+    return ndimage.map_coordinates(grid, [pts[:, 1], pts[:, 0]], order=1, mode="nearest")
+
+
+def walk(start, direction, fine, broad, taken, shape):
+    offsets = np.arange(-2.0, 2.01, 0.5)
+    path = [np.array(start, dtype=np.float64)]
+    hits = [True]
+    inside = []
+    misses = 0
+    while len(path) < 20000:
+        if len(path) >= 12:
+            recent = np.array(path[-50:])
+            t = np.arange(len(recent))
+            degree = 2 if len(recent) >= 30 else 1
+            fx, fy = np.polyfit(t, recent[:, 0], degree), np.polyfit(t, recent[:, 1], degree)
+            ahead = np.array([np.polyval(fx, len(recent)), np.polyval(fy, len(recent))])
+            direction = ahead - recent[-1]
+            direction = direction / max(np.hypot(*direction), 1e-9)
+        centre = path[-1] + direction * STEP
+        if not (14 <= centre[0] < shape[1] - 14 and 14 <= centre[1] < shape[0] - 14):
+            break
+        normal = np.array([-direction[1], direction[0]])
+        profile = line(fine, centre, normal, offsets)
+        k = int(profile.argmax())
+        strength = line(broad, centre, normal, offsets).max()
+        ridge = strength > FLOOR and profile[k] > SHARP * strength
+        if ridge:
+            shift = offsets[k]
+            if 0 < k < len(offsets) - 1:
+                a, b, c = profile[k - 1], profile[k], profile[k + 1]
+                shift += 0.25 * (a - c) / min(a - 2 * b + c, -1e-9)
+            centre = centre + normal * np.clip(shift, -2, 2) * 0.6
+            misses = 0
+        else:
+            misses += 1
+            if misses > 12:
+                break
+        path.append(centre)
+        hits.append(ridge)
+        cell = (int(round(centre[1])), int(round(centre[0])))
+        inside.append(taken[cell])
+        if len(inside) >= 40 and np.mean(inside[-40:]) > 0.85:
+            path, hits = path[:-40], hits[:-40]
+            misses = 0
+            break
+    while len(path) > 1 and not hits[-1]:
+        path.pop()
+        hits.pop()
+    return path
+
+
+def smooth(points, spacing):
+    points = np.asarray(points)
+    seg = np.hypot(*np.diff(points, axis=0).T)
+    points = points[np.concatenate([[True], seg > 1e-6])]
+    t = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(points, axis=0).T))])
+    spline, _ = interpolate.splprep([points[:, 0], points[:, 1]], u=t, s=len(points) * 0.6 ** 2, k=3)
+    u = np.linspace(0, t[-1], max(int(t[-1] / spacing), 4))
+    return np.stack(interpolate.splev(u, spline), axis=1)
+
+
+def trace(src):
+    shape = src.shape[:2]
+    fine, broad = slope_map(src, 1.5), slope_map(src, 2.5)
+    grey = ndimage.gaussian_filter(src.mean(axis=2), 1.5)
+    gy, gx = np.gradient(grey)
+    peaks = (fine == ndimage.maximum_filter(fine, size=5)) & (fine > SEED) & (fine > SHARP * broad)
+    peaks[:20] = peaks[-20:] = False
+    peaks[:, :20] = peaks[:, -20:] = False
+    ys, xs = np.nonzero(peaks)
+    order = np.argsort(-fine[ys, xs])
+    taken = np.zeros(shape, dtype=bool)
+    curves = []
+    for i in order:
+        y, x = ys[i], xs[i]
+        if taken[y, x]:
+            continue
+        g = np.array([gx[y, x], gy[y, x]])
+        g /= max(np.hypot(*g), 1e-9)
+        tangent = np.array([-g[1], g[0]])
+        forward = walk((x, y), tangent, fine, broad, taken, shape)
+        backward = walk((x, y), -tangent, fine, broad, taken, shape)
+        path = backward[::-1] + forward[1:]
+        mark = np.zeros(shape, dtype=bool)
+        cells = np.round(np.array(path)).astype(int)
+        mark[cells[:, 1].clip(0, shape[0] - 1), cells[:, 0].clip(0, shape[1] - 1)] = True
+        lo_y, hi_y = max(cells[:, 1].min() - 8, 0), cells[:, 1].max() + 9
+        lo_x, hi_x = max(cells[:, 0].min() - 8, 0), cells[:, 0].max() + 9
+        taken[lo_y:hi_y, lo_x:hi_x] |= ndimage.binary_dilation(mark[lo_y:hi_y, lo_x:hi_x], iterations=6)
+        if len(path) * STEP >= LEAST:
+            curves.append(smooth(path, 4.0))
+    return curves
+
+
+def dense(points, spacing=0.2):
+    points = np.asarray(points)
+    t = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(points, axis=0).T))])
+    spline, _ = interpolate.splprep([points[:, 0], points[:, 1]], u=t, s=0, k=3)
+    u = np.arange(0, t[-1], spacing)
+    xy = np.stack(interpolate.splev(u, spline), axis=1)
+    d = np.stack(interpolate.splev(u, spline, der=1), axis=1)
+    return xy, d / np.maximum(np.hypot(d[:, 0], d[:, 1]), 1e-9)[:, None]
+
+
+def render(src, curves):
+    h, w = src.shape[:2]
+    strength = STRENGTH
+    samples, tangents, owner, along = [], [], [], []
+    for number, curve in enumerate(curves):
+        xy, d = dense(curve)
+        samples.append(xy)
+        tangents.append(d)
+        owner.append(np.full(len(xy), number))
+        along.append(np.arange(len(xy)) * 0.2)
+    samples, tangents, owner, along = np.concatenate(samples), np.concatenate(tangents), np.concatenate(owner), np.concatenate(along)
+    cells = np.round(samples).astype(int)
+    ok = (cells[:, 0] >= 0) & (cells[:, 0] < w) & (cells[:, 1] >= 0) & (cells[:, 1] < h)
+    barrier1 = np.zeros((h, w), dtype=bool)
+    barrier1[cells[ok, 1], cells[ok, 0]] = True
+    b = barrier1
+    one = b[:-1, :-1] & b[1:, 1:] & ~b[:-1, 1:] & ~b[1:, :-1]
+    two = b[:-1, 1:] & b[1:, :-1] & ~b[:-1, :-1] & ~b[1:, 1:]
+    b[:-1, 1:] |= one
+    b[:-1, :-1] |= two
+    blurred = ndimage.distance_transform_edt(~barrier1) <= 4.0
+    clear1 = (~blurred).astype(np.float64)
 
     def level(cell):
         if cell == 1:
-            return src, barrier1
+            return src, barrier1, clear1
         blocked = shrink(barrier1.astype(np.float64), cell, np.max) > 0
-        mean = shrink(src * clear1[:, :, None], cell) / np.maximum(shrink(clear1, cell), 1e-9)[:, :, None]
-        return mean, blocked
+        seen = shrink(clear1, cell)
+        mean = shrink(src * clear1[:, :, None], cell) / np.maximum(seen, 1e-9)[:, :, None]
+        return mean, blocked, (seen > 0.5).astype(np.float64)
 
-    data, barrier = level(8)
+    data, barrier, seen = level(8)
     everything = np.ones(barrier.shape, dtype=bool)
-    open3 = (~barrier)[:, :, None]
-    field = solve(data, np.full(data.shape, (2 * np.pi * 8 / 300) ** 4 / STRENGTH) * open3, barrier, everything, None)
+    use = (seen * ~barrier)[:, :, None]
+    field = solve(data, np.full(data.shape, (2 * np.pi * 8 / 300) ** 4 / strength) * use, barrier, everything, None)
     for turn in range(4):
-        field = solve(data, weight_for(slopes_of(field, barrier), 8) * open3, barrier, everything, None)
+        field = solve(data, weight_for(slopes_of(field, barrier), 8) * use, barrier, everything, None)
     slope_px = fill(slopes_of(field, barrier), barrier) / 8
     previous, previous_barrier = field, barrier
     for cell in (4, 2, 1):
-        data, barrier = level(cell)
+        data, barrier, seen = level(cell)
         size = (barrier.shape[1], barrier.shape[0])
         coarse = grow(fill(previous, previous_barrier), size)
         near = ndimage.binary_dilation(previous_barrier, structure=np.ones((5, 5)))
         free = np.repeat(np.repeat(near, 2, axis=0), 2, axis=1)
         slope = grow(slope_px, size, Image.BILINEAR) * cell
-        field = solve(data, weight_for(slope, cell) * (~barrier)[:, :, None], barrier, free, coarse)
+        field = solve(data, weight_for(slope, cell) * (seen * ~barrier)[:, :, None], barrier, free, coarse)
         previous, previous_barrier = field, barrier
-    return np.where(barrier1[:, :, None], src, field)
+    ys, xs = np.nonzero(barrier1)
+    tree = cKDTree(samples)
+    _, nearest = tree.query(np.stack([xs, ys], axis=1).astype(np.float64))
+    t = tangents[nearest]
+    normal = np.stack([-t[:, 1], t[:, 0]], axis=1)
+    offset = ((np.stack([xs, ys], axis=1) - samples[nearest]) * normal).sum(axis=1)
+    sides = []
+    for sign in (1, -1):
+        value = np.zeros((len(ys), 3))
+        found = np.zeros(len(ys), dtype=bool)
+        for reach in (1.5, 2.2, 3.0, 4.0, 5.5):
+            px = np.round(xs + sign * normal[:, 0] * reach).astype(int).clip(0, w - 1)
+            py = np.round(ys + sign * normal[:, 1] * reach).astype(int).clip(0, h - 1)
+            good = ~barrier1[py, px] & ~found
+            value[good] = field[py[good], px[good]]
+            found |= good
+        value[~found] = src[ys[~found], xs[~found]]
+        sides.append(value)
+    share = np.clip(0.5 + offset, 0, 1)[:, None]
+    out = field.copy()
+    out[ys, xs] = sides[0] * share + sides[1] * (1 - share)
+    ys, xs = np.nonzero(blurred)
+    _, nearest = tree.query(np.stack([xs, ys], axis=1).astype(np.float64))
+    t = tangents[nearest]
+    across = ((np.stack([xs, ys], axis=1) - samples[nearest]) * np.stack([-t[:, 1], t[:, 0]], axis=1)).sum(axis=1)
+    gap = np.hypot(xs - samples[nearest, 0], ys - samples[nearest, 1])
+    side = np.abs(across) > 0.7 * gap
+    residual = src[ys, xs] - out[ys, xs]
+    BIN, WIDE = 4.0, 4.0
+    column = np.clip(np.round((across + WIDE) * 2).astype(int), 0, int(WIDE * 4))
+    for number in range(owner.max() + 1):
+        mine = owner[nearest] == number
+        if not mine.any():
+            continue
+        row = (along[nearest[mine]] / BIN).astype(int)
+        rows = row.max() + 1
+        total = np.zeros((rows, int(WIDE * 4) + 1, 3))
+        count = np.zeros((rows, int(WIDE * 4) + 1))
+        np.add.at(total, (row, column[mine]), residual[mine])
+        np.add.at(count, (row, column[mine]), 1)
+        mean = ndimage.gaussian_filter1d(total, 0.8, axis=0, mode="nearest") / np.maximum(ndimage.gaussian_filter1d(count, 0.8, axis=0, mode="nearest"), 1e-6)[:, :, None]
+        fade = np.clip(WIDE - 0.5 - np.abs(np.arange(int(WIDE * 4) + 1) / 2 - WIDE), 0, 1)
+        fade_ends = np.clip(np.minimum(np.arange(rows), rows - 1 - np.arange(rows)) / 2.0, 0, 1)
+        mean *= fade[None, :, None]
+        out[ys[mine], xs[mine]] += mean[row, column[mine]]
+    out[ys, xs] = np.clip(out[ys, xs], src[ys, xs] - 3, src[ys, xs] + 3)
+    out[ys, xs] = np.clip(out[ys, xs], src[ys, xs] - 3, src[ys, xs] + 3)
+    return out
 
 
-source, target = sys.argv[1], sys.argv[2]
-width, height = (int(n) for n in sys.argv[3].split("x"))
 src = np.asarray(Image.open(source).convert("RGB"), dtype=np.float64)
 src = src[:src.shape[0] // 8 * 8, :src.shape[1] // 8 * 8]
-out = fit(src)
+curves = trace(src)
+out = render(src, curves)
 hh, ww = out.shape[:2]
+stem = target.rsplit(".", 1)[0]
+with open(stem + ".curves.json", "w") as f:
+    json.dump({"size": [ww, hh], "curves": [c.round(3).tolist() for c in curves]}, f)
 scale = max(width / ww, height / hh)
 sized = (round(ww * scale), round(hh * scale))
 left, top = (sized[0] - width) // 2, (sized[1] - height) // 2
 fitted = grow(out, sized, Image.LANCZOS)[top:top + height, left:left + width]
-with open(target.rsplit(".", 1)[0] + ".f16", "wb") as f:
+with open(stem + ".f16", "wb") as f:
     f.write(b"F16\n" + np.array([width, height], dtype="<u4").tobytes())
     f.write(np.clip(fitted / 255, 0, 1).astype("<f2").tobytes())
 rng = np.random.default_rng(1)

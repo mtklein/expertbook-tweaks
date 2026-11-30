@@ -8,3 +8,4 @@ common/system/usr/local/share/expertbook-tweaks/*.f16
 common/home/.local/bin/deep-wallpaper
 wallpaper/*-protocol.c
 wallpaper/*-client-protocol.h
+common/system/usr/local/share/expertbook-tweaks/*.curves.json
