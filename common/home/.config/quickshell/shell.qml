@@ -2,11 +2,11 @@
 import Quickshell
 
 ShellRoot {
-  Wallpaper {}
+  Wallpaper { onMenu: menu.show() }
   Bar {}
   Osd { id: osd }
   Audio { osd: osd }
-  Menu {}
+  Menu { id: menu }
   Displays {}
   Polkit {}
   Lock {}

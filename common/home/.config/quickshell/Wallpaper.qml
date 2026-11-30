@@ -3,6 +3,8 @@ import Quickshell
 import Quickshell.Wayland
 
 Variants {
+  id: root
+  signal menu()
   model: Quickshell.screens
 
   PanelWindow {
@@ -24,6 +26,12 @@ Variants {
       source: /^eDP/.test(modelData.name) ? Theme.wallpaper : Theme.wallpaperSecond
       fillMode: Image.PreserveAspectCrop
       smooth: false
+    }
+
+    MouseArea {
+      anchors.fill: parent
+      acceptedButtons: Qt.RightButton
+      onClicked: root.menu()
     }
   }
 }
