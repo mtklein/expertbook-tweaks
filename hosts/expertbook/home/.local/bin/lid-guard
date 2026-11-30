@@ -1,0 +1,129 @@
+#!/usr/bin/python3
+import glob
+import json
+import os
+import re
+import select
+import socket
+import subprocess
+import sys
+import time
+
+FLAG = os.path.join(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"), "lid-stays-awake")
+EXTERNAL_BUSES = {"0003", "0005"}
+LETTERS = (16, 17, 18, 30, 31, 44, 57, 28)
+GAMEPAD = 0x130
+
+
+def read(path):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def controls():
+    groups = {}
+    for device in glob.glob("/sys/class/input/input*"):
+        if read(device + "/id/bustype") not in EXTERNAL_BUSES:
+            continue
+        bits = 0
+        for i, word in enumerate(reversed(read(device + "/capabilities/key").split())):
+            bits |= int(word, 16) << (64 * i)
+        name = read(device + "/name")
+        owner = read(device + "/uniq") or re.sub(r"/input\d+$", "", read(device + "/phys")) or name
+        group = groups.setdefault(owner, {"names": [], "keys": False, "pad": False})
+        group["names"].append(name)
+        group["keys"] |= all(bits >> k & 1 for k in LETTERS)
+        group["pad"] |= bool(bits >> GAMEPAD & 1)
+    found = []
+    for group in groups.values():
+        mouse = any(re.search(r"mouse", n, re.I) for n in group["names"])
+        if group["pad"] or (group["keys"] and not mouse):
+            found.append(group["names"][0])
+    return found
+
+
+def hypr(command):
+    signature = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE", "")
+    path = os.path.join(os.environ.get("XDG_RUNTIME_DIR", ""), "hypr", signature, ".socket.sock")
+    try:
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(3)
+            s.connect(path)
+            s.sendall(b"j/" + command.encode())
+            chunks = []
+            while True:
+                chunk = s.recv(65536)
+                if not chunk:
+                    break
+                chunks.append(chunk)
+        return json.loads(b"".join(chunks))
+    except (OSError, ValueError):
+        return []
+
+
+def other_screen():
+    return any(not m.get("name", "").startswith("eDP") for m in hypr("monitors"))
+
+
+def lid_closed():
+    return any("closed" in read(p) for p in glob.glob("/proc/acpi/button/lid/*/state"))
+
+
+def status():
+    found = controls()
+    print("controls:", ", ".join(found) if found else "none")
+    print("another screen:", "yes" if other_screen() else "no")
+    print("lid closed keeps it awake:", "yes" if os.path.exists(FLAG) else "no")
+    return 0
+
+
+def main():
+    if sys.argv[1:] == ["status"]:
+        return status()
+    events = socket.socket(socket.AF_UNIX)
+    events.connect(os.path.join(os.environ["XDG_RUNTIME_DIR"], "hypr", os.environ["HYPRLAND_INSTANCE_SIGNATURE"], ".socket2.sock"))
+    udev = subprocess.Popen(["udevadm", "monitor", "--udev", "--subsystem-match=input"], stdout=subprocess.PIPE)
+    holder = None
+    due = time.monotonic()
+    while True:
+        timeout = None if due is None else max(0, due - time.monotonic())
+        ready, _, _ = select.select([events, udev.stdout], [], [], timeout)
+        if events in ready:
+            data = events.recv(65536)
+            if not data:
+                return 0
+            if b"monitoradded" in data or b"monitorremoved" in data:
+                due = time.monotonic() + 0.5
+        if udev.stdout in ready:
+            if not os.read(udev.stdout.fileno(), 65536):
+                return 1
+            due = time.monotonic() + 0.5
+        if due is None or time.monotonic() < due:
+            continue
+        due = None
+        wanted = bool(controls()) and other_screen()
+        held = holder is not None and holder.poll() is None
+        if wanted and not held:
+            holder = subprocess.Popen(["systemd-inhibit", "--what=handle-lid-switch", "--who=lid-guard",
+                                       "--why=A keyboard or controller and another screen are attached", "--mode=block", "sleep", "infinity"],
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            open(FLAG, "w").close()
+            print("lid closed keeps it awake", file=sys.stderr, flush=True)
+        elif not wanted and held:
+            holder.terminate()
+            holder.wait()
+            holder = None
+            try:
+                os.unlink(FLAG)
+            except OSError:
+                pass
+            print("lid closed sleeps", file=sys.stderr, flush=True)
+            if lid_closed():
+                subprocess.run(["sleep-now"])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

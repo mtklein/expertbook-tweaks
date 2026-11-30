@@ -1,0 +1,13 @@
+[Unit]
+Description=Keep the laptop awake with the lid closed while a keyboard or controller and another screen are attached
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/lid-guard
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
+ExecStopPost=/bin/rm -f %t/lid-stays-awake
+Restart=on-failure
+
+[Install]
+WantedBy=graphical-session.target

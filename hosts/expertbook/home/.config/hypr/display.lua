@@ -302,10 +302,25 @@ hl.on("input.keyboard.key", function(code, _, pressed)
   f:close()
 end)
 
+local function stays_awake()
+  local f = io.open((os.getenv("XDG_RUNTIME_DIR") or "/tmp") .. "/lid-stays-awake")
+  if f then f:close() end
+  return f ~= nil
+end
+
 function edp_lid(closed)
   lid_shut = closed or lid_closed()
-  if closed or tv_panel_off then return end
-  edp_closed = false
-  hl.monitor({ output = "eDP-1", disabled = false })
-  edp_hdr_level(saved_level())
+  if closed then
+    if not stays_awake() then return end
+    if not edp_closed and beside.tied then beside.nits = math.max(2, math.min(beside.limit, laptop_nits())) end
+    edp_closed = true
+    hl.monitor({ output = "eDP-1", disabled = true })
+    edp_hdr_level(saved_level())
+  elseif not tv_panel_off then
+    edp_closed = false
+    hl.monitor({ output = "eDP-1", disabled = false })
+    edp_hdr_level(saved_level())
+  end
 end
+
+if lid_closed() and stays_awake() then edp_lid(true) end
