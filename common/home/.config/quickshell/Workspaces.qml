@@ -7,7 +7,7 @@ Row {
   property var screen: null
   property real maxWidth: 0
   property bool everyMonitor: false
-  readonly property var monitor: everyMonitor || !screen ? Hyprland.focusedMonitor : Hyprland.monitorFor(screen)
+  readonly property var monitor: screen ? Hyprland.monitorFor(screen) : Hyprland.focusedMonitor
   readonly property int activeId: monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : -1
   readonly property int numberWidth: 20
   readonly property int nameGap: 10
