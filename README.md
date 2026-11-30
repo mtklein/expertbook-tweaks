@@ -49,6 +49,7 @@ State: `~/.local/state/ambient-display.json` (evidence), `hdr-brightness` (level
 | `05-touch-as-mouse` | On a window tagged `touch_mouse`, the first finger is the mouse: the pointer goes to the touch and the left button follows the finger. Stock Hyprland drops touches on a window that has captured the pointer. GeForce NOW is tagged while fullscreen. |
 | `06-square-top-corners` | A window rule, `square_top`: the window keeps its rounded bottom corners and gets square top ones (the rounding box is extended above the window by the radius). The console uses it so that it sits flush with the top of the screen; `console.lua` only sets the rule when the running Hyprland was started from a binary that has it. |
 | `07-no-zoom-when-a-screen-appears` | A screen that comes up is drawn at its real size from the first frame. Stock Hyprland draws its first five frames at twice the size and then zooms out. |
+| `08-ten-bit-from-the-first-frame` | A screen whose rule asks for 10 bits is set up at 10 bits from its first test, with the connector's max bpc set before the mode tests. Stock Hyprland starts every screen at 8 bits and switches. |
 
 `build.sh` rebuilds the installed version as `<pkgver>-<pkgrel>.1`; install the package it prints with `pacman -U`.
 

@@ -1,0 +1,12 @@
+--- a/src/output/Monitor.cpp	2026-11-30 06:41:34.277535185 -0600
++++ b/src/output/Monitor.cpp	2026-11-30 06:41:34.306188122 -0600
+@@ -826,7 +826,8 @@
+     m_customDrmMode = {};
+     m_currentMode   = nullptr;
+ 
+-    const auto initialFormat = m_drmFormat != DRM_FORMAT_INVALID ? m_drmFormat : DRM_FORMAT_XRGB8888;
++    const auto initialFormat = m_drmFormat != DRM_FORMAT_INVALID ? m_drmFormat : (RULE->m_enable10bit ? DRM_FORMAT_XRGB2101010 : DRM_FORMAT_XRGB8888);
++    m_output->state->setMaxBpc(RULE->m_enable10bit ? 10 : 8);
+     m_output->state->setFormat(initialFormat);
+     m_prevDrmFormat = m_drmFormat;
+     m_drmFormat     = initialFormat;
