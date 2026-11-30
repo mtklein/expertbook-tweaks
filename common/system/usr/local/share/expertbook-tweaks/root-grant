@@ -56,6 +56,10 @@ def serve(uid):
             if request.get("end"):
                 if not (request.get("unless_held") and held[0]):
                     over.set()
+                    try:
+                        os.unlink(status)
+                    except OSError:
+                        pass
                 connection.sendall(b"0\n")
                 return
             if request.get("hold") is not None:
