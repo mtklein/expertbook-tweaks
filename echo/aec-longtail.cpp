@@ -20,6 +20,64 @@
 #include <modules/audio_processing/include/audio_processing.h>
 #include <speex/speex_echo.h>
 
+static const int FIR = 63;
+static const int DOWN = 3;
+
+struct band {
+	std::vector<float> taps;
+	std::vector<std::vector<float>> mic_history, lift_history, mic_delay;
+	std::vector<float> ref_history;
+
+	void prepare(uint32_t mics, double rate)
+	{
+		taps.assign(FIR, 0.0f);
+		double cutoff = 6500.0 / rate, sum = 0;
+		for (int k = 0; k < FIR; k++) {
+			double x = k - (FIR - 1) / 2.0;
+			double sinc = x == 0 ? 2 * cutoff : std::sin(2 * M_PI * cutoff * x) / (M_PI * x);
+			double window = 0.54 - 0.46 * std::cos(2 * M_PI * k / (FIR - 1));
+			taps[k] = (float)(sinc * window);
+			sum += taps[k];
+		}
+		for (auto &t : taps)
+			t = (float)(t / sum);
+		mic_history.assign(mics, std::vector<float>(FIR - 1, 0.0f));
+		lift_history.assign(mics, std::vector<float>(FIR - 1, 0.0f));
+		mic_delay.assign(mics, std::vector<float>(FIR - 1, 0.0f));
+		ref_history.assign(FIR - 1, 0.0f);
+	}
+
+	void lower(std::vector<float> &history, const float *in, uint32_t n, float *out)
+	{
+		std::vector<float> line(history);
+		line.insert(line.end(), in, in + n);
+		for (uint32_t i = 0; i < n / DOWN; i++) {
+			float acc = 0.0f;
+			const float *at = line.data() + i * DOWN;
+			for (int k = 0; k < FIR; k++)
+				acc += taps[k] * at[FIR - 1 - k];
+			out[i] = acc;
+		}
+		std::copy(line.end() - (FIR - 1), line.end(), history.begin());
+	}
+
+	void lift(std::vector<float> &history, const float *in, uint32_t n, float *out)
+	{
+		std::vector<float> line(history);
+		line.resize(FIR - 1 + n * DOWN, 0.0f);
+		for (uint32_t i = 0; i < n; i++)
+			line[FIR - 1 + i * DOWN] = in[i] * DOWN;
+		for (uint32_t i = 0; i < n * DOWN; i++) {
+			float acc = 0.0f;
+			const float *at = line.data() + i;
+			for (int k = 0; k < FIR; k++)
+				acc += taps[k] * at[FIR - 1 - k];
+			out[i] = acc;
+		}
+		std::copy(line.end() - (FIR - 1), line.end(), history.begin());
+	}
+};
+
 struct impl_data {
 	struct spa_handle handle;
 	struct spa_audio_aec aec;
@@ -33,6 +91,8 @@ struct impl_data {
 	uint32_t frame = 0;
 	std::vector<spx_int16_t> rec16, play16, out16;
 	std::vector<std::vector<float>> cleaned;
+	struct band band;
+	std::vector<float> low, mixed, estimate, lifted;
 };
 
 SPA_LOG_TOPIC_DEFINE_STATIC(log_topic, "spa.aec.longtail");
@@ -92,16 +152,21 @@ static int longtail_init2(void *object, const struct spa_dict *args,
 		impl->tail = nullptr;
 	}
 	impl->frame = rec_info->rate / 100;
-	if (milliseconds > 0 && rec_info->rate == play_info->rate) {
-		impl->tail = speex_echo_state_init_mc(impl->frame, rec_info->rate / 1000 * milliseconds,
-				rec_info->channels, 1);
-		int rate = rec_info->rate;
+	uint32_t small = impl->frame / DOWN;
+	if (milliseconds > 0 && rec_info->rate == play_info->rate && impl->frame % DOWN == 0) {
+		int rate = rec_info->rate / DOWN;
+		impl->tail = speex_echo_state_init_mc(small, rate / 1000 * milliseconds, rec_info->channels, 1);
 		speex_echo_ctl(impl->tail, SPEEX_ECHO_SET_SAMPLING_RATE, &rate);
+		impl->band.prepare(rec_info->channels, rec_info->rate);
 	}
-	impl->rec16.assign(impl->frame * rec_info->channels, 0);
-	impl->out16.assign(impl->frame * rec_info->channels, 0);
-	impl->play16.assign(impl->frame, 0);
+	impl->rec16.assign(small * rec_info->channels, 0);
+	impl->out16.assign(small * rec_info->channels, 0);
+	impl->play16.assign(small, 0);
 	impl->cleaned.assign(rec_info->channels, std::vector<float>(impl->frame, 0.0f));
+	impl->low.assign(small * rec_info->channels, 0.0f);
+	impl->mixed.assign(impl->frame, 0.0f);
+	impl->estimate.assign(small, 0.0f);
+	impl->lifted.assign(impl->frame, 0.0f);
 
 	impl->apm = std::move(apm);
 	impl->rec_info = *rec_info;
@@ -155,18 +220,32 @@ static int longtail_run(void *object, const float *rec[], const float *play[], f
 			impl->out_buffer[j] = out[j] + out_config.num_frames() * i;
 
 		if (impl->tail) {
+			uint32_t small = frame / DOWN;
 			for (uint32_t s = 0; s < frame; s++) {
-				for (uint32_t c = 0; c < mics; c++)
-					impl->rec16[s * mics + c] = to16(impl->rec_buffer[c][s]);
 				float sum = 0.0f;
 				for (uint32_t c = 0; c < speakers; c++)
 					sum += impl->play_buffer[c][s];
-				impl->play16[s] = to16(sum / speakers);
+				impl->mixed[s] = sum / speakers;
+			}
+			impl->band.lower(impl->band.ref_history, impl->mixed.data(), frame, impl->estimate.data());
+			for (uint32_t s = 0; s < small; s++)
+				impl->play16[s] = to16(impl->estimate[s]);
+			for (uint32_t c = 0; c < mics; c++) {
+				impl->band.lower(impl->band.mic_history[c], impl->rec_buffer[c], frame, impl->low.data() + c * small);
+				for (uint32_t s = 0; s < small; s++)
+					impl->rec16[s * mics + c] = to16(impl->low[c * small + s]);
 			}
 			speex_echo_cancellation(impl->tail, impl->rec16.data(), impl->play16.data(), impl->out16.data());
 			for (uint32_t c = 0; c < mics; c++) {
-				for (uint32_t s = 0; s < frame; s++)
-					impl->cleaned[c][s] = impl->out16[s * mics + c] / 32767.0f;
+				for (uint32_t s = 0; s < small; s++)
+					impl->estimate[s] = impl->low[c * small + s] - impl->out16[s * mics + c] / 32767.0f;
+				impl->band.lift(impl->band.lift_history[c], impl->estimate.data(), small, impl->lifted.data());
+				auto &delay = impl->band.mic_delay[c];
+				for (uint32_t s = 0; s < frame; s++) {
+					float late = s < (uint32_t)(FIR - 1) ? delay[s] : impl->rec_buffer[c][s - (FIR - 1)];
+					impl->cleaned[c][s] = late - impl->lifted[s];
+				}
+				std::copy(impl->rec_buffer[c] + frame - (FIR - 1), impl->rec_buffer[c] + frame, delay.begin());
 				impl->rec_buffer[c] = impl->cleaned[c].data();
 			}
 		}
