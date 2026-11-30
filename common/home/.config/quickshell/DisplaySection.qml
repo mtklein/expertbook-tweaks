@@ -286,6 +286,35 @@ Column {
   }
 
   Line {
+    visible: root.kelvin > 0
+    icon: "󰔏"
+    label: "Temperature"
+    fold: !root.pair ? "" : (root.whiteTied ? "closed" : "open")
+    bare: root.pair && !root.whiteTied
+    value: (root.kelvin - root.warmest) / (root.coolest - root.warmest)
+    note: root.kelvin + " K"
+    onMoved: function(v) { root.setWhite(v, false) }
+    onFolded: root.tieWhite(!root.whiteTied)
+  }
+
+  Line {
+    visible: root.kelvin > 0 && root.pair && !root.whiteTied
+    label: "Laptop"
+    value: (root.kelvin - root.warmest) / (root.coolest - root.warmest)
+    note: root.kelvin + " K"
+    onMoved: function(v) { root.setWhite(v, false) }
+  }
+
+  Line {
+    visible: root.kelvin > 0 && root.pair && !root.whiteTied
+    label: root.other ? String(root.other.model) : ""
+    readonly property int shown: parseInt(root.otherKelvin) || root.kelvin
+    value: (shown - root.warmest) / (root.coolest - root.warmest)
+    note: shown + " K"
+    onMoved: function(v) { root.setWhite(v, true) }
+  }
+
+  Line {
     visible: root.scale !== null && (root.lidOpen || root.other !== null)
     icon: "󰍉"
     label: "Size"
@@ -316,35 +345,6 @@ Column {
     value: root.scale ? (root.scale.other - 1) / 2 : 0
     note: root.scale ? root.scaleNames[root.scale.other - 1] : ""
     onMoved: function(v) { root.setScale("beside", v) }
-  }
-
-  Line {
-    visible: root.kelvin > 0
-    icon: "󰔏"
-    label: "Temperature"
-    fold: !root.pair ? "" : (root.whiteTied ? "closed" : "open")
-    bare: root.pair && !root.whiteTied
-    value: (root.kelvin - root.warmest) / (root.coolest - root.warmest)
-    note: root.kelvin + " K"
-    onMoved: function(v) { root.setWhite(v, false) }
-    onFolded: root.tieWhite(!root.whiteTied)
-  }
-
-  Line {
-    visible: root.kelvin > 0 && root.pair && !root.whiteTied
-    label: "Laptop"
-    value: (root.kelvin - root.warmest) / (root.coolest - root.warmest)
-    note: root.kelvin + " K"
-    onMoved: function(v) { root.setWhite(v, false) }
-  }
-
-  Line {
-    visible: root.kelvin > 0 && root.pair && !root.whiteTied
-    label: root.other ? String(root.other.model) : ""
-    readonly property int shown: parseInt(root.otherKelvin) || root.kelvin
-    value: (shown - root.warmest) / (root.coolest - root.warmest)
-    note: shown + " K"
-    onMoved: function(v) { root.setWhite(v, true) }
   }
 
   PanelRow {
