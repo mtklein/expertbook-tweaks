@@ -40,6 +40,8 @@ o.window({ class = "GeForceNOW", fullscreen = true }, { tag = "+touch_mouse" })
 o.window({ title = "^Arrange Displays$" }, { float = true, center = true, size = { 820, 560 } })
 
 hl.layer_rule({ match = { namespace = "^shell-.*$" }, no_anim = true, animation = "none" })
+local AROUND_BAR = o.patched("tile_around")
+if AROUND_BAR then hl.layer_rule({ match = { namespace = "^shell-bar$" }, tile_around = true }) end
 
 local function empty_workspace(from)
   local order = {}
@@ -93,7 +95,7 @@ local function fit_screens()
   for _, monitor in ipairs(ok and monitors or {}) do
     local width = monitor.scale and monitor.scale > 0 and monitor.width / monitor.scale or 0
     local side = width >= 2000 and math.floor(width * (1 - ALONE_SHARE) / 2) or 10
-    local top = bare[monitor.name] and 10 or 36
+    local top = (AROUND_BAR or bare[monitor.name]) and 10 or 36
     local key = side .. " " .. top
     if fitted[monitor.name] ~= key then
       fitted[monitor.name] = key

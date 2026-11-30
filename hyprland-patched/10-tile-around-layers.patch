@@ -1,0 +1,187 @@
+diff -ruN a/src/config/lua/bindings/LuaBindingsConfigRules.cpp b/src/config/lua/bindings/LuaBindingsConfigRules.cpp
+--- a/src/config/lua/bindings/LuaBindingsConfigRules.cpp	2026-11-30 07:23:44.384478633 -0600
++++ b/src/config/lua/bindings/LuaBindingsConfigRules.cpp	2026-11-30 07:23:44.436387125 -0600
+@@ -190,6 +190,7 @@
+         {"order", []() -> ILuaConfigValue* { return new CLuaConfigInt(0); }, LE::LAYER_RULE_EFFECT_ORDER},
+         {"above_lock", []() -> ILuaConfigValue* { return new CLuaConfigInt(0, 0, 2); }, LE::LAYER_RULE_EFFECT_ABOVE_LOCK},
+         {"no_screen_share", []() -> ILuaConfigValue* { return new CLuaConfigBool(false); }, LE::LAYER_RULE_EFFECT_NO_SCREEN_SHARE},
++        {"tile_around", []() -> ILuaConfigValue* { return new CLuaConfigBool(false); }, LE::LAYER_RULE_EFFECT_TILE_AROUND},
+     };
+ 
+     static_assert(sizeof(LAYER_RULE_EFFECT_DESCS) / sizeof(SLayerRuleEffectDesc) == LE::LAYER_RULE_EFFECT_LAST_STATIC - 1);
+diff -ruN a/src/desktop/rule/layerRule/LayerRuleApplicator.cpp b/src/desktop/rule/layerRule/LayerRuleApplicator.cpp
+--- a/src/desktop/rule/layerRule/LayerRuleApplicator.cpp	2026-11-30 07:23:44.367184330 -0600
++++ b/src/desktop/rule/layerRule/LayerRuleApplicator.cpp	2026-11-30 07:23:44.435955040 -0600
+@@ -31,7 +31,7 @@
+ 
+ void CLayerRuleApplicator::resetProps(std::underlying_type_t<eRuleProperty> props, Types::eOverridePriority prio) {
+     std::apply([&](auto&... prop) { (resetRuleProp(prop, props, prio), ...); },
+-               std::forward_as_tuple(m_noanim, m_blur, m_blurPopups, m_dimAround, m_xray, m_noScreenShare, m_order, m_aboveLock, m_ignoreAlpha, m_animationStyle));
++               std::forward_as_tuple(m_noanim, m_blur, m_blurPopups, m_dimAround, m_xray, m_noScreenShare, m_tileAround, m_order, m_aboveLock, m_ignoreAlpha, m_animationStyle));
+ 
+     if (prio == Types::PRIORITY_WINDOW_RULE)
+         std::erase_if(m_otherProps.props, [props](const auto& el) { return !el.second || el.second->propMask & props; });
+@@ -100,6 +100,11 @@
+                 m_noScreenShare.second |= rule->getPropertiesMask();
+                 break;
+             }
++            case LAYER_RULE_EFFECT_TILE_AROUND: {
++                m_tileAround.first.set(std::get<bool>(value), Types::PRIORITY_WINDOW_RULE);
++                m_tileAround.second |= rule->getPropertiesMask();
++                break;
++            }
+             case LAYER_RULE_EFFECT_ORDER: {
+                 m_order.first.set(std::get<int64_t>(value), Types::PRIORITY_WINDOW_RULE);
+                 m_order.second |= rule->getPropertiesMask();
+diff -ruN a/src/desktop/rule/layerRule/LayerRuleApplicator.hpp b/src/desktop/rule/layerRule/LayerRuleApplicator.hpp
+--- a/src/desktop/rule/layerRule/LayerRuleApplicator.hpp	2026-11-30 07:23:44.357826650 -0600
++++ b/src/desktop/rule/layerRule/LayerRuleApplicator.hpp	2026-11-30 07:23:44.435860726 -0600
+@@ -53,6 +53,7 @@
+         DEFINE_PROP(bool, dimAround, false)
+         DEFINE_PROP(bool, xray, false)
+         DEFINE_PROP(bool, noScreenShare, false)
++        DEFINE_PROP(bool, tileAround, false)
+ 
+         DEFINE_PROP(Config::INTEGER, order, 0)
+         DEFINE_PROP(Config::INTEGER, aboveLock, 0)
+diff -ruN a/src/desktop/rule/layerRule/LayerRule.cpp b/src/desktop/rule/layerRule/LayerRule.cpp
+--- a/src/desktop/rule/layerRule/LayerRule.cpp	2026-11-30 07:23:44.376115677 -0600
++++ b/src/desktop/rule/layerRule/LayerRule.cpp	2026-11-30 07:23:44.435994656 -0600
+@@ -61,7 +61,8 @@
+         case LAYER_RULE_EFFECT_BLUR_POPUPS:
+         case LAYER_RULE_EFFECT_DIM_AROUND:
+         case LAYER_RULE_EFFECT_XRAY:
+-        case LAYER_RULE_EFFECT_NO_SCREEN_SHARE: return truthy(raw);
++        case LAYER_RULE_EFFECT_NO_SCREEN_SHARE:
++        case LAYER_RULE_EFFECT_TILE_AROUND: return truthy(raw);
+ 
+         case LAYER_RULE_EFFECT_ORDER: {
+             auto parsed = parseInt(EFFECT_NAME, raw);
+diff -ruN a/src/desktop/rule/layerRule/LayerRuleEffectContainer.cpp b/src/desktop/rule/layerRule/LayerRuleEffectContainer.cpp
+--- a/src/desktop/rule/layerRule/LayerRuleEffectContainer.cpp	2026-11-30 07:23:44.349190160 -0600
++++ b/src/desktop/rule/layerRule/LayerRuleEffectContainer.cpp	2026-11-30 07:23:44.435813264 -0600
+@@ -21,12 +21,13 @@
+     "order",                  //
+     "above_lock",             //
+     "no_screen_share",        //
++    "tile_around",            //
+     "__internal_last_static", //
+ };
+ 
+ // This is here so that if we change the rules, we get reminded to update
+ // the strings.
+-static_assert(LAYER_RULE_EFFECT_LAST_STATIC == 11);
++static_assert(LAYER_RULE_EFFECT_LAST_STATIC == 12);
+ 
+ CLayerRuleEffectContainer::CLayerRuleEffectContainer() : IEffectContainer<eLayerRuleEffect>(std::vector<std::string>{EFFECT_STRINGS}) {
+     ;
+diff -ruN a/src/desktop/rule/layerRule/LayerRuleEffectContainer.hpp b/src/desktop/rule/layerRule/LayerRuleEffectContainer.hpp
+--- a/src/desktop/rule/layerRule/LayerRuleEffectContainer.hpp	2026-11-30 07:23:44.340584049 -0600
++++ b/src/desktop/rule/layerRule/LayerRuleEffectContainer.hpp	2026-11-30 07:23:44.435706556 -0600
+@@ -19,6 +19,7 @@
+         LAYER_RULE_EFFECT_ORDER,
+         LAYER_RULE_EFFECT_ABOVE_LOCK,
+         LAYER_RULE_EFFECT_NO_SCREEN_SHARE,
++        LAYER_RULE_EFFECT_TILE_AROUND,
+ 
+         LAYER_RULE_EFFECT_LAST_STATIC,
+     };
+diff -ruN a/src/desktop/view/LayerSurface.cpp b/src/desktop/view/LayerSurface.cpp
+--- a/src/desktop/view/LayerSurface.cpp	2026-11-30 07:23:44.400905629 -0600
++++ b/src/desktop/view/LayerSurface.cpp	2026-11-30 07:23:59.785475729 -0600
+@@ -266,6 +266,10 @@
+         return;
+     }
+ 
++    m_tileAroundRects.clear();
++    if (const auto PMONITOR = m_monitor.lock())
++        PMONITOR->m_scheduledRecalc = true;
++
+     // end any pending animations so that snapshot has right dimensions
+     m_realPosition->warp();
+     m_realSize->warp();
+@@ -313,6 +317,23 @@
+     g_pHyprRenderer->arrangeLayersForMonitor(PMONITOR->m_id);
+ }
+ 
++void CLayerSurface::updateTileAroundRects() {
++    std::vector<CBox> rects;
++
++    if (m_mapped && m_layerSurface && m_layerSurface->m_surface && m_ruleApplicator->tileAround().valueOrDefault()) {
++        m_layerSurface->m_surface->m_current.effectiveInputRegion().forEachRect([&](const auto& rect) {
++            rects.emplace_back(CBox{m_geometry.x + rect.x1, m_geometry.y + rect.y1, sc<double>(rect.x2 - rect.x1), sc<double>(rect.y2 - rect.y1)});
++        });
++    }
++
++    if (rects == m_tileAroundRects)
++        return;
++
++    m_tileAroundRects = rects;
++    if (const auto PMONITOR = m_monitor.lock())
++        PMONITOR->m_scheduledRecalc = true;
++}
++
+ void CLayerSurface::onCommit() {
+     if (!m_layerSurface)
+         return;
+@@ -401,6 +422,8 @@
+             m_realSize->setValueAndWarp(m_geometry.size());
+     }
+ 
++    updateTileAroundRects();
++
+     if (m_mapped && (m_layerSurface->m_current.committed & CLayerShellResource::eCommittedState::STATE_KEYBOARD_INTERACTIVITY)) {
+         bool WASLASTFOCUS = false;
+         m_layerSurface->m_surface->breadthfirst(
+diff -ruN a/src/desktop/view/LayerSurface.hpp b/src/desktop/view/LayerSurface.hpp
+--- a/src/desktop/view/LayerSurface.hpp	2026-11-30 07:23:44.393721394 -0600
++++ b/src/desktop/view/LayerSurface.hpp	2026-11-30 07:23:44.436477693 -0600
+@@ -80,6 +80,8 @@
+         CLayerSurfaceAnimationController        m_animationController;
+ 
+         CBox                                    m_geometry = {0, 0, 0, 0};
++        std::vector<CBox>                       m_tileAroundRects;
++        void                                    updateTileAroundRects();
+         Vector2D                                m_position;
+         std::string                             m_namespace = "";
+         pid_t                                   getPID();
+diff -ruN a/src/layout/target/WindowTarget.cpp b/src/layout/target/WindowTarget.cpp
+--- a/src/layout/target/WindowTarget.cpp	2026-11-30 07:23:44.410045711 -0600
++++ b/src/layout/target/WindowTarget.cpp	2026-11-30 07:24:06.840732193 -0600
+@@ -1,5 +1,6 @@
+ #include "WindowTarget.hpp"
+ #include "../../desktop/view/window/Window.hpp"
++#include "../../desktop/view/LayerSurface.hpp"
+ #include "../../desktop/view/window/WindowPresentation.hpp"
+ #include "../../desktop/view/window/WindowStateTracker.hpp"
+ 
+@@ -232,6 +233,29 @@
+     calcPos             = calcPos + RESERVED.topLeft;
+     calcSize            = calcSize - (RESERVED.topLeft + RESERVED.bottomRight);
+ 
++    if (PMONITOR && PWORKSPACE->type() != Workspace::eWorkspaceType::SPECIAL) {
++        const double GAP = std::max(0.0, MONITOR_WORKAREA.y - PMONITOR->m_position.y);
++
++        for (auto const& layers : PMONITOR->m_layerSurfaceLayers) {
++            for (auto const& ls : layers) {
++                if (!ls)
++                    continue;
++
++                for (auto const& r : ls->m_tileAroundRects) {
++                    if (r.x - GAP >= calcPos.x + calcSize.x || r.x + r.w + GAP <= calcPos.x || r.y >= calcPos.y + calcSize.y || r.y + r.h <= calcPos.y)
++                        continue;
++
++                    if (r.y + r.h / 2.0 < calcPos.y + calcSize.y / 2.0) {
++                        const double TOP = r.y + r.h + GAP;
++                        calcSize.y -= TOP - calcPos.y;
++                        calcPos.y = TOP;
++                    } else
++                        calcSize.y = r.y - GAP - calcPos.y;
++                }
++            }
++        }
++    }
++
+     Vector2D    availableSpace = calcSize;
+ 
+     static auto PCLAMP_TILED = CConfigValue<Config::INTEGER>("misc:size_limits_tiled");

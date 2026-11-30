@@ -13,6 +13,14 @@ function o.bind(keys, description, action, options)
   hl.bind(keys, action, opts)
 end
 
+function o.patched(name)
+  local started = tonumber((os.getenv("HYPRLAND_INSTANCE_SIGNATURE") or ""):match("_(%d+)_"))
+  local pipe = io.popen("grep -qa " .. name .. " /usr/bin/Hyprland && stat -c %Y /usr/bin/Hyprland")
+  local built = pipe and tonumber(pipe:read("l") or "")
+  if pipe then pipe:close() end
+  return started ~= nil and built ~= nil and started >= built
+end
+
 function o.window(match, rules)
   rules.match = type(match) == "string" and { class = match } or match
   hl.window_rule(rules)
