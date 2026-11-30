@@ -2,10 +2,15 @@
 source=${1:?usage: mic-check SOURCE}
 folder=$HOME/mic-test
 mkdir -p "$folder"
-if command -v mic-mode >/dev/null && [ "$(mic-mode chosen)" = "$source" ] && pactl list short sources | grep -q "	mic.processed	"; then
-  source=mic.processed
+usual=
+if command -v mic-mode >/dev/null && pactl list short sources | grep -q "	mic.processed	"; then
+  usual=$(mic-mode chosen)
+  [ "$usual" = "$source" ] || mic-mode use "$source"
+  timeout 5 pw-record --target mic.processed "$folder/check.wav"
+  [ "$usual" = "$source" ] || mic-mode use "$usual"
+else
+  timeout 5 pw-record --target "$source" "$folder/check.wav"
 fi
-timeout 5 pw-record --target "$source" "$folder/check.wav"
 media-hold pause mic-check
 pw-play "$folder/check.wav"
 media-hold resume mic-check
