@@ -1,0 +1,20 @@
+--- a/drivers/gpu/drm/i915/display/intel_hdmi.c
++++ b/drivers/gpu/drm/i915/display/intel_hdmi.c
+@@ -547,6 +547,17 @@
+ 			       hsw_dip_data_reg(display, cpu_transcoder, type, i >> 2),
+ 			       0);
+ 
++	/*
++	 * The ECC is computed when the first word is written, from the
++	 * payload in the registers at that moment. Written first, it gets
++	 * the ECC of the previous payload, so write it again now that the
++	 * payload is in place.
++	 */
++	if (len >= 4)
++		intel_de_write(display,
++			       hsw_dip_data_reg(display, cpu_transcoder, type, 0),
++			       *(const u32 *)frame);
++
+ 	/* Wa_14013475917 */
+ 	if (!(IS_DISPLAY_VER(display, 13, 14) && crtc_state->has_psr &&
+ 	      !crtc_state->has_panel_replay && type == DP_SDP_VSC))
