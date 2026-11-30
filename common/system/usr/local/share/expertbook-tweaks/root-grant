@@ -66,6 +66,9 @@ def serve(uid, minutes):
             if len(fds) != 3:
                 return
             print("run:", json.dumps(request["argv"]), "in", request["cwd"], flush=True)
+            if deadline[0] != float("inf") and deadline[0] < time.time() + minutes * 60:
+                deadline[0] = time.time() + minutes * 60
+                report()
             try:
                 code = subprocess.run(request["argv"], cwd=request["cwd"], stdin=fds[0], stdout=fds[1], stderr=fds[2],
                                       env={"PATH": "/usr/local/sbin:/usr/local/bin:/usr/bin", "HOME": "/root", "USER": "root", "LOGNAME": "root",
