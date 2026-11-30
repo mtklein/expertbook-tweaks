@@ -20,4 +20,5 @@ as-root sh -c '
   done
 ' >"$folder/kernel-display.txt" 2>&1
 as-root python3 "$(command -v display-registers)" >"$folder/registers.txt" 2>&1
+journalctl -k -b --since "-15 min" --no-pager | grep -v "UFW" >"$folder/kernel-log.txt" 2>&1
 echo "$folder"
