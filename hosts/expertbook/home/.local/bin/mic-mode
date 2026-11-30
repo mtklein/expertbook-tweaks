@@ -168,6 +168,7 @@ def main():
         subprocess.run(["qs", "ipc", "call", "mic", "refresh"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     elif len(args) == 2 and args[0] == "run" and args[1] in INSTANCES.values():
         compressor(not args[1].startswith("echo"))
+        os.environ["SPA_PLUGIN_DIR"] = "/usr/lib/spa-0.2:" + os.path.expanduser("~/.local/lib/spa-0.2")
         os.execv("/usr/bin/pipewire", ["pipewire", "-c", f"mic-{args[1]}.conf"])
     elif len(args) == 2 and args[0] == "use":
         use(args[1])

@@ -27,6 +27,7 @@ link() {
 make -s -C "$R/geforcenow-hdr"
 make -s -C "$R/wallpaper"
 make -s -C "$R/bridge"
+make -s -C "$R/echo"
 if [[ ! -e $R/geforcenow-hdr/sdl/lib/libSDL2-2.0.so.0 ]] && flatpak info com.nvidia.geforcenow &>/dev/null; then
   flatpak install --user --noninteractive -y flathub org.freedesktop.Sdk//24.08
   "$R/geforcenow-hdr/build-sdl" >/dev/null

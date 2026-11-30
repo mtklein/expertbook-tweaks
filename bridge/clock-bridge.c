@@ -58,13 +58,13 @@ struct bridge {
     uint64_t written;
     double read;
     int running;
-    uint32_t in_block, out_block;
+    uint32_t in_block, out_block, in_small, out_small;
     uint32_t starved;
     struct pace in_pace, out_pace;
     uint64_t mark;
     double ratio;
     double seen_held, seen_target, seen_step;
-    uint32_t restarts;
+    uint32_t restarts, settled;
     char status[512];
     float sinc[PHASES + 1][TAPS];
 };
@@ -92,6 +92,8 @@ static void on_in(void *data) {
         const float *samples = SPA_PTROFF(d->data, d->chunk->offset, const float);
         uint32_t frames = d->chunk->size / (sizeof(float) * CHANNELS);
         if (frames > b->in_block) b->in_block = frames;
+        else if (frames < b->in_block && ++b->in_small > 500) b->in_block = frames;
+        if (frames >= b->in_block) b->in_small = 0;
         float peak = 0;
         for (uint32_t i = 0; i < frames; i++) {
             float *slot = b->ring[(b->written + i) % RING];
@@ -125,14 +127,15 @@ static void on_out(void *data) {
     uint32_t frames = d->maxsize / stride;
     if (buffer->requested && buffer->requested < frames) frames = (uint32_t)buffer->requested;
     if (frames > b->out_block) b->out_block = frames;
+    else if (frames < b->out_block && ++b->out_small > 2000) b->out_block = frames;
+    if (frames >= b->out_block) b->out_small = 0;
     double target = b->in_block + b->out_block + 256;
     uint64_t ticks;
     int64_t now = stream_time(b->out, &ticks);
     if (now) pace(&b->out_pace, ticks, now);
     else now = b->out_pace.time;
     double nominal = (double)RATE / 1e9;
-    double arriving = b->in_pace.rate > 0 ? b->in_pace.rate : nominal * b->ratio;
-    double leaving = b->out_pace.rate > 0 ? b->out_pace.rate : nominal;
+    double arriving = nominal;
     int fresh = b->in_pace.time != 0 && now - b->in_pace.time < 200000000;
     double head = (double)b->mark + arriving * (double)(now - b->in_pace.time);
     double held = head - b->read;
@@ -141,6 +144,7 @@ static void on_out(void *data) {
         b->read = head - target;
         b->running = 1;
         b->restarts++;
+        b->settled = 0;
         held = target;
     }
     if (!b->running) {
@@ -151,17 +155,22 @@ static void on_out(void *data) {
         }
     } else {
         b->starved = 0;
-        double trim = (held - target) / RATE * 0.02;
-        if (trim > 30e-6 || trim < -30e-6) {
-            double push = trim > 200e-6 ? 200e-6 : (trim < -200e-6 ? -200e-6 : trim);
-            b->ratio *= 1.0 + push * 0.5 * frames / RATE;
-            trim = trim > 0 ? 30e-6 : -30e-6;
+        if (fabs(held - target) > (b->settled < 400 ? 24 : 96)) {
+            b->read = head - target;
+            held = target;
+            b->restarts++;
+            b->settled = 0;
         }
-        if (b->in_pace.time - b->in_pace.time0 > 10000000000LL && b->out_pace.time - b->out_pace.time0 > 10000000000LL) {
-            double measured = arriving / leaving;
-            if (measured < 1.001 && measured > 0.999) b->ratio = measured;
-        }
-        double step = b->ratio * (1.0 + trim);
+        if (b->settled < 400) b->settled++;
+        double error = (held - target) / RATE;
+        double seconds = (double)frames / RATE;
+        b->ratio += error * 0.0004 * seconds;
+        if (b->ratio > 1.0003) b->ratio = 1.0003;
+        if (b->ratio < 0.9997) b->ratio = 0.9997;
+        double trim = error * 0.04;
+        if (trim > 100e-6) trim = 100e-6;
+        if (trim < -100e-6) trim = -100e-6;
+        double step = b->ratio + trim;
         b->seen_held = held;
         b->seen_target = target;
         b->seen_step = step;
@@ -253,7 +262,7 @@ int main(int argc, char **argv) {
     b->in = pw_stream_new_simple(loop, name, pw_properties_new(
         PW_KEY_MEDIA_TYPE, "Audio", PW_KEY_MEDIA_CATEGORY, "Capture", PW_KEY_MEDIA_ROLE, "DSP",
         PW_KEY_NODE_NAME, name, PW_KEY_TARGET_OBJECT, argv[1], PW_KEY_STREAM_CAPTURE_SINK, "true",
-        PW_KEY_NODE_PASSIVE, "true", PW_KEY_NODE_DONT_RECONNECT, "false", NULL), &in_events, b);
+        PW_KEY_NODE_PASSIVE, "true", PW_KEY_NODE_LATENCY, "512/48000", NULL), &in_events, b);
     snprintf(name, sizeof name, "%s", argv[2]);
     b->out = pw_stream_new_simple(loop, name, pw_properties_new(
         PW_KEY_MEDIA_TYPE, "Audio", PW_KEY_MEDIA_CATEGORY, "Playback", PW_KEY_MEDIA_ROLE, "DSP",
