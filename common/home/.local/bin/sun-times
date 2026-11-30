@@ -1,0 +1,7 @@
+#!/bin/sh
+out=$HOME/.local/state/sun-times
+times=$(curl -fsS --max-time 10 "https://wttr.in/?format=%D+%S+%s+%d") || exit 1
+case $times in
+  [0-2][0-9]:[0-5][0-9]:[0-5][0-9]\ *) printf '%s\n' "$times" >"$out.new" && mv "$out.new" "$out" ;;
+  *) exit 1 ;;
+esac

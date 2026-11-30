@@ -1,0 +1,7 @@
+[Unit]
+Description=Fetch today's dawn, sunrise, sunset and dusk for the wallpaper
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/sun-times

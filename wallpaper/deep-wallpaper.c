@@ -2,6 +2,7 @@
 #include <EGL/eglext.h>
 #include <GLES3/gl3.h>
 #include <fcntl.h>
+#include <math.h>
 #include <poll.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -11,6 +12,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
+#include <time.h>
 #include <unistd.h>
 #include <wayland-client.h>
 #include <wayland-egl.h>
@@ -48,6 +50,83 @@ static EGLContext context;
 static GLuint program;
 static const char *folder;
 static float dim = 0.6f;
+static float turn[4] = {1, 0, 0, 1};
+
+static int clock_seconds(const char *text) {
+    int h = 0, m = 0, sec = 0;
+    if (sscanf(text, "%d:%d:%d", &h, &m, &sec) < 2) return -1;
+    return h * 3600 + m * 60 + sec;
+}
+
+static int mood(void) {
+    int dawn = 6 * 3600 + 30 * 60, rise = 7 * 3600, set = 18 * 3600, dusk = 18 * 3600 + 30 * 60;
+    char path[512], a[16], b[16], c[16], d[16];
+    const char *home = getenv("HOME"), *runtime = getenv("XDG_RUNTIME_DIR");
+    snprintf(path, sizeof path, "%s/.local/state/sun-times", home ? home : "");
+    FILE *f = fopen(path, "r");
+    if (f) {
+        if (fscanf(f, "%15s %15s %15s %15s", a, b, c, d) == 4 && clock_seconds(a) >= 0 && clock_seconds(b) > clock_seconds(a) &&
+            clock_seconds(c) > clock_seconds(b) && clock_seconds(d) > clock_seconds(c)) {
+            dawn = clock_seconds(a);
+            rise = clock_seconds(b);
+            set = clock_seconds(c);
+            dusk = clock_seconds(d);
+        }
+        fclose(f);
+    }
+    time_t t = time(NULL);
+    struct tm local;
+    localtime_r(&t, &local);
+    int now = local.tm_hour * 3600 + local.tm_min * 60 + local.tm_sec, preview = 0;
+    snprintf(path, sizeof path, "%s/wallpaper-clock", runtime ? runtime : "/tmp");
+    f = fopen(path, "r");
+    if (f) {
+        if (fscanf(f, "%15s", a) == 1 && clock_seconds(a) >= 0) {
+            now = clock_seconds(a);
+            preview = 1;
+        }
+        fclose(f);
+    }
+    const float bronze = 170, pink = 80, rose = 110, dull = 0.75f, soft = 0.9f, muted = 0.45f, degrees = 3.14159265f / 180;
+    float at = (float)now, morning[] = {(float)dawn - 2700, (float)rise, (float)rise + 1200, (float)rise + 7200};
+    float evening[] = {(float)set - 4500, (float)dusk + 1200};
+    float x, y;
+    if (at >= morning[3] && at <= evening[0]) {
+        x = 1;
+        y = 0;
+    } else if (at > evening[0] && at < evening[1]) {
+        float k = (at - evening[0]) / (evening[1] - evening[0]);
+        k = k * k * (3 - 2 * k);
+        float bx = dull * cosf(bronze * degrees), by = dull * sinf(bronze * degrees);
+        float cx = muted * cosf(rose * degrees), cy = muted * sinf(rose * degrees);
+        x = (1 - k) * (1 - k) + 2 * k * (1 - k) * cx + k * k * bx;
+        y = 2 * k * (1 - k) * cy + k * k * by;
+    } else {
+        float angle = bronze, size = dull;
+        if (at >= morning[0] && at < morning[1]) {
+            float k = (at - morning[0]) / (morning[1] - morning[0]);
+            angle = bronze + (pink - bronze) * k;
+            size = dull + (soft - dull) * k;
+        } else if (at >= morning[1] && at < morning[2]) {
+            angle = pink;
+            size = soft;
+        } else if (at >= morning[2] && at < morning[3]) {
+            float k = (at - morning[2]) / (morning[3] - morning[2]);
+            angle = pink * (1 - k);
+            size = soft + (1 - soft) * k;
+        }
+        x = size * cosf(angle * degrees);
+        y = size * sinf(angle * degrees);
+    }
+    int changed = fabsf(x - turn[0]) > 0.004f || fabsf(y - turn[1]) > 0.004f;
+    if (changed) {
+        turn[0] = x;
+        turn[1] = y;
+        turn[2] = -y;
+        turn[3] = x;
+    }
+    return changed | (preview << 1);
+}
 
 static int load(const char *file, struct image *image) {
     char path[512];
@@ -87,6 +166,7 @@ static void draw(struct output *o) {
     glUseProgram(program);
     glUniform1i(glGetUniformLocation(program, "height"), (GLint)o->image.height);
     glUniform1f(glGetUniformLocation(program, "grain"), o->dimmed ? 1.0f / (1.0f - dim) : 1.0f);
+    glUniformMatrix2fv(glGetUniformLocation(program, "turn"), 1, GL_FALSE, turn);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     eglSwapBuffers(egl, o->egl);
     glDeleteTextures(1, &texture);
@@ -228,6 +308,7 @@ static int graphics(void) {
         "uniform highp sampler2D picture;\n"
         "uniform int height;\n"
         "uniform float grain;\n"
+        "uniform mat2 turn;\n"
         "out vec4 colour;\n"
         "const float white = 150.0 / 10000.0;\n"
         "vec3 linear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }\n"
@@ -236,12 +317,24 @@ static int graphics(void) {
         "vec3 light(vec3 e) { vec3 p = pow(e, vec3(1.0 / 78.84375)); return pow(max(p - 0.8359375, 0.0) / (18.8515625 - 18.6875 * p), vec3(1.0 / 0.1593017578125)); }\n"
         "float hash(uvec3 v) { v = v * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u;\n"
         "  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; return float(v.x >> 8u) / 16777216.0; }\n"
+        "vec3 oklab(vec3 c) {\n"
+        "  vec3 lms = mat3(0.4122214708, 0.2119034982, 0.0883024619, 0.5363325363, 0.6806995451, 0.2817188376, 0.0514459929, 0.1073969566, 0.6299787005) * c;\n"
+        "  lms = pow(max(lms, 0.0), vec3(1.0 / 3.0));\n"
+        "  return mat3(0.2104542553, 1.9779984951, 0.0259040371, 0.7936177850, -2.4285922050, 0.7827717662, -0.0040720468, 0.4505937099, -0.8086757660) * lms; }\n"
+        "vec3 from_oklab(vec3 l) {\n"
+        "  vec3 lms = mat3(1.0, 1.0, 1.0, 0.3963377774, -0.1055613458, -0.0894841775, 0.2158037573, -0.0638541728, -1.2914855480) * l;\n"
+        "  lms = lms * lms * lms;\n"
+        "  return mat3(4.0767416621, -1.2684380046, -0.0041960863, -3.3077115913, 2.6097574011, -0.7034186147, 0.2309699292, -0.3413193965, 1.7076147010) * lms; }\n"
+        "vec3 toned(vec3 c) {\n"
+        "  vec3 l = oklab(c);\n"
+        "  l.yz = turn * l.yz;\n"
+        "  return max(from_oklab(l), 0.0); }\n"
         "void main() {\n"
         "  ivec2 at = ivec2(int(gl_FragCoord.x), height - 1 - int(gl_FragCoord.y));\n"
         "  vec3 c = clamp(texelFetch(picture, at, 0).rgb, 0.0, 1.0);\n"
         "  vec3 noise;\n"
         "  for (int i = 0; i < 3; i++) noise[i] = hash(uvec3(at, i)) - hash(uvec3(at, i + 3));\n"
-        "  vec3 out_signal = signal(linear(c) * white) + noise * grain / 1023.0;\n"
+        "  vec3 out_signal = signal(toned(linear(c)) * white) + noise * grain / 1023.0;\n"
         "  colour = vec4(encoded(light(max(out_signal, 0.0)) / white), 1.0);\n"
         "}\n"));
     glLinkProgram(program);
@@ -260,6 +353,7 @@ int main(int argc, char **argv) {
     if (!compositor || !shell || !viewporter) { fprintf(stderr, "compositor lacks layer shell or viewporter\n"); return 1; }
     if (!graphics()) { fprintf(stderr, "no floating-point EGL surface available\n"); return 1; }
     if (argc > 2) dim = strtof(argv[2], NULL);
+    int previewing = mood() >> 1;
     for (struct output *o = outputs; o; o = o->next) start(o);
     wl_display_roundtrip(display);
     wl_display_roundtrip(display);
@@ -297,9 +391,17 @@ int main(int argc, char **argv) {
         while (wl_display_prepare_read(display) != 0) wl_display_dispatch_pending(display);
         wl_display_flush(display);
         struct pollfd fds[2] = {{.fd = wl_display_get_fd(display), .events = POLLIN}, {.fd = events, .events = POLLIN}};
-        if (poll(fds, events >= 0 ? 2 : 1, -1) < 0) {
+        int woke = poll(fds, events >= 0 ? 2 : 1, previewing ? 1000 : 20000);
+        if (woke < 0) {
             wl_display_cancel_read(display);
             continue;
+        }
+        int turned = mood();
+        previewing = turned >> 1;
+        if (turned & 1) {
+            for (struct output *o = outputs; o; o = o->next) {
+                if (o->egl != EGL_NO_SURFACE && o->drawn) draw(o);
+            }
         }
         if (fds[0].revents & POLLIN) {
             if (wl_display_read_events(display) < 0) return 1;

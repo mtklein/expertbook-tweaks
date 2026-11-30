@@ -18,10 +18,15 @@ asker() {
 }
 
 hold_lit() {
-  local idle
+  local idle mode
   exec {idle}<> <(:)
   while [[ -e $flags/.lit ]]; do
-    echo 1 >"$led/brightness"
+    mode=$(<"$flags/.lit")
+    if [[ $mode == pulse ]] && (( ${EPOCHREALTIME/[.,]/} / 100000 % 30 >= 12 )); then
+      echo 0 >"$led/brightness"
+    else
+      echo 1 >"$led/brightness"
+    fi
     read -r -t 0.03 -u "$idle"
   done
 }
@@ -35,21 +40,33 @@ case ${1:-} in
 esac
 
 wanted=0
+thinking=0
 for flag in "$flags"/*; do
   [[ -e $flag ]] || continue
   owner=${flag##*/}
   owner=${owner%%.*}
-  if [[ $owner == shell || -d /proc/$owner ]]; then wanted=1; else rm -f "$flag"; fi
+  if [[ $owner != shell && ! -d /proc/$owner ]]; then
+    rm -f "$flag"
+  elif [[ $flag == *.think ]]; then
+    thinking=1
+  else
+    wanted=1
+  fi
 done
+mode=
+(( thinking )) && mode=pulse
+(( wanted )) && mode=solid
 
 if [[ -e $HOME/.config/attention-bar ]]; then
   [[ $1 == status ]] || qs ipc call attention refresh >/dev/null 2>&1
 else
   lit=0
   [[ -e $flags/.lit ]] && lit=1
-  if (( wanted && ! lit )); then
-    echo none >"$led/trigger" && touch "$flags/.lit" && setsid -f "$0" hold </dev/null >/dev/null 2>&1
-  elif (( ! wanted && lit )); then
+  if [[ -n $mode ]] && (( lit )); then
+    echo "$mode" >"$flags/.lit"
+  elif [[ -n $mode ]]; then
+    echo none >"$led/trigger" && echo "$mode" >"$flags/.lit" && setsid -f "$0" hold </dev/null >/dev/null 2>&1
+  elif (( lit )); then
     rm -f "$flags/.lit"
     sleep 0.05
     echo 0 >"$led/brightness"
@@ -57,5 +74,5 @@ else
   fi
 fi
 
-[[ $1 == status ]] && { (( wanted )) && echo on || echo off; ls "$flags"; }
+[[ $1 == status ]] && { (( wanted )) && echo on || { (( thinking )) && echo thinking || echo off; }; ls "$flags"; }
 exit 0

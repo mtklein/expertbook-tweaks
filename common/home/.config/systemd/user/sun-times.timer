@@ -1,0 +1,10 @@
+[Unit]
+Description=Fetch the sun's times each day
+
+[Timer]
+OnCalendar=*-*-* 03:10:00
+OnStartupSec=1min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
