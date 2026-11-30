@@ -5,13 +5,14 @@ level=$(brightnessctl -d "$device" get)
 held="${XDG_RUNTIME_DIR:-/tmp}/keyboard-backlight-rest"
 case "${1:-cycle}" in
   rest)
-    [ -e "$held" ] || echo "$level" >"$held"
+    [ "$(cat "/sys/class/leds/$device/brightness_hw_changed" 2>/dev/null)" = 1 ] || exit 0
+    : >"$held"
     brightnessctl -q -d "$device" set 0
     exit 0 ;;
   wake)
     [ -e "$held" ] || exit 0
-    brightnessctl -q -d "$device" set "$(cat "$held")"
     rm -f "$held"
+    brightnessctl -q -d "$device" set 1
     exit 0 ;;
   up) (( level < max )) && (( level++ )) ;;
   down) (( level > 0 )) && (( level-- )) ;;
