@@ -128,6 +128,38 @@ hl.on("window.update_rules", recount)
 hl.animation({ leaf = "specialWorkspaceIn", enabled = true, speed = 3, bezier = "easeOutQuint", style = "slide top" })
 hl.animation({ leaf = "specialWorkspaceOut", enabled = true, speed = 2, bezier = "easeInOutCubic", style = "slide bottom" })
 
+local came_from = nil
+
+local function primary()
+  local ok, monitors = pcall(hl.get_monitors)
+  if not ok or not monitors then return nil end
+  local first = nil
+  for _, monitor in ipairs(monitors) do
+    first = first or monitor.name
+    if monitor.name:match("^eDP") then return monitor.name end
+  end
+  return first
+end
+
+local function toggle_console()
+  local ws = hl.get_workspace(SPECIAL)
+  local showing = ws and ws.visible
+  local home = showing and ws.monitor and ws.monitor.name or primary()
+  local here = hl.get_active_monitor()
+  if home and here and here.name ~= home then
+    if not showing then came_from = here.name end
+    hl.dispatch(hl.dsp.focus({ monitor = home }))
+  elseif not showing then
+    came_from = nil
+  end
+  hl.dispatch(hl.dsp.workspace.toggle_special(CONSOLE))
+  if showing and came_from then
+    local back = came_from
+    came_from = nil
+    hl.dispatch(hl.dsp.focus({ monitor = back }))
+  end
+end
+
 hl.on("window.open", function(window)
   recount()
   if not window or not window.workspace or window.workspace.name ~= SPECIAL then return end
@@ -137,7 +169,7 @@ hl.on("window.open", function(window)
   if not ws then return end
   local target = "address:" .. window.address
   hl.dispatch(hl.dsp.window.move({ window = target, workspace = tostring(ws.id), follow = false }))
-  hl.dispatch(hl.dsp.workspace.toggle_special(CONSOLE))
+  toggle_console()
   hl.dispatch(hl.dsp.focus({ window = target }))
 end)
 
@@ -160,7 +192,7 @@ function console_dictate()
   local ws = hl.get_workspace(SPECIAL)
   opened_to_talk = not (ws and ws.visible)
   if opened_to_talk then
-    hl.dispatch(hl.dsp.workspace.toggle_special(CONSOLE))
+    toggle_console()
   end
   local target = ws and console_window()
   if not target then return false end
@@ -201,16 +233,12 @@ local function talk_key(down)
       opened_to_talk = false
       hl.timer(function()
         local ws = hl.get_workspace(SPECIAL)
-        if ws and ws.visible then hl.dispatch(hl.dsp.workspace.toggle_special(CONSOLE)) end
+        if ws and ws.visible then toggle_console() end
       end, { timeout = HIDE_AFTER_TALK_MS, type = "oneshot" })
     end
   elseif not alt_chord then
     hl.timer(function()
-      local ws = hl.get_workspace(SPECIAL)
-      local here = hl.get_active_monitor()
-      local elsewhere = ws and ws.visible and ws.monitor and here and ws.monitor.name ~= here.name
-      hl.dispatch(hl.dsp.workspace.toggle_special(CONSOLE))
-      if elsewhere then hl.dispatch(hl.dsp.workspace.toggle_special(CONSOLE)) end
+      toggle_console()
     end, { timeout = AFTER_RELEASE_MS, type = "oneshot" })
   end
 end

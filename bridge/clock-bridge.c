@@ -63,6 +63,9 @@ struct bridge {
     struct pace in_pace, out_pace;
     uint64_t mark;
     double ratio;
+    double seen_held, seen_target, seen_step;
+    uint32_t restarts;
+    char status[512];
     float sinc[PHASES + 1][TAPS];
 };
 
@@ -137,6 +140,7 @@ static void on_out(void *data) {
     if (!b->running && fresh && (double)b->written - (head - target) > TAPS && b->written > (uint64_t)target + TAPS) {
         b->read = head - target;
         b->running = 1;
+        b->restarts++;
         held = target;
     }
     if (!b->running) {
@@ -158,6 +162,9 @@ static void on_out(void *data) {
             if (measured < 1.001 && measured > 0.999) b->ratio = measured;
         }
         double step = b->ratio * (1.0 + trim);
+        b->seen_held = held;
+        b->seen_target = target;
+        b->seen_step = step;
         for (uint32_t i = 0; i < frames; i++) {
             uint64_t whole = (uint64_t)b->read;
             double part = b->read - (double)whole;
@@ -195,6 +202,12 @@ static void on_warm(void *data) {
 static void on_tick(void *data, uint64_t expirations) {
     (void)expirations;
     struct bridge *b = data;
+    FILE *f = fopen(b->status, "w");
+    if (f) {
+        fprintf(f, "running %d held %.1f target %.0f ratio %.7f step %.7f restarts %u in %u out %u\n",
+                b->running, b->seen_held, b->seen_target, b->ratio, b->seen_step, b->restarts, b->in_block, b->out_block);
+        fclose(f);
+    }
     if (!b->warm) return;
     b->quiet_ticks = b->heard != b->heard_before ? 0 : b->quiet_ticks + 1;
     b->heard_before = b->heard;
@@ -259,10 +272,12 @@ int main(int argc, char **argv) {
         if (b->warm) {
             pw_stream_connect(b->warm, PW_DIRECTION_INPUT, PW_ID_ANY,
                 PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS | PW_STREAM_FLAG_RT_PROCESS | PW_STREAM_FLAG_INACTIVE, format, 1);
-            struct timespec every = {.tv_sec = 0, .tv_nsec = 500000000};
-            pw_loop_update_timer(loop, pw_loop_add_timer(loop, on_tick, b), &every, &every, false);
         }
     }
+    const char *runtime = getenv("XDG_RUNTIME_DIR");
+    snprintf(b->status, sizeof b->status, "%s/clock-%s", runtime ? runtime : "/tmp", argv[2]);
+    struct timespec every = {.tv_sec = 0, .tv_nsec = 500000000};
+    pw_loop_update_timer(loop, pw_loop_add_timer(loop, on_tick, b), &every, &every, false);
     pw_main_loop_run(b->loop);
     pw_stream_destroy(b->in);
     pw_stream_destroy(b->out);
