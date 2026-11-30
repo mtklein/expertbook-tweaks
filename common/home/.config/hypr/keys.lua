@@ -35,7 +35,7 @@ o.bind("SUPER + O", "Pop window out, on every workspace", function() toggle_tili
 
 for workspace = 1, 9 do
   local key = "code:" .. (workspace + 9)
-  o.bind("SUPER + " .. key, "Workspace " .. workspace, hl.dsp.focus({ workspace = tostring(workspace) }))
+  o.bind("SUPER + " .. key, "Workspace " .. workspace, hl.dsp.focus({ workspace = tostring(workspace), on_current_monitor = true }))
   o.bind("SUPER + SHIFT + " .. key, "Send window to workspace " .. workspace, hl.dsp.window.move({ workspace = tostring(workspace) }))
 end
 

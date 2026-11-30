@@ -134,6 +134,16 @@ Item {
       note: seconds > 0 && (root.charging || root.discharging) ? root.duration(seconds) + (root.charging ? " until full" : " left") : (root.charging ? "charging" : (root.discharging ? "on battery" : "plugged in"))
     }
     PanelRow {
+      readonly property var names: ["Power saver", "Balanced", "Performance"]
+      readonly property var order: root.plugged && PowerProfiles.hasPerformanceProfile
+        ? [PowerProfile.PowerSaver, PowerProfile.Balanced, PowerProfile.Performance] : [PowerProfile.PowerSaver, PowerProfile.Balanced]
+      icon: "󱐋"
+      label: "Power mode"
+      strong: PowerProfiles.profile === PowerProfile.Performance
+      note: PowerProfiles.profile === PowerProfile.PowerSaver ? names[0] : (PowerProfiles.profile === PowerProfile.Performance ? names[2] : names[1])
+      onClicked: PowerProfiles.profile = order[(order.indexOf(PowerProfiles.profile) + 1) % order.length]
+    }
+    PanelRow {
       icon: "󰅶"
       label: "Stay awake"
       strong: root.awake
