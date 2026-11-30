@@ -27,7 +27,10 @@ CONTEXT = (
     "such as an error message, a log line or the user's own words; code blocks and tables are not read, "
     "the listener only hears that one is on screen; headings, bullets and emphasis marks are dropped; "
     "file paths, commands, URLs and abbreviations are pronounced badly. Listening is slower than reading, "
-    "so short conversational replies suit this mode."
+    "so short conversational replies suit this mode. Say only words that carry information: the result, the fact, "
+    "the decision needed. No preamble, no praise or agreement, no apologies, no sincerity words (honest, frankly), "
+    "no announcing what you are about to say, no restating the question, no recap of what was already said, "
+    "no closing offer or question. If one sentence answers it, send one sentence."
 )
 
 
