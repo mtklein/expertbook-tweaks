@@ -9,3 +9,4 @@ common/home/.local/bin/deep-wallpaper
 wallpaper/*-protocol.c
 wallpaper/*-client-protocol.h
 common/system/usr/local/share/expertbook-tweaks/*.curves.json
+hosts/expertbook/home/.local/bin/clock-bridge

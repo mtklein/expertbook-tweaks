@@ -1,4 +1,5 @@
 #!/usr/bin/python3
+import hashlib
 import json
 import os
 import subprocess
@@ -64,14 +65,20 @@ def wire():
         for pair in pairs:
             subprocess.run(["pw-link"] + ([] if source["name"] == microphone else ["-d"]) + list(pair), capture_output=True)
     if ports("-i", "mic.echo.reference:input_"):
-        sinks = [s for s in listed("sinks") if real(s)]
-        playing = {i.get("sink") for i in listed("sink-inputs") if not i.get("corked")}
-        default = subprocess.run(["pactl", "get-default-sink"], capture_output=True, text=True).stdout.strip()
-        heard = [s for s in sinks if s["index"] in playing] or [s for s in sinks if s["name"] == default]
-        for sink in sinks:
+        for sink in listed("sinks"):
+            if not real(sink):
+                continue
+            tag = hashlib.md5(sink["name"].encode()).hexdigest()[:8]
+            if systemctl("is-active", f"clock-bridge-{tag}.service").stdout.strip() != "active":
+                subprocess.run(["systemd-run", "--user", "--quiet", "--collect", f"--unit=clock-bridge-{tag}",
+                                os.path.expanduser("~/.local/bin/clock-bridge"), sink["name"], f"bridge.{tag}"], capture_output=True)
+                for _ in range(20):
+                    if ports("-o", f"bridge.{tag}:output_"):
+                        break
+                    time.sleep(0.1)
             for side in ("FL", "FR"):
-                pair = [f"{sink['name']}:monitor_{side}", f"mic.echo.reference:input_{side}"]
-                subprocess.run(["pw-link"] + ([] if sink in heard else ["-d"]) + pair, capture_output=True)
+                subprocess.run(["pw-link", "-d", f"{sink['name']}:monitor_{side}", f"mic.echo.reference:input_{side}"], capture_output=True)
+                subprocess.run(["pw-link", f"bridge.{tag}:output_{side}", f"mic.echo.reference:input_{side}"], capture_output=True)
     return True
 
 
@@ -161,6 +168,7 @@ def main():
         print(chosen())
     elif args == ["stopped"]:
         compressor(True)
+        systemctl("stop", "clock-bridge-*.service")
     else:
         sys.exit("usage: mic-mode [status] | echo on|off|toggle | isolate on|off|toggle | use SOURCE | chosen | wire")
 

@@ -148,6 +148,8 @@ def reconcile():
         log(f"microphone -> {microphone.get('description')}")
     clients = [c for c in hypr_json("clients") if c.get("mapped", True)]
     for stream in run_json("pactl", "-f", "json", "list", "sink-inputs"):
+        if stream.get("properties", {}).get("node.name", "").startswith("bridge."):
+            continue
         found = windows_of(stream, clients)
         if found:
             window = min(found, key=lambda c: c.get("focusHistoryID", 1 << 30))
