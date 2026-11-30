@@ -1,0 +1,19 @@
+#!/bin/sh
+share=/usr/local/share/expertbook-tweaks/kernel-patched
+while read -r target; do
+  release=${target#usr/lib/modules/}
+  release=${release%%/*}
+  if [ ! -d "/usr/lib/modules/$release/build" ]; then
+    echo "xe-patched: no kernel headers for $release; the stock xe module stays and the laptop panel can band again" >&2
+    continue
+  fi
+  out=$(KERNEL_TREE=/var/cache/xe-patched /bin/bash "$share/build.sh" "$release" 2>/var/log/xe-patched.log | tail -n 1)
+  rm -rf /var/cache/xe-patched/tree
+  if [ -n "$out" ] && [ -f "$out" ]; then
+    install -Dm644 "$out" "/usr/lib/modules/$release/updates/xe.ko.zst"
+    depmod -a "$release"
+    echo "xe-patched: built and installed for $release"
+  else
+    echo "xe-patched: BUILD FAILED for $release, see /var/log/xe-patched.log; the stock xe module stays and the laptop panel can band again" >&2
+  fi
+done
