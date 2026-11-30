@@ -1,0 +1,2 @@
+#!/bin/sh
+claude --continue --permission-mode auto || exec claude --permission-mode auto

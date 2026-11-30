@@ -7,7 +7,7 @@ local box = o.console_box
 
 hl.on("workspace.created", function(ws)
   if ws and ws.name == SPECIAL and ws.is_empty then
-    hl.exec_cmd(o.launch("foot --app-id=console claude --permission-mode auto"), { workspace = SPECIAL .. " silent" })
+    hl.exec_cmd(o.launch("foot --app-id=console console-claude"), { workspace = SPECIAL .. " silent" })
   end
 end)
 
