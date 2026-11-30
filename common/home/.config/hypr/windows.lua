@@ -60,14 +60,30 @@ local function shares_workspace(window, ws)
   return false
 end
 
+local came_from = {}
+
 hl.on("window.fullscreen", function(window)
   hl.timer(function()
-    if not window or not window.mapped or window.pinned or window.fullscreen < 2 then return end
+    if not window or not window.mapped or window.pinned then return end
     local ws = window.workspace
-    if not ws or ws.special or ws.id < 1 or not shares_workspace(window, ws) then return end
+    if not ws or ws.special or ws.id < 1 then return end
+    if window.fullscreen < 2 then
+      local home = came_from[window.address]
+      came_from[window.address] = nil
+      if home and home ~= ws.id then hl.dispatch(hl.dsp.window.move({ window = window, workspace = tostring(home) })) end
+      return
+    end
+    if not shares_workspace(window, ws) then return end
     local target = empty_workspace(ws.id)
-    if target then hl.dispatch(hl.dsp.window.move({ window = window, workspace = tostring(target) })) end
+    if target then
+      came_from[window.address] = ws.id
+      hl.dispatch(hl.dsp.window.move({ window = window, workspace = tostring(target) }))
+    end
   end, { timeout = 1, type = "oneshot" })
+end)
+
+hl.on("window.close", function(window)
+  if window then came_from[window.address] = nil end
 end)
 
 local function comfortable(window)
