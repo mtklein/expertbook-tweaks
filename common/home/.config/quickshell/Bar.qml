@@ -20,7 +20,7 @@ Variants {
     implicitHeight: Theme.barHeight
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: "shell-bar"
-    WlrLayershell.layer: WlrLayer.Bottom
+    WlrLayershell.layer: WlrLayer.Top
     color: "transparent"
     readonly property int corner: 10
     mask: Region {
