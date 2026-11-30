@@ -146,18 +146,26 @@ local function toggle_console()
   local showing = ws and ws.visible
   local home = showing and ws.monitor and ws.monitor.name or primary()
   local here = hl.get_active_monitor()
+  hl.config({ cursor = { no_warps = true } })
   if home and here and here.name ~= home then
-    if not showing then came_from = here.name end
+    if not showing then
+      came_from = here.name
+      hl.config({ input = { follow_mouse = 2 } })
+    end
     hl.dispatch(hl.dsp.focus({ monitor = home }))
   elseif not showing then
     came_from = nil
   end
   hl.dispatch(hl.dsp.workspace.toggle_special(CONSOLE))
-  if showing and came_from then
-    local back = came_from
-    came_from = nil
-    hl.dispatch(hl.dsp.focus({ monitor = back }))
+  if showing then
+    hl.config({ input = { follow_mouse = 1 } })
+    if came_from then
+      local back = came_from
+      came_from = nil
+      hl.dispatch(hl.dsp.focus({ monitor = back }))
+    end
   end
+  hl.config({ cursor = { no_warps = false } })
 end
 
 hl.on("window.open", function(window)
