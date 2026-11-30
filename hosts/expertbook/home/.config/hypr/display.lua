@@ -290,10 +290,21 @@ local function external()
   return false
 end
 
+local stills = 0
+local function still()
+  stills = stills + 1
+  local mine = stills
+  hl.config({ animations = { enabled = false } })
+  hl.timer(function()
+    if mine == stills then hl.config({ animations = { enabled = true } }) end
+  end, { timeout = 2000, type = "oneshot" })
+end
+hl.on("monitor.added", still)
+hl.on("monitor.removed", still)
+
 function display_externals(on)
   externals_off = not on
-  hl.config({ animations = { enabled = false } })
-  hl.timer(function() hl.config({ animations = { enabled = true } }) end, { timeout = 2000, type = "oneshot" })
+  still()
   write_number(state .. "externals-off", externals_off and 1 or 0)
   if externals_off and edp_closed then
     edp_closed = false

@@ -1,0 +1,12 @@
+--- a/src/output/MonitorZoomController.cpp	2026-11-30 05:58:05.552388719 -0600
++++ b/src/output/MonitorZoomController.cpp	2026-11-30 05:58:05.582089755 -0600
+@@ -11,9 +11,6 @@
+ using namespace Monitor;
+ 
+ float CMonitorZoomController::zoomFactor(float cursorZoom, float startupProgress, bool pointerOnMonitor) {
+-    if (startupProgress != 1.F)
+-        return 2.F - startupProgress;
+-
+     return pointerOnMonitor ? std::max(1.F, cursorZoom) : 1.F;
+ }
+ 
