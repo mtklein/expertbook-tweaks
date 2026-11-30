@@ -268,8 +268,9 @@ def open_big_picture():
 
 
 class Inhibitor:
-    """Holds systemd's idle inhibitor, which hypridle honours: no screen-off or
-    suspend while it's held. Dies with tv-mode, so it can't leak."""
+    """Holds systemd's idle and lid-switch inhibitors: no screen-off or suspend
+    while it's held, and closing the lid does not sleep. Dies with tv-mode, so
+    it can't leak."""
 
     def __init__(self):
         self.proc = None
@@ -277,7 +278,7 @@ class Inhibitor:
     def hold(self):
         if self.proc is None or self.proc.poll() is not None:
             self.proc = subprocess.Popen(
-                ["systemd-inhibit", "--what=idle", "--who=tv-mode", "--why=TV mode",
+                ["systemd-inhibit", "--what=idle:handle-lid-switch", "--who=tv-mode", "--why=TV mode",
                  "--mode=block", "sleep", "infinity"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def release(self):
