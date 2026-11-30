@@ -2,8 +2,8 @@ local CONSOLE = "qconsole"
 local SPECIAL = "special:" .. CONSOLE
 local CONSOLE_APPS = { ["console"] = true }
 local AFTER_RELEASE_MS = 20
-local share = 0.5
-local box = 2
+local share = o.console_share
+local box = o.console_box
 
 hl.on("workspace.created", function(ws)
   if ws and ws.name == SPECIAL and ws.is_empty then

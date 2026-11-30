@@ -13,6 +13,9 @@ function o.bind(keys, description, action, options)
   hl.bind(keys, action, opts)
 end
 
+o.console_share = 0.5
+o.console_box = 2
+
 function o.patched(name)
   local started = tonumber((os.getenv("HYPRLAND_INSTANCE_SIGNATURE") or ""):match("_(%d+)_"))
   local pipe = io.popen("grep -qa " .. name .. " /usr/bin/Hyprland && stat -c %Y /usr/bin/Hyprland")

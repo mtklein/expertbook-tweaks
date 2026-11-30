@@ -79,7 +79,6 @@ local function comfortable(window)
   hl.dispatch(hl.dsp.window.center())
 end
 
-local ALONE_SHARE = 0.6
 local STRIPS = (os.getenv("XDG_RUNTIME_DIR") or "/tmp") .. "/bar-strips"
 local fitted = {}
 local bare = {}
@@ -93,8 +92,11 @@ local function fit_screens()
   local ok, monitors = pcall(hl.get_monitors)
   local changed = false
   for _, monitor in ipairs(ok and monitors or {}) do
-    local width = monitor.scale and monitor.scale > 0 and monitor.width / monitor.scale or 0
-    local side = width >= 2000 and math.floor(width * (1 - ALONE_SHARE) / 2) or 10
+    local scale = monitor.scale and monitor.scale > 0 and monitor.scale or 1
+    local width, height = monitor.width / scale, monitor.height / scale
+    if monitor.transform % 2 == 1 then width, height = height, width end
+    local wide = math.min(width - 20, math.floor(height * o.console_share) * o.console_box)
+    local side = math.max(10, math.floor((width - wide) / 2))
     local top = (AROUND_BAR or bare[monitor.name]) and 10 or 36
     local key = side .. " " .. top
     if fitted[monitor.name] ~= key then
