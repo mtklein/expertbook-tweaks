@@ -239,7 +239,37 @@ local function report_scale()
   end
 end
 
+local pinned = nil
+
+local function pin_pointer()
+  local pos = hl.get_cursor_pos()
+  local ok, monitors = pcall(hl.get_monitors)
+  if not pos or not ok then return end
+  for _, monitor in ipairs(monitors) do
+    local scale = monitor.scale and monitor.scale > 0 and monitor.scale or 1
+    local x, y = pos.x - monitor.x, pos.y - monitor.y
+    if x >= 0 and y >= 0 and x < monitor.width / scale and y < monitor.height / scale then
+      pinned = { name = monitor.name, x = x * scale, y = y * scale }
+      hl.timer(function() pinned = nil end, { timeout = 1500, type = "oneshot" })
+      return
+    end
+  end
+end
+
+local function put_pointer_back()
+  if not pinned then return end
+  local ok, monitors = pcall(hl.get_monitors)
+  for _, monitor in ipairs(ok and monitors or {}) do
+    if monitor.name == pinned.name and monitor.scale and monitor.scale > 0 then
+      hl.dispatch(hl.dsp.cursor.move({ x = monitor.x + pinned.x / monitor.scale, y = monitor.y + pinned.y / monitor.scale }))
+    end
+  end
+end
+
+hl.on("monitor.layout_changed", put_pointer_back)
+
 function display_scale(which, index)
+  pin_pointer()
   local scale = SCALES[math.max(1, math.min(#SCALES, math.floor(index + 0.5)))]
   if which == "all" then
     scale_tied = true
