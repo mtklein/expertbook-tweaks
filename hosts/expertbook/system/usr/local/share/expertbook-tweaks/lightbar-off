@@ -1,4 +1,6 @@
 #!/bin/sh
+exec 9>/run/asus-wmi-debugfs.lock
+flock 9
 d=/sys/kernel/debug/asus-nb-wmi
 [ -d "$d" ] || modprobe asus-nb-wmi
 echo 0x00050028 >"$d/dev_id"

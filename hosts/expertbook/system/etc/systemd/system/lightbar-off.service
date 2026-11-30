@@ -1,6 +1,6 @@
 [Unit]
 Description=Turn off the light bar's firmware effects
-After=sys-kernel-debug.mount systemd-modules-load.service
+After=sys-kernel-debug.mount systemd-modules-load.service fn-keys-on.service
 Requires=sys-kernel-debug.mount
 
 [Service]
