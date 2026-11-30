@@ -84,7 +84,7 @@ Kept from Omarchy's settings package under our own file names (MIT, see `LICENSE
 | File under `system/` | What |
 |---|---|
 | `etc/mkinitcpio.conf.d/expertbook.conf` | Boot image hooks: splash, disk unlock, snapshot boot, resume from hibernation; Thunderbolt early. |
-| `etc/limine-entry-tool.d/expertbook.conf` | Boot menu: one unified kernel image, quiet boot, six snapshot entries. Rebuild with `limine-mkinitcpio`. |
+| `etc/limine-entry-tool.d/expertbook.conf` | Boot menu: one unified kernel image, quiet boot, six snapshot entries. `video=DP-2:d` keeps the Studio Display XDR's second tile connector off: the boot console lit it, nothing switched it off again, and its stream took enough of the Thunderbolt display bandwidth to hold the display at 60 Hz. Rebuild with `limine-mkinitcpio`. |
 | `home/.local/bin/update` | The way to update: lists what is pending, takes a snapshot, runs `pacman -Syu`, rebuilds and reinstalls Hyprland with our patches if the update replaced it, checks the Hyprland config against a new Hyprland, restarts the shell on a new Quickshell, and ends with a summary of anything needing attention (failed rebuild, config files to merge, reboot or re-login). `update --check` only reports. |
 | `etc/pacman.d/hooks/expertbook-patched.hook`, `usr/local/share/expertbook-tweaks/patched-check` | After any update that installs Hyprland, says in pacman's output if it is now the stock build (ours ends in `.1`) and which build script to run. |
 | `etc/pacman.d/hooks/expertbook-limine-deploy.hook` | Copies a new Limine bootloader to the boot partition when the `limine` package updates. |
