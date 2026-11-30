@@ -1,0 +1,35 @@
+#!/usr/bin/python3
+import os
+import time
+from pathlib import Path
+
+OUT = Path.home() / ".local/state/light-sensors.csv"
+
+
+def number(path, fallback=0.0):
+    try:
+        return float(path.read_text().strip())
+    except (OSError, ValueError):
+        return fallback
+
+
+rows = []
+for device in sorted(Path("/sys/bus/iio/devices").glob("iio:device*")):
+    try:
+        if (device / "name").read_text().strip() != "als":
+            continue
+    except OSError:
+        continue
+    where = "xdr" if "05AC:1116" in os.path.realpath(device) else "laptop"
+    lux = number(device / "in_illuminance_raw") * number(device / "in_illuminance_scale", 1.0)
+    kelvin = number(device / "in_colortemp_raw") * number(device / "in_colortemp_scale", 1.0)
+    scale = number(device / "in_chromaticity_scale", 1.0)
+    x = number(device / "in_chromaticity_x_raw") * scale
+    y = number(device / "in_chromaticity_y_raw") * scale
+    rows.append(f"{where}:{device.name[len('iio:device'):]},{lux:.1f},{kelvin:.0f},{x:.4f},{y:.4f}")
+
+new = not OUT.exists()
+with OUT.open("a") as f:
+    if new:
+        f.write("utc,then per sensor: where:device,lux,kelvin,x,y\n")
+    f.write(time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()) + "," + ",".join(rows) + "\n")

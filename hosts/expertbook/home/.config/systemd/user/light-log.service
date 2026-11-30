@@ -1,0 +1,6 @@
+[Unit]
+Description=Log the laptop's and the Studio Display's light sensors
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/light-log
