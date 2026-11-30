@@ -2,11 +2,21 @@
 device=asus::kbd_backlight
 max=$(brightnessctl -d "$device" max)
 level=$(brightnessctl -d "$device" get)
+held="${XDG_RUNTIME_DIR:-/tmp}/keyboard-backlight-rest"
 case "${1:-cycle}" in
+  rest)
+    [ -e "$held" ] || echo "$level" >"$held"
+    brightnessctl -q -d "$device" set 0
+    exit 0 ;;
+  wake)
+    [ -e "$held" ] || exit 0
+    brightnessctl -q -d "$device" set "$(cat "$held")"
+    rm -f "$held"
+    exit 0 ;;
   up) (( level < max )) && (( level++ )) ;;
   down) (( level > 0 )) && (( level-- )) ;;
   cycle) level=$(( (level + 1) % (max + 1) )) ;;
-  *) echo "usage: keyboard-backlight up|down|cycle" >&2; exit 1 ;;
+  *) echo "usage: keyboard-backlight up|down|cycle|rest|wake" >&2; exit 1 ;;
 esac
 brightnessctl -d "$device" set "$level" >/dev/null
 qs ipc call osd pop keyboard $(( level * 100 / max )) "" >/dev/null
