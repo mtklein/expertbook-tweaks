@@ -100,8 +100,8 @@ local function fit_screens()
     if fitted[monitor.name] ~= key then
       fitted[monitor.name] = key
       changed = true
-      hl.workspace_rule({ workspace = "m[" .. monitor.name .. "]", gaps_out = { top = top, right = 10, bottom = 10, left = 10 } })
-      hl.workspace_rule({ workspace = "m[" .. monitor.name .. "] w[tv1]", gaps_out = { top = top, right = side, bottom = 10, left = side } })
+      hl.workspace_rule({ workspace = "m[" .. monitor.name .. "] s[false]", gaps_out = { top = top, right = 10, bottom = 10, left = 10 } })
+      hl.workspace_rule({ workspace = "m[" .. monitor.name .. "] s[false] w[tv1]", gaps_out = { top = top, right = side, bottom = 10, left = side } })
     end
   end
   if changed then hl.exec_scheduled_prop_refresh_immediately() end
