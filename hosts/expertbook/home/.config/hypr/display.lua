@@ -311,6 +311,18 @@ edp_hdr_level(saved_level())
 
 dofile(home .. "/.config/hypr/tv-mode.lua")
 
+function display_externals(on)
+  externals_off = not on
+  write_number(state .. "externals-off", externals_off and 1 or 0)
+  if externals_off and edp_closed then
+    edp_closed = false
+    hl.monitor({ output = "eDP-1", disabled = false })
+  end
+  others_rule()
+  edp_hdr_level(saved_level())
+  place_others()
+end
+
 local function lid_closed()
   local pipe = io.popen("cat /proc/acpi/button/lid/*/state 2>/dev/null")
   local text = pipe and pipe:read("a") or ""
