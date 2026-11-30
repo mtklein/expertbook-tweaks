@@ -1,0 +1,20 @@
+import mmap, os, struct, sys, time
+fd = os.open("/sys/bus/pci/devices/0000:00:02.0/resource0", os.O_RDWR | os.O_SYNC)
+m = mmap.mmap(fd, 0x1000, mmap.MAP_SHARED, mmap.PROT_READ | mmap.PROT_WRITE, offset=0x60000)
+rd = lambda a: struct.unpack_from("<I", m, a - 0x60000)[0]
+def wr(a, v): struct.pack_into("<I", m, a - 0x60000, v)
+CTL, DATA, ECC = 0x60200, 0x60320, 0x60344
+show = lambda tag: print(tag, "ctl=%08x" % rd(CTL), "data=" + " ".join("%08x" % rd(DATA + 4 * i) for i in range(9)), "ecc=" + " ".join("%08x" % rd(ECC + 4 * i) for i in range(3)))
+show("before")
+if len(sys.argv) > 1 and sys.argv[1] == "off":
+    wr(CTL, rd(CTL) & ~(1 << 20)); rd(CTL)
+    time.sleep(0.1)
+    show("after ")
+if len(sys.argv) > 1 and sys.argv[1] == "resend":
+    ctl = rd(CTL)
+    data = [rd(DATA + 4 * i) for i in range(9)]
+    wr(CTL, ctl & ~(1 << 20)); rd(CTL)
+    for i, v in enumerate(data): wr(DATA + 4 * i, v)
+    wr(CTL, ctl | (1 << 20)); rd(CTL)
+    time.sleep(0.1)
+    show("after ")

@@ -1,0 +1,10 @@
+#!/bin/sh
+tool=$(dirname "$0")/vsc-resend
+sleep "${1:-60}"
+for round in 1 2 3; do
+  python3 "$tool" resend >/dev/null
+  sleep 10
+  python3 "$tool" off >/dev/null
+  sleep 10
+done
+python3 "$tool" resend >/dev/null

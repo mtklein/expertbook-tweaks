@@ -1,0 +1,6 @@
+import mmap, os, struct
+fd = os.open("/sys/bus/pci/devices/0000:00:02.0/resource0", os.O_RDONLY | os.O_SYNC)
+for name, base in (("A/laptop", 0x60000), ("B/xdr", 0x61000), ("C/xdr2", 0x62000)):
+    m = mmap.mmap(fd, 0x1000, mmap.MAP_SHARED, mmap.PROT_READ, offset=base)
+    rd = lambda a: struct.unpack_from("<I", m, a)[0]
+    print(name, "ctl=%08x" % rd(0x200), "vsc=%08x..%08x" % (rd(0x320), rd(0x334)), "ecc=%08x %08x %08x" % (rd(0x344), rd(0x348), rd(0x34c)), "gmp_ecc=%08x %08x %08x" % (rd(0x300), rd(0x304), rd(0x308)))
