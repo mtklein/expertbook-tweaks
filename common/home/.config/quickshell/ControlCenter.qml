@@ -81,11 +81,22 @@ Item {
       visible: !wifi.on || wifi.current === null
       text: wifi.on ? "󰤮" : "󰤭"
     }
-    BarIcon {
+    Row {
       height: Theme.barHeight
+      spacing: 2
       visible: !root.plugged || (root.charging && root.level < 0.97)
-      text: root.batteryGlyph()
-      color: !root.plugged && root.level <= 0.1 ? Theme.active : Theme.barText
+      readonly property color tone: !root.plugged && root.level <= 0.1 ? Theme.active : Theme.barText
+      BarIcon {
+        height: Theme.barHeight
+        width: 20
+        text: root.batteryGlyph()
+        color: parent.tone
+      }
+      BarText {
+        height: Theme.barHeight
+        text: Math.round(root.level * 100) + "%"
+        color: parent.tone
+      }
     }
     Weather {}
     Item { width: 6; height: 1 }
