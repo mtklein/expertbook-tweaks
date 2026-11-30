@@ -149,27 +149,6 @@ Scope {
       readonly property int fieldFontSize: 18
       readonly property int dotFontSize: 21
 
-      Image {
-        id: wallpaper
-        anchors.fill: parent
-        source: Theme.wallpaper
-        fillMode: Image.PreserveAspectCrop
-        asynchronous: false
-        sourceSize.width: 1800
-        visible: false
-      }
-
-      MultiEffect {
-        anchors.fill: wallpaper
-        source: wallpaper
-        autoPaddingEnabled: false
-        blurEnabled: true
-        blur: 1.0
-        blurMax: 128
-        blurMultiplier: 1.25
-        contrast: -0.08
-      }
-
       MouseArea {
         anchors.fill: parent
         hoverEnabled: true

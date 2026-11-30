@@ -344,6 +344,3 @@ fitted = grow(out, sized, Image.LANCZOS)[top:top + height, left:left + width]
 with open(stem + ".f16", "wb") as f:
     f.write(b"F16\n" + np.array([width, height], dtype="<u4").tobytes())
     f.write(np.clip(fitted / 255, 0, 1).astype("<f2").tobytes())
-rng = np.random.default_rng(1)
-dither = rng.random(fitted.shape, dtype=np.float32) - rng.random(fitted.shape, dtype=np.float32)
-Image.fromarray(np.clip(np.floor(fitted + dither + 0.5), 0, 255).astype(np.uint8)).save(target, optimize=True)

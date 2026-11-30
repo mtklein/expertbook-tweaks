@@ -20,6 +20,4 @@ Singleton {
   readonly property int pad: 10
   readonly property int radius: 6
   readonly property int rowHeight: 28
-  readonly property string wallpaper: "/usr/local/share/expertbook-tweaks/wallpaper.png"
-  readonly property string wallpaperSecond: "/usr/local/share/expertbook-tweaks/wallpaper-second.png"
 }

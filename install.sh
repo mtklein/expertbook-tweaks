@@ -69,7 +69,7 @@ if [[ ${1:-} == --system ]]; then
       "$R/tools/wallpaper-rebuild" "$original" "$share/$1" "$3" $4 >/dev/null
     rm -f "$original"
   }
-  wallpaper wallpaper.png 10-4 2880x1800 "300 300"
-  wallpaper wallpaper-second.png 10-3 5120x2880 "1500 700"
+  wallpaper wallpaper.f16 10-4 2880x1800 "300 300"
+  wallpaper wallpaper-second.f16 10-3 5120x2880 "1500 700"
   pkexec "$R/install-system" "$R" "$H"
 fi

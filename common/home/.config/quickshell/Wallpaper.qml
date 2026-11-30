@@ -21,13 +21,6 @@ Variants {
     WlrLayershell.layer: WlrLayer.Background
     WlrLayershell.namespace: "shell-wallpaper"
 
-    Image {
-      anchors.fill: parent
-      source: /^eDP/.test(modelData.name) ? Theme.wallpaper : Theme.wallpaperSecond
-      fillMode: Image.PreserveAspectCrop
-      smooth: false
-    }
-
     MouseArea {
       anchors.fill: parent
       acceptedButtons: Qt.RightButton

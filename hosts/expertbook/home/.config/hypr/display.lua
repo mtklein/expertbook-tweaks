@@ -107,12 +107,12 @@ local beside = { name = "Apple Computer Inc Studio XDR", match = "desc:Apple Com
 
 local edp_closed = false
 
-function edp_hdr_level(level)
+function edp_hdr_level(level, mode)
   local nits = level <= 0 and 0 or edp_sdr_white * level ^ edp_brightness_gamma
   local whole, remainder = white(nits)
   if not edp_closed then
     hl.monitor({
-      output = "eDP-1", mode = "preferred", position = "0x0", scale = edp_scale,
+      output = "eDP-1", mode = mode or "preferred", position = "0x0", scale = edp_scale,
       bitdepth = 10, cm = "hdr",
       sdr_max_luminance = whole,
       sdrbrightness = remainder,
@@ -141,6 +141,12 @@ local function place_others()
       })
     end
   end
+end
+
+function edp_refresh()
+  if edp_closed then return end
+  edp_hdr_level(saved_level(), "2880x1800@60")
+  hl.timer(function() edp_hdr_level(saved_level()) end, { timeout = 1500, type = "oneshot" })
 end
 
 function place_monitor(description, side, along)
