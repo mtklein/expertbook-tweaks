@@ -63,9 +63,8 @@ if [[ ${1:-} == --system ]]; then
     local original
     original=$(mktemp --suffix=.jpg)
     curl -fsSL -o "$original" "https://media.512pixels.net/downloads/macos-wallpapers-6k/$2-6k.jpg" &&
-      "$R/tools/wallpaper-rebuild" "$original" "$original.ppm" >/dev/null &&
-      magick "$original.ppm" -depth 16 -resize "$3^" -gravity center -extent "$3" -attenuate 0.004 +noise Uniform -depth 8 "$share/$1"
-    rm -f "$original" "$original.ppm"
+      "$R/tools/wallpaper-rebuild" "$original" "$share/$1" "$3" >/dev/null
+    rm -f "$original"
   }
   wallpaper wallpaper.png 10-4 2880x1800
   wallpaper wallpaper-second.png 10-3 5120x2880

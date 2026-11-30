@@ -31,7 +31,12 @@ mask = np.clip(up(edges), 0, 1)[:, :, None]
 out = smooth + mask * (src - smooth)
 print("kept from the original: %.1f%% of pixels" % (100 * (mask > 0.02).mean()))
 print("difference from the original: mean %.3f codes, worst %.1f" % (np.abs(out - src).mean(), np.abs(out - src).max()))
-data = np.clip(out / 255 * 65535 + 0.5, 0, 65535).astype(">u2")
-with open(target, "wb") as f:
-    f.write(b"P6\n%d %d\n65535\n" % (ww, hh))
-    f.write(data.tobytes())
+width, height = (int(n) for n in sys.argv[3].split("x"))
+scale = max(width / ww, height / hh)
+sized = (round(ww * scale), round(hh * scale))
+left, top = (sized[0] - width) // 2, (sized[1] - height) // 2
+fitted = np.stack([np.asarray(Image.fromarray(out[:, :, c].astype(np.float32), mode="F").resize(sized, Image.LANCZOS))
+                   for c in range(3)], axis=2)[top:top + height, left:left + width]
+rng = np.random.default_rng(1)
+dither = rng.random(fitted.shape, dtype=np.float32) - rng.random(fitted.shape, dtype=np.float32)
+Image.fromarray(np.clip(np.floor(fitted + dither + 0.5), 0, 255).astype(np.uint8)).save(target, optimize=True)

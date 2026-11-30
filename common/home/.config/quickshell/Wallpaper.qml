@@ -23,8 +23,7 @@ Variants {
       anchors.fill: parent
       source: /^eDP/.test(modelData.name) ? Theme.wallpaper : Theme.wallpaperSecond
       fillMode: Image.PreserveAspectCrop
-      sourceSize.width: parent.width * 2
-      sourceSize.height: parent.height * 2
+      smooth: false
     }
   }
 }
