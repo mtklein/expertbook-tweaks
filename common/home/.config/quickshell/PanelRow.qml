@@ -7,6 +7,8 @@ Rectangle {
   property string note: ""
   property bool strong: false
   property bool clickable: true
+  property string fold: ""
+  signal folded()
   signal clicked()
   signal rightClicked()
 
@@ -36,10 +38,24 @@ Rectangle {
   BarText {
     id: noteText
     anchors.right: parent.right
-    anchors.rightMargin: 8
+    anchors.rightMargin: root.fold !== "" ? 26 : 8
     anchors.verticalCenter: parent.verticalCenter
     text: root.note
     color: Theme.dimText
+  }
+
+  BarIcon {
+    visible: root.fold !== ""
+    anchors.right: parent.right
+    height: parent.height
+    width: 26
+    z: 1
+    color: Theme.dimText
+    text: root.fold === "open" ? "󰅃" : "󰅀"
+    MouseArea {
+      anchors.fill: parent
+      onClicked: root.folded()
+    }
   }
 
   MouseArea {

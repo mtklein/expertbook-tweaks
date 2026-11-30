@@ -44,14 +44,9 @@ Column {
     label: "Bluetooth"
     strong: root.connected
     note: !root.on ? "off" : (root.connected ? root.title(root.devices[0]) : "on")
+    fold: !root.on ? "" : (root.expanded ? "open" : "closed")
+    onFolded: root.expanded = !root.expanded
     onClicked: Quickshell.execDetached(["rfkill", root.on ? "block" : "unblock", "bluetooth"])
-  }
-
-  PanelRow {
-    visible: root.on
-    label: "Devices"
-    note: root.expanded ? "󰅃" : "󰅀"
-    onClicked: root.expanded = !root.expanded
   }
 
   PanelList {

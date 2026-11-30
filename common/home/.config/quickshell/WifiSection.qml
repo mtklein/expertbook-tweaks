@@ -73,14 +73,9 @@ Column {
     label: "Wi-Fi"
     strong: root.on && root.current !== null
     note: !root.on ? "off" : (root.current ? root.current.name : "not connected")
+    fold: !root.on ? "" : (root.expanded ? "open" : "closed")
+    onFolded: root.expanded = !root.expanded
     onClicked: Networking.wifiEnabled = !Networking.wifiEnabled
-  }
-
-  PanelRow {
-    visible: root.on
-    label: "Networks"
-    note: root.expanded ? "󰅃" : "󰅀"
-    onClicked: root.expanded = !root.expanded
   }
 
   PanelList {
