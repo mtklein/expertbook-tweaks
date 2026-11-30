@@ -12,7 +12,14 @@ hl.on("workspace.created", function(ws)
 end)
 
 hl.config({ decoration = { dim_special = 0.6 } })
-o.window("console", { rounding = 0 })
+local function square_top()
+  local started = tonumber((os.getenv("HYPRLAND_INSTANCE_SIGNATURE") or ""):match("_(%d+)_"))
+  local pipe = io.popen("grep -qa square_top /usr/bin/Hyprland && stat -c %Y /usr/bin/Hyprland")
+  local built = pipe and tonumber(pipe:read("l") or "")
+  if pipe then pipe:close() end
+  return started ~= nil and built ~= nil and started >= built
+end
+o.window("console", square_top() and { rounding = 10, square_top = true } or { rounding = 0 })
 
 local beside, below = nil, nil
 local function cover(side, bottom)

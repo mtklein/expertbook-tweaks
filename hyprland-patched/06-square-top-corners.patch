@@ -1,0 +1,111 @@
+diff --git i/src/config/lua/bindings/LuaBindingsInternal.hpp w/src/config/lua/bindings/LuaBindingsInternal.hpp
+index 86750d4..01f54cc 100644
+--- i/src/config/lua/bindings/LuaBindingsInternal.hpp
++++ w/src/config/lua/bindings/LuaBindingsInternal.hpp
+@@ -91,6 +91,7 @@ namespace Config::Lua::Bindings::Internal {
+         {"no_follow_mouse", []() -> ILuaConfigValue* { return new CLuaConfigBool(false); }, WE::WINDOW_RULE_EFFECT_NO_FOLLOW_MOUSE},
+         {"no_max_size", []() -> ILuaConfigValue* { return new CLuaConfigBool(false); }, WE::WINDOW_RULE_EFFECT_NO_MAX_SIZE},
+         {"no_shadow", []() -> ILuaConfigValue* { return new CLuaConfigBool(false); }, WE::WINDOW_RULE_EFFECT_NO_SHADOW},
++        {"square_top", []() -> ILuaConfigValue* { return new CLuaConfigBool(false); }, WE::WINDOW_RULE_EFFECT_SQUARE_TOP},
+         {"no_glow", []() -> ILuaConfigValue* { return new CLuaConfigBool(false); }, WE::WINDOW_RULE_EFFECT_NO_GLOW},
+         {"no_wobble", []() -> ILuaConfigValue* { return new CLuaConfigBool(false); }, WE::WINDOW_RULE_EFFECT_NO_WOBBLE},
+         {"no_shortcuts_inhibit", []() -> ILuaConfigValue* { return new CLuaConfigBool(false); }, WE::WINDOW_RULE_EFFECT_NO_SHORTCUTS_INHIBIT},
+diff --git i/src/desktop/rule/windowRule/WindowRule.cpp w/src/desktop/rule/windowRule/WindowRule.cpp
+index 805d407..0cae57f 100644
+--- i/src/desktop/rule/windowRule/WindowRule.cpp
++++ w/src/desktop/rule/windowRule/WindowRule.cpp
+@@ -247,6 +247,7 @@ static std::expected<WindowRuleEffectValue, std::string> parseWindowRuleEffect(C
+         case WINDOW_RULE_EFFECT_NO_FOLLOW_MOUSE:
+         case WINDOW_RULE_EFFECT_NO_MAX_SIZE:
+         case WINDOW_RULE_EFFECT_NO_SHADOW:
++        case WINDOW_RULE_EFFECT_SQUARE_TOP:
+         case WINDOW_RULE_EFFECT_NO_GLOW:
+         case WINDOW_RULE_EFFECT_NO_WOBBLE:
+         case WINDOW_RULE_EFFECT_NO_SHORTCUTS_INHIBIT:
+diff --git i/src/desktop/rule/windowRule/WindowRuleApplicator.cpp w/src/desktop/rule/windowRule/WindowRuleApplicator.cpp
+index b198ae4..e195512 100644
+--- i/src/desktop/rule/windowRule/WindowRuleApplicator.cpp
++++ w/src/desktop/rule/windowRule/WindowRuleApplicator.cpp
+@@ -54,6 +54,7 @@ std::unordered_set<CWindowRuleEffectContainer::storageType> CWindowRuleApplicato
+                                std::pair{std::ref(m_noFocus), [this] { return noFocusEffect(); }},
+                                std::pair{std::ref(m_noMaxSize), [this] { return noMaxSizeEffect(); }},
+                                std::pair{std::ref(m_noShadow), [this] { return noShadowEffect(); }},
++                               std::pair{std::ref(m_squareTop), [this] { return squareTopEffect(); }},
+                                std::pair{std::ref(m_noGlow), [this] { return noGlowEffect(); }},
+                                std::pair{std::ref(m_noWobble), [this] { return noWobbleEffect(); }},
+                                std::pair{std::ref(m_noShortcutsInhibit), [this] { return noShortcutsInhibitEffect(); }},
+@@ -337,6 +338,11 @@ CWindowRuleApplicator::SRuleResult CWindowRuleApplicator::applyDynamicRule(const
+                 m_noShadow.second |= rule->getPropertiesMask();
+                 break;
+             }
++            case WINDOW_RULE_EFFECT_SQUARE_TOP: {
++                m_squareTop.first.set(std::get<bool>(value), Types::PRIORITY_WINDOW_RULE);
++                m_squareTop.second |= rule->getPropertiesMask();
++                break;
++            }
+             case WINDOW_RULE_EFFECT_NO_GLOW: {
+                 m_noGlow.first.set(std::get<bool>(value), Types::PRIORITY_WINDOW_RULE);
+                 m_noGlow.second |= rule->getPropertiesMask();
+diff --git i/src/desktop/rule/windowRule/WindowRuleApplicator.hpp w/src/desktop/rule/windowRule/WindowRuleApplicator.hpp
+index ed97315..b7d5f51 100644
+--- i/src/desktop/rule/windowRule/WindowRuleApplicator.hpp
++++ w/src/desktop/rule/windowRule/WindowRuleApplicator.hpp
+@@ -103,6 +103,7 @@ namespace Desktop::Rule {
+         DEFINE_PROP(bool, noFocus, false, WINDOW_RULE_EFFECT_NO_FOCUS)
+         DEFINE_PROP(bool, noMaxSize, false, WINDOW_RULE_EFFECT_NO_MAX_SIZE)
+         DEFINE_PROP(bool, noShadow, false, WINDOW_RULE_EFFECT_NO_SHADOW)
++        DEFINE_PROP(bool, squareTop, false, WINDOW_RULE_EFFECT_SQUARE_TOP)
+         DEFINE_PROP(bool, noGlow, false, WINDOW_RULE_EFFECT_NO_GLOW)
+         DEFINE_PROP(bool, noWobble, false, WINDOW_RULE_EFFECT_NO_WOBBLE)
+         DEFINE_PROP(bool, noShortcutsInhibit, false, WINDOW_RULE_EFFECT_NO_SHORTCUTS_INHIBIT)
+diff --git a/src/desktop/rule/windowRule/WindowRuleEffectContainer.cpp b/src/desktop/rule/windowRule/WindowRuleEffectContainer.cpp
+--- a/src/desktop/rule/windowRule/WindowRuleEffectContainer.cpp
++++ b/src/desktop/rule/windowRule/WindowRuleEffectContainer.cpp
+@@ -53,6 +53,7 @@
+     "no_follow_mouse",        //
+     "no_max_size",            //
+     "no_shadow",              //
++    "square_top",             //
+     "no_glow",                //
+     "no_wobble",              //
+     "no_shortcuts_inhibit",   //
+@@ -76,7 +77,7 @@
+ 
+ // This is here so that if we change the rules, we get reminded to update
+ // the strings.
+-static_assert(WINDOW_RULE_EFFECT_LAST_STATIC == 61);
++static_assert(WINDOW_RULE_EFFECT_LAST_STATIC == 62);
+ 
+ CWindowRuleEffectContainer::CWindowRuleEffectContainer() : IEffectContainer<eWindowRuleEffect>(std::vector<std::string>{EFFECT_STRINGS}) {
+     ;
+diff --git i/src/desktop/rule/windowRule/WindowRuleEffectContainer.hpp w/src/desktop/rule/windowRule/WindowRuleEffectContainer.hpp
+index 8c7831d..3feaecf 100644
+--- i/src/desktop/rule/windowRule/WindowRuleEffectContainer.hpp
++++ w/src/desktop/rule/windowRule/WindowRuleEffectContainer.hpp
+@@ -54,6 +54,7 @@ namespace Desktop::Rule {
+         WINDOW_RULE_EFFECT_NO_FOLLOW_MOUSE,
+         WINDOW_RULE_EFFECT_NO_MAX_SIZE,
+         WINDOW_RULE_EFFECT_NO_SHADOW,
++        WINDOW_RULE_EFFECT_SQUARE_TOP,
+         WINDOW_RULE_EFFECT_NO_GLOW,
+         WINDOW_RULE_EFFECT_NO_WOBBLE,
+         WINDOW_RULE_EFFECT_NO_SHORTCUTS_INHIBIT,
+diff --git i/src/render/OpenGL.cpp w/src/render/OpenGL.cpp
+index f095a04..ba7ca7b 100644
+--- i/src/render/OpenGL.cpp
++++ w/src/render/OpenGL.cpp
+@@ -1578,8 +1578,12 @@ WP<CShader> CHyprOpenGLImpl::renderToFBInternal(CRenderContext& ctx, SP<ITexture
+         shader->setUniformInt(SHADER_DISCARD_ALPHA, 0);
+     }
+ 
+-    const auto TOPLEFT  = newBox.pos();
+-    const auto FULLSIZE = newBox.size();
++    auto TOPLEFT  = newBox.pos();
++    auto FULLSIZE = newBox.size();
++    if (data.round > 0 && ctx.m_data.currentWindow && ctx.m_data.currentWindow->m_ruleApplicator->squareTop().valueOrDefault()) {
++        TOPLEFT.y -= data.round;
++        FULLSIZE.y += data.round;
++    }
+     // Rounded corners
+     shader->setUniformFloat2(SHADER_TOP_LEFT, TOPLEFT.x, TOPLEFT.y);
+     shader->setUniformFloat2(SHADER_FULL_SIZE, FULLSIZE.x, FULLSIZE.y);

@@ -45,6 +45,7 @@ State: `~/.local/state/ambient-display.json` (evidence), `hdr-brightness` (level
 | `03-leds-only-on-change` | Keyboard LEDs are written only when their state changes, so the Caps Lock light can be set from sysfs. |
 | `04-touchpad-scroll-as-wheel` | A window tagged `wheel_scroll` gets touchpad scrolling as wheel detents (15 units each), decided by which window holds pointer focus. GeForce NOW's stream ignores smooth scrolling and is tagged in `looknfeel.lua`. |
 | `05-touch-as-mouse` | On a window tagged `touch_mouse`, the first finger is the mouse: the pointer goes to the touch and the left button follows the finger. Stock Hyprland drops touches on a window that has captured the pointer. GeForce NOW is tagged while fullscreen. |
+| `06-square-top-corners` | A window rule, `square_top`: the window keeps its rounded bottom corners and gets square top ones (the rounding box is extended above the window by the radius). The console uses it so that it sits flush with the top of the screen; `console.lua` only sets the rule when the running Hyprland was started from a binary that has it. |
 
 `build.sh` rebuilds the installed version as `<pkgver>-<pkgrel>.1`; install the package it prints with `pacman -U`.
 
