@@ -57,19 +57,17 @@ systemctl --user enable --now hypridle.service shell.service screen-audio.servic
 [[ -x $H/setup ]] && "$H/setup" "$R" enable
 
 if [[ ${1:-} == --system ]]; then
-  wallpaper="$R/common/system/usr/local/share/expertbook-tweaks/wallpaper.jpg"
-  if [[ ! -f $wallpaper ]]; then
+  share="$R/common/system/usr/local/share/expertbook-tweaks"
+  wallpaper() {
+    [[ -f $share/$1 ]] && return
+    local original
     original=$(mktemp --suffix=.jpg)
-    curl -fsSL -o "$original" https://media.512pixels.net/downloads/macos-wallpapers-6k/10-4-6k.jpg &&
-      magick "$original" -resize 2880x1800^ -gravity center -extent 2880x1800 -quality 92 "$wallpaper"
+    curl -fsSL -o "$original" "https://media.512pixels.net/downloads/macos-wallpapers-6k/$2-6k.jpg" &&
+      magick "$original" -depth 16 -resize "$3^" -gravity center -extent "$3" -limit thread 4 -selective-blur 0x6+1.2% \
+        -attenuate 0.004 +noise Uniform -depth 8 "$share/$1"
     rm -f "$original"
-  fi
-  second="${wallpaper%.jpg}-second.jpg"
-  if [[ ! -f $second ]]; then
-    original=$(mktemp --suffix=.jpg)
-    curl -fsSL -o "$original" https://media.512pixels.net/downloads/macos-wallpapers-6k/10-3-6k.jpg &&
-      magick "$original" -resize 5120x2880^ -gravity center -extent 5120x2880 -quality 92 "$second"
-    rm -f "$original"
-  fi
+  }
+  wallpaper wallpaper.png 10-4 2880x1800
+  wallpaper wallpaper-second.png 10-3 5120x2880
   pkexec "$R/install-system" "$R" "$H"
 fi
