@@ -1,6 +1,7 @@
 local home = os.getenv("HOME") or ""
 local state = home .. "/.local/state/"
-local SCALES = { 1.5, 1.8, 2 }
+local SCALES = { 4 / 3, 5 / 3, 2 }
+local SCALE_NAMES = { "1⅓", "1⅔", "2" }
 
 local function read_number(path, fallback)
   local f = io.open(path)
@@ -19,7 +20,17 @@ hl.env("GDK_SCALE", "2")
 hl.env("QSG_DISTANCEFIELD_ANTIALIASING", "gray")
 hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 2 })
 
-local edp_scale = read_number(state .. "edp-scale", 1.8)
+local function nearest_scale(value)
+  local best = 1
+  for i, scale in ipairs(SCALES) do
+    if math.abs(scale - value) < math.abs(SCALES[best] - value) then best = i end
+  end
+  return best
+end
+
+local edp_scale_index = nearest_scale(read_number(state .. "edp-scale", 5 / 3))
+local edp_scale = SCALES[edp_scale_index]
+local scale_tied = read_number(state .. "scale-tied", 1) ~= 0
 
 local function hdr_frame_average(blocks)
   local i = 1
@@ -92,7 +103,7 @@ local function white(nits)
   return whole, math.max(0.0001, math.min(1, nits / whole))
 end
 
-local beside = { name = "Apple Computer Inc Studio XDR", match = "desc:Apple Computer Inc Studio XDR", mode = "5120x2880@120.04", width = 5120, height = 2880, scale = 2, limit = 1000, tied = read_number(state .. "beside-tied", 1) ~= 0, nits = read_number(state .. "beside-nits", 200) }
+local beside = { name = "Apple Computer Inc Studio XDR", match = "desc:Apple Computer Inc Studio XDR", mode = "5120x2880@120.04", width = 5120, height = 2880, scale = SCALES[scale_tied and edp_scale_index or nearest_scale(read_number(state .. "beside-scale", 2))], limit = 1000, tied = read_number(state .. "beside-tied", 1) ~= 0, nits = read_number(state .. "beside-nits", 200) }
 
 local edp_closed = false
 
@@ -206,17 +217,49 @@ function beside_step(direction, fine, quiet)
   if not silent then beside_pop() end
 end
 
-function edp_cycle_scale()
-  local following = SCALES[1]
-  for i, scale in ipairs(SCALES) do
-    if math.abs(scale - edp_scale) < 0.01 then following = SCALES[i % #SCALES + 1] end
+local function report_scale()
+  local f = io.open(state .. "display-scale", "w")
+  if f then
+    f:write(string.format("%d %d %d\n", scale_tied and 1 or 0, nearest_scale(edp_scale), nearest_scale(beside.scale)))
+    f:close()
   end
-  edp_scale = following
+end
+
+function display_scale(which, index)
+  local scale = SCALES[math.max(1, math.min(#SCALES, math.floor(index + 0.5)))]
+  if which == "all" then
+    scale_tied = true
+    edp_scale, beside.scale = scale, scale
+  else
+    scale_tied = false
+    if which == "laptop" then edp_scale = scale else beside.scale = scale end
+  end
   write_number(state .. "edp-scale", edp_scale)
+  write_number(state .. "beside-scale", beside.scale)
+  write_number(state .. "scale-tied", scale_tied and 1 or 0)
   edp_hdr_level(saved_level())
   place_others()
-  hl.exec_cmd(string.format("qs ipc call osd pop scale -1 '%gx'", edp_scale))
+  report_scale()
 end
+
+function display_scale_tie(on)
+  if on then
+    display_scale("all", nearest_scale(edp_closed and beside.scale or edp_scale))
+  else
+    scale_tied = false
+    write_number(state .. "scale-tied", 0)
+    report_scale()
+  end
+end
+
+function edp_cycle_scale()
+  local which = scale_tied and "all" or (edp_closed and "beside" or "laptop")
+  local index = nearest_scale(which == "beside" and beside.scale or edp_scale) % #SCALES + 1
+  display_scale(which, index)
+  hl.exec_cmd(string.format("qs ipc call osd pop scale -1 '%sx'", SCALE_NAMES[index]))
+end
+
+report_scale()
 
 write_number(state .. "hdr-sdr-white", edp_sdr_white)
 write_number(state .. "hdr-brightness-gamma", edp_brightness_gamma)

@@ -17,6 +17,8 @@ Column {
   property int kelvin: 0
   property string otherKelvin: "tied"
   property double quietUntil: 0
+  property var scale: null
+  readonly property var scaleNames: ["1⅓×", "1⅔×", "2×"]
   readonly property bool measured: status.white !== undefined
   readonly property var other: {
     var all = Hyprland.monitors.values
@@ -104,6 +106,24 @@ Column {
   }
 
   FileView {
+    path: root.home + "/.local/state/display-scale"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: {
+      var parts = text().trim().split(" ").map(Number)
+      root.scale = parts.length === 3 ? { tied: parts[0] !== 0, laptop: parts[1], other: parts[2] } : null
+    }
+  }
+
+  function setScale(which, value) {
+    var index = Math.round(value * 2) + 1
+    if (!scale) return
+    if (which === "all" ? (scale.tied && scale.laptop === index && scale.other === index) : scale[which === "laptop" ? "laptop" : "other"] === index) return
+    Quickshell.execDetached(["hyprctl", "eval", "display_scale('" + which + "', " + index + ")"])
+  }
+
+  FileView {
     id: tiedFile
     path: root.home + "/.local/state/beside-tied"
     watchChanges: true
@@ -139,6 +159,7 @@ Column {
     property real held: -1
     property string fold: ""
     property bool bare: false
+    property int notches: 0
     signal moved(real value)
     signal folded()
     width: root.width
@@ -163,6 +184,7 @@ Column {
     }
     Slider {
       visible: !line.bare
+      notches: line.notches
       anchors.left: name.right
       anchors.right: amount.left
       anchors.rightMargin: 8
@@ -247,6 +269,39 @@ Column {
     value: Math.pow(Math.max(0, root.otherNits) / root.otherLimit, 1 / root.gamma)
     note: Math.round(root.otherNits) + " nits"
     onMoved: function(v) { root.setOther(v) }
+  }
+
+  Line {
+    visible: root.scale !== null && (root.lidOpen || root.other !== null)
+    icon: "󰍉"
+    label: "Size"
+    notches: 3
+    readonly property bool both: root.pair && root.scale !== null
+    readonly property int shown: root.scale ? (root.lidOpen ? root.scale.laptop : root.scale.other) : 1
+    fold: !both ? "" : (root.scale.tied ? "closed" : "open")
+    bare: both && !root.scale.tied
+    value: (shown - 1) / 2
+    note: root.scaleNames[shown - 1]
+    onMoved: function(v) { root.setScale(root.pair ? "all" : (root.lidOpen ? "laptop" : "beside"), v) }
+    onFolded: Quickshell.execDetached(["hyprctl", "eval", "display_scale_tie(" + (root.scale.tied ? "false" : "true") + ")"])
+  }
+
+  Line {
+    visible: root.pair && root.scale !== null && !root.scale.tied
+    label: "Laptop"
+    notches: 3
+    value: root.scale ? (root.scale.laptop - 1) / 2 : 0
+    note: root.scale ? root.scaleNames[root.scale.laptop - 1] : ""
+    onMoved: function(v) { root.setScale("laptop", v) }
+  }
+
+  Line {
+    visible: root.pair && root.scale !== null && !root.scale.tied
+    label: root.other ? String(root.other.model) : ""
+    notches: 3
+    value: root.scale ? (root.scale.other - 1) / 2 : 0
+    note: root.scale ? root.scaleNames[root.scale.other - 1] : ""
+    onMoved: function(v) { root.setScale("beside", v) }
   }
 
   Line {

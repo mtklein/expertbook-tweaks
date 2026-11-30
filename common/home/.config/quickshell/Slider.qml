@@ -4,6 +4,7 @@ Item {
   id: root
   property real value: 0
   property bool live: true
+  property int notches: 0
   signal moved(real value)
   height: Theme.rowHeight
   implicitWidth: 120
@@ -20,6 +21,19 @@ Item {
       height: parent.height
       radius: 2
       color: Theme.selected
+    }
+  }
+
+  Repeater {
+    model: root.notches
+    Rectangle {
+      required property int index
+      x: 6 + index / Math.max(1, root.notches - 1) * (root.width - 12) - 1
+      anchors.verticalCenter: parent.verticalCenter
+      width: 2
+      height: 8
+      radius: 1
+      color: Theme.dimText
     }
   }
 
