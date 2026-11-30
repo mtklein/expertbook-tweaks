@@ -1,9 +1,0 @@
-#!/bin/bash
-dri=/sys/kernel/debug/dri/0000:00:02.0
-echo 1 >"$dri/i915_edp_psr_debug"
-for (( waited = 0; waited < 1200; waited++ )); do
-  grep -q 'colorspace=BT2020_RGB' "$dri/state" 2>/dev/null && break
-  sleep 0.1
-done
-sleep 0.2
-echo 0 >"$dri/i915_edp_psr_debug"
