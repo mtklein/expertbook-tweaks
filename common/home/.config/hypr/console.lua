@@ -168,6 +168,8 @@ local function toggle_console()
   hl.config({ cursor = { no_warps = false } })
 end
 
+function console_toggle() toggle_console() end
+
 hl.on("window.open", function(window)
   recount()
   if not window or not window.workspace or window.workspace.name ~= SPECIAL then return end
