@@ -19,8 +19,7 @@ hl.config({
   },
 })
 
-local function mac_curve(units_per_inch, step)
-  local gain = 1.0
+local function mac_curve(units_per_inch, step, gain)
   local linear = 0.960
   local parabolic = 0.830
   local cubic = 0.120
@@ -48,11 +47,11 @@ local function mac_curve(units_per_inch, step)
 end
 
 local function touchpad_curve()
-  return mac_curve(31 * 25.4, 0.2)
+  return mac_curve(31 * 25.4, 0.2, 1.0)
 end
 
 local function mouse_curve()
-  return mac_curve(400, 0.15)
+  return mac_curve(400, 0.15, 0.9)
 end
 
 local function touchpad_scroll_curve()
