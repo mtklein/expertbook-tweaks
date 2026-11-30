@@ -74,10 +74,12 @@ def wire():
         names = {s["name"] for s in every}
         mine = next((s for s in every if s["name"] == microphone), {})
         warm = "mic.echo" if "mic.echo" in names else "mic.processed"
+        tags = set()
         for sink in listed("sinks"):
             if not real(sink):
                 continue
             tag = hashlib.md5(sink["name"].encode()).hexdigest()[:8]
+            tags.add(tag)
             if systemctl("is-active", f"clock-bridge-{tag}.service").stdout.strip() != "active":
                 subprocess.run(["systemd-run", "--user", "--quiet", "--collect", f"--unit=clock-bridge-{tag}",
                                 os.path.expanduser("~/.local/bin/clock-bridge"), sink["name"], f"bridge.{tag}", warm], capture_output=True)
@@ -91,6 +93,10 @@ def wire():
                 bridged = [f"bridge.{tag}:output_{side}", f"mic.echo.reference:input_{side}"]
                 subprocess.run(["pw-link"] + ([] if shared else ["-d"]) + direct, capture_output=True)
                 subprocess.run(["pw-link"] + (["-d"] if shared else []) + bridged, capture_output=True)
+        for line in systemctl("list-units", "--plain", "--no-legend", "clock-bridge-*.service").stdout.split("\n"):
+            unit = line.split(" ")[0]
+            if unit.startswith("clock-bridge-") and unit[len("clock-bridge-"):-len(".service")] not in tags:
+                systemctl("stop", unit)
     return True
 
 

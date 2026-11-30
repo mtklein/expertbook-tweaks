@@ -82,6 +82,48 @@ def sink_for_monitor(monitor, sinks):
     return None
 
 
+PROFILES = os.path.expanduser("~/.local/state/screen-audio-profiles.json")
+
+
+def card_for_monitor(monitor, cards):
+    wanted = words(monitor.get("model", ""))
+    for card in cards:
+        properties = card.get("properties", {})
+        if wanted and properties.get("device.bus") != "pci" and all(w in words(properties.get("device.description", "")) for w in wanted):
+            return card
+    return None
+
+
+def switch_cards(every):
+    try:
+        with open(PROFILES) as f:
+            held = json.load(f)
+    except (OSError, ValueError):
+        held = {}
+    before = dict(held)
+    cards = run_json("pactl", "-f", "json", "list", "cards")
+    off = set()
+    for monitor in every:
+        card = card_for_monitor(monitor, cards) if monitor.get("disabled") else None
+        if card is None:
+            continue
+        off.add(card["name"])
+        if card.get("active_profile") != "off":
+            held[card["name"]] = card["active_profile"]
+            subprocess.run(["pactl", "set-card-profile", card["name"], "off"])
+            log(f"{card['properties'].get('device.description')}: sound off with its screen")
+    for card in cards:
+        if card["name"] in held and card["name"] not in off:
+            if card.get("active_profile") == "off":
+                subprocess.run(["pactl", "set-card-profile", card["name"], held[card["name"]]])
+                log(f"{card['properties'].get('device.description')}: sound back")
+            del held[card["name"]]
+    if held != before:
+        with open(PROFILES + ".new", "w") as f:
+            json.dump(held, f)
+        os.replace(PROFILES + ".new", PROFILES)
+
+
 def windows_of(stream, clients):
     by_pid = {}
     for c in clients:
@@ -105,6 +147,7 @@ def windows_of(stream, clients):
 
 def reconcile():
     monitors = hypr_json("monitors")
+    switch_cards(hypr_json("monitors all"))
     sinks = run_json("pactl", "-f", "json", "list", "sinks")
     if not monitors or not sinks:
         return

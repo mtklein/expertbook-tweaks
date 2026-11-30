@@ -18,7 +18,17 @@ end
 
 hl.env("GDK_SCALE", "2")
 hl.env("QSG_DISTANCEFIELD_ANTIALIASING", "gray")
-hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 2 })
+local externals_off = read_number(state .. "externals-off", 0) ~= 0
+write_number(state .. "externals-off", externals_off and 1 or 0)
+
+local function others_rule()
+  if externals_off then
+    hl.monitor({ output = "", disabled = true })
+  else
+    hl.monitor({ output = "", disabled = false, mode = "preferred", position = "auto", scale = 2 })
+  end
+end
+others_rule()
 
 local function nearest_scale(value)
   local best = 1
@@ -119,9 +129,13 @@ function edp_hdr_level(level, mode)
       sdr_min_luminance = 0,
     })
   end
+  if externals_off then
+    hl.monitor({ output = beside.match, disabled = true })
+    return
+  end
   whole, remainder = white(math.min(beside.limit, beside.tied and not edp_closed and nits or beside.nits))
   hl.monitor({
-    output = beside.match, mode = beside.mode, scale = beside.scale,
+    output = beside.match, disabled = false, mode = beside.mode, scale = beside.scale,
     position = string.format("%dx%d", origin(beside.name, beside.width / beside.scale, beside.height / beside.scale, "left", 1)),
     bitdepth = 10, cm = "hdr",
     sdr_max_luminance = whole,
@@ -268,11 +282,24 @@ edp_hdr_level(saved_level())
 dofile(home .. "/.config/hypr/tv-mode.lua")
 
 local function external()
+  if externals_off then return false end
   local ok, monitors = pcall(hl.get_monitors)
   for _, monitor in ipairs(ok and monitors or {}) do
     if monitor.name ~= "eDP-1" then return true end
   end
   return false
+end
+
+function display_externals(on)
+  externals_off = not on
+  write_number(state .. "externals-off", externals_off and 1 or 0)
+  if externals_off and edp_closed then
+    edp_closed = false
+    hl.monitor({ output = "eDP-1", disabled = false })
+  end
+  others_rule()
+  edp_hdr_level(saved_level())
+  place_others()
 end
 
 local function lid_closed()

@@ -28,6 +28,12 @@ Column {
     }
     return null
   }
+  property bool externalsOff: false
+  readonly property bool anyOther: {
+    var all = Hyprland.monitors.values
+    for (var i = 0; i < all.length; i++) if (!/^eDP/.test(String(all[i].name))) return true
+    return false
+  }
   readonly property bool lidOpen: {
     var all = Hyprland.monitors.values
     for (var i = 0; i < all.length; i++) if (/^eDP/.test(String(all[i].name))) return true
@@ -121,6 +127,14 @@ Column {
     if (!scale) return
     if (which === "all" ? (scale.tied && scale.laptop === index && scale.other === index) : scale[which === "laptop" ? "laptop" : "other"] === index) return
     Quickshell.execDetached(["hyprctl", "eval", "display_scale('" + which + "', " + index + ")"])
+  }
+
+  FileView {
+    path: root.home + "/.local/state/externals-off"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: root.externalsOff = parseFloat(text()) !== 0
   }
 
   FileView {
@@ -331,5 +345,13 @@ Column {
     value: (shown - root.warmest) / (root.coolest - root.warmest)
     note: shown + " K"
     onMoved: function(v) { root.setWhite(v, true) }
+  }
+
+  PanelRow {
+    visible: root.externalsOff || root.anyOther
+    icon: root.externalsOff ? "󰶐" : "󰍹"
+    label: "External display"
+    note: root.externalsOff ? "off" : "on"
+    onClicked: Quickshell.execDetached(["hyprctl", "eval", "display_externals(" + (root.externalsOff ? "true" : "false") + ")"])
   }
 }
