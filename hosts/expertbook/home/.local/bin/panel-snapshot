@@ -11,7 +11,7 @@ grim -o eDP-1 "$folder/laptop.png" 2>/dev/null
 as-root sh -c '
   d=/sys/kernel/debug/dri/0
   cat $d/i915_display_info
-  for f in $d/i915_edp_psr_status $d/i915_psr_sink_status $d/eDP-1/i915_dsc_fec_support $d/eDP-1/i915_dsc_bpc $d/eDP-1/i915_psr_status $d/crtc-0/i915_current_bpc $d/crtc-0/i915_pipe; do
+  for f in $d/i915_edp_psr_status $d/i915_psr_sink_status $d/eDP-1/i915_dsc_fec_support $d/eDP-1/i915_dsc_bpc $d/eDP-1/i915_psr_status $d/eDP-1/i915_psr_sink_status $d/eDP-1/output_bpc $d/eDP-1/intel_force_link_bpp $d/eDP-1/i915_dsc_fractional_bpp $d/eDP-1/i915_edp_lobf_info $d/eDP-1/i915_panel_timings $d/crtc-0/i915_current_bpc $d/crtc-0/i915_pipe; do
     echo "== $f"; cat $f 2>&1
   done
   aux=/dev/$(basename /sys/class/drm/card*-eDP-1/drm_dp_aux*)
