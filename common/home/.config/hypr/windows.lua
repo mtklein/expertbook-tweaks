@@ -77,6 +77,20 @@ local function comfortable(window)
   hl.dispatch(hl.dsp.window.center())
 end
 
+hl.on("window.open", function(window)
+  hl.timer(function()
+    if not window or not window.mapped or window.floating or window.fullscreen > 0 then return end
+    local monitor, ws = window.monitor, window.workspace
+    if not monitor or not ws or ws.special or monitor.width / monitor.scale < 2000 then return end
+    local target = "address:" .. window.address
+    local width = math.floor(math.min(monitor.width / monitor.scale * 0.85, 1400))
+    local height = math.floor(math.min(monitor.height / monitor.scale * 0.85, 950))
+    hl.dispatch(hl.dsp.window.float({ window = target, action = "set" }))
+    hl.dispatch(hl.dsp.window.resize({ window = target, x = width, y = height }))
+    hl.dispatch(hl.dsp.window.center({ window = target }))
+  end, { timeout = 1, type = "oneshot" })
+end)
+
 function toggle_tiling(pinned)
   local window = hl.get_active_window()
   if not window then return end
