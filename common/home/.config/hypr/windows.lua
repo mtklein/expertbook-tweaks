@@ -139,6 +139,63 @@ fit_screens()
 hl.on("monitor.layout_changed", fit_screens)
 hl.on("monitor.added", fit_screens)
 
+local showing = {}
+local lent = {}
+
+local function note_showing()
+  local ok, monitors = pcall(hl.get_monitors)
+  for _, monitor in ipairs(ok and monitors or {}) do
+    local ws = monitor.active_workspace
+    if ws then showing[monitor.name] = ws.id end
+  end
+end
+
+note_showing()
+hl.on("workspace.active", note_showing)
+
+hl.on("monitor.removed", function(gone)
+  local name = gone and gone.name
+  local id = name and showing[name]
+  showing[name or ""] = nil
+  if not id then return end
+  hl.timer(function()
+    local ws = hl.get_workspace(tostring(id))
+    local windows = ws and hl.get_workspace_windows(ws) or {}
+    local ok, monitors = pcall(hl.get_monitors)
+    local host = ok and monitors and monitors[1]
+    local onto = host and host.active_workspace
+    if #windows == 0 or not onto or onto.id == id then return end
+    if #hl.get_workspace_windows(onto) == 0 then
+      hl.dispatch(hl.dsp.focus({ monitor = host.name }))
+      hl.dispatch(hl.dsp.focus({ workspace = tostring(id), on_current_monitor = true }))
+    else
+      local addresses = {}
+      for _, window in ipairs(windows) do
+        addresses[#addresses + 1] = window.address
+        hl.dispatch(hl.dsp.window.move({ window = "address:" .. window.address, workspace = tostring(onto.id), follow = false }))
+      end
+      lent[name] = { home = id, windows = addresses }
+    end
+    note_showing()
+  end, { timeout = 300, type = "oneshot" })
+end)
+
+hl.on("monitor.added", function(back)
+  local loan = back and lent[back.name]
+  if not loan then return end
+  lent[back.name] = nil
+  hl.timer(function()
+    local there = {}
+    for _, window in ipairs(hl.get_windows()) do there[window.address] = true end
+    for _, address in ipairs(loan.windows) do
+      if there[address] then
+        hl.dispatch(hl.dsp.window.move({ window = "address:" .. address, workspace = tostring(loan.home), follow = false }))
+      end
+    end
+    note_showing()
+  end, { timeout = 500, type = "oneshot" })
+end)
+
 function toggle_tiling(pinned)
   local window = hl.get_active_window()
   if not window then return end
