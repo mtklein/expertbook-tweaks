@@ -260,5 +260,3 @@ hl.on("input.keyboard.key", function(code, _, state)
   end
 end)
 
-hl.bind("mouse:276", function() talk_key(true) end, { description = "Console: click to show or hide, hold to dictate" })
-hl.bind("mouse:276", function() talk_key(false) end, { description = "Console: release", release = true })

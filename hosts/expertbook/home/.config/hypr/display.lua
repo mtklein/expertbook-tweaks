@@ -281,27 +281,6 @@ edp_hdr_level(saved_level())
 
 dofile(home .. "/.config/hypr/tv-mode.lua")
 
-local function external()
-  if externals_off then return false end
-  local ok, monitors = pcall(hl.get_monitors)
-  for _, monitor in ipairs(ok and monitors or {}) do
-    if monitor.name ~= "eDP-1" then return true end
-  end
-  return false
-end
-
-function display_externals(on)
-  externals_off = not on
-  write_number(state .. "externals-off", externals_off and 1 or 0)
-  if externals_off and edp_closed then
-    edp_closed = false
-    hl.monitor({ output = "eDP-1", disabled = false })
-  end
-  others_rule()
-  edp_hdr_level(saved_level())
-  place_others()
-end
-
 local function lid_closed()
   local pipe = io.popen("cat /proc/acpi/button/lid/*/state 2>/dev/null")
   local text = pipe and pipe:read("a") or ""
@@ -325,27 +304,8 @@ end)
 
 function edp_lid(closed)
   lid_shut = closed or lid_closed()
-  if closed and external() then
-    if not edp_closed and beside.tied then beside.nits = math.max(2, math.min(beside.limit, laptop_nits())) end
-    edp_closed = true
-    hl.monitor({ output = "eDP-1", disabled = true })
-    edp_hdr_level(saved_level())
-  elseif not tv_panel_off then
-    edp_closed = false
-    hl.monitor({ output = "eDP-1", disabled = false })
-    edp_hdr_level(saved_level())
-  end
+  if closed or tv_panel_off then return end
+  edp_closed = false
+  hl.monitor({ output = "eDP-1", disabled = false })
+  edp_hdr_level(saved_level())
 end
-
-if lid_closed() and external() then edp_lid(true) end
-
-hl.on("monitor.removed", function()
-  if external() then return end
-  local shut = lid_closed()
-  edp_lid(false)
-  if shut then
-    hl.timer(function()
-      if lid_closed() and not external() then hl.exec_cmd("sleep-now") end
-    end, { timeout = 3000, type = "oneshot" })
-  end
-end)
