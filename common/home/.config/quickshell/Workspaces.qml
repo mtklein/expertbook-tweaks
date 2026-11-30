@@ -76,11 +76,10 @@ Row {
   height: Theme.barHeight
   leftPadding: numbered ? 0 : 6
 
-  function go(workspace, address) {
+  function go(workspace) {
     var steps = []
     if (root.monitor) steps.push("hl.dispatch(hl.dsp.focus({ monitor = \"" + root.monitor.name + "\" }))")
     steps.push("hl.dispatch(hl.dsp.focus({ workspace = \"" + workspace + "\", on_current_monitor = true }))")
-    if (address) steps.push("hl.dispatch(hl.dsp.focus({ window = \"address:0x" + address + "\" }))")
     Quickshell.execDetached(["hyprctl", "eval", steps.join(" ")])
   }
 
@@ -131,7 +130,7 @@ Row {
         }
         MouseArea {
           anchors.fill: parent
-          onClicked: root.go(space.modelData.id, "")
+          onClicked: root.go(space.modelData.id)
         }
       }
 
@@ -146,7 +145,7 @@ Row {
           MouseArea {
             anchors.fill: parent
             enabled: parent.modelData.address !== ""
-            onClicked: root.go(space.modelData.id, parent.modelData.address)
+            onClicked: root.go(space.modelData.id)
           }
         }
       }
