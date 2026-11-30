@@ -146,8 +146,6 @@ def reconcile():
         else:
             subprocess.run(["pactl", "set-default-source", microphone["name"]])
         log(f"microphone -> {microphone.get('description')}")
-    elif MIC_MODE:
-        microphone_tool("wire")
     clients = [c for c in hypr_json("clients") if c.get("mapped", True)]
     for stream in run_json("pactl", "-f", "json", "list", "sink-inputs"):
         found = windows_of(stream, clients)
@@ -163,6 +161,8 @@ def reconcile():
         moved = subprocess.run(["pactl", "move-sink-input", str(stream["index"]), target["name"]]).returncode == 0
         name = found[0].get("class") if found else stream.get("properties", {}).get("application.name", "stream")
         log(f"{name}: stream {stream['index']} -> {target.get('description')}" + ("" if moved else " (failed)"))
+    if MIC_MODE:
+        microphone_tool("wire")
 
 
 def console_sink():

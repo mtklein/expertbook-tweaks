@@ -40,20 +40,38 @@ def chosen():
     return saved if saved in sources else next(iter(sorted(sources)), "")
 
 
+def ports(direction, prefix):
+    out = subprocess.run(["pw-link", direction], capture_output=True, text=True).stdout.split("\n")
+    return sorted(p for p in out if p.startswith(prefix))
+
+
 def wire():
-    streams = {s.get("properties", {}).get("node.name"): s for s in listed("source-outputs")}
-    first = streams.get("mic.echo.capture") or streams.get("mic.isolate.capture")
+    first = next((n for n in ("mic.echo.capture", "mic.isolate.capture") if ports("-i", n + ":input_")), None)
     if first is None:
         return False
     microphone = chosen()
-    sources = {s["index"]: s["name"] for s in listed("sources")}
-    if microphone and sources.get(first.get("source")) != microphone:
-        subprocess.run(["pactl", "move-source-output", str(first["index"]), microphone])
-    if "mic.echo.reference" in streams:
-        for sink in listed("sinks"):
-            if real(sink):
-                for side in ("FL", "FR"):
-                    subprocess.run(["pw-link", f"{sink['name']}:monitor_{side}", f"mic.echo.reference:input_{side}"], capture_output=True)
+    inputs = ports("-i", first + ":input_")
+    for source in listed("sources"):
+        if not real(source):
+            continue
+        outputs = ports("-o", source["name"] + ":capture_")
+        if not outputs:
+            continue
+        if len(outputs) == len(inputs):
+            pairs = list(zip(outputs, inputs))
+        else:
+            pairs = [(o, i) for o in outputs for i in inputs]
+        for pair in pairs:
+            subprocess.run(["pw-link"] + ([] if source["name"] == microphone else ["-d"]) + list(pair), capture_output=True)
+    if ports("-i", "mic.echo.reference:input_"):
+        sinks = [s for s in listed("sinks") if real(s)]
+        playing = {i.get("sink") for i in listed("sink-inputs") if not i.get("corked")}
+        default = subprocess.run(["pactl", "get-default-sink"], capture_output=True, text=True).stdout.strip()
+        heard = [s for s in sinks if s["index"] in playing] or [s for s in sinks if s["name"] == default]
+        for sink in sinks:
+            for side in ("FL", "FR"):
+                pair = [f"{sink['name']}:monitor_{side}", f"mic.echo.reference:input_{side}"]
+                subprocess.run(["pw-link"] + ([] if sink in heard else ["-d"]) + pair, capture_output=True)
     return True
 
 
