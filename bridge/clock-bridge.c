@@ -211,15 +211,15 @@ static void on_warm(void *data) {
 static void on_tick(void *data, uint64_t expirations) {
     (void)expirations;
     struct bridge *b = data;
+    b->quiet_ticks = b->heard != b->heard_before ? 0 : b->quiet_ticks + 1;
+    b->heard_before = b->heard;
     FILE *f = fopen(b->status, "w");
     if (f) {
-        fprintf(f, "running %d held %.1f target %.0f ratio %.7f step %.7f restarts %u in %u out %u\n",
-                b->running, b->seen_held, b->seen_target, b->ratio, b->seen_step, b->restarts, b->in_block, b->out_block);
+        fprintf(f, "running %d held %.1f target %.0f ratio %.7f step %.7f restarts %u in %u out %u quiet %d\n",
+                b->running, b->seen_held, b->seen_target, b->ratio, b->seen_step, b->restarts, b->in_block, b->out_block, b->quiet_ticks);
         fclose(f);
     }
     if (!b->warm) return;
-    b->quiet_ticks = b->heard != b->heard_before ? 0 : b->quiet_ticks + 1;
-    b->heard_before = b->heard;
     int wanted = b->quiet_ticks < 8;
     if (wanted != b->warming) {
         b->warming = wanted;

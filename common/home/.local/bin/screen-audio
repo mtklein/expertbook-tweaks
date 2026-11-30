@@ -1,4 +1,5 @@
 #!/usr/bin/python3
+import hashlib
 import json
 import os
 import select
@@ -213,6 +214,18 @@ def reconcile():
         microphone_tool("wire")
 
 
+def audible(sink_name):
+    tag = hashlib.md5(sink_name.encode()).hexdigest()[:8]
+    try:
+        with open(os.path.join(os.environ.get("XDG_RUNTIME_DIR", ""), "clock-bridge." + tag)) as f:
+            fields = f.read().split()
+    except OSError:
+        return True
+    if "quiet" not in fields:
+        return True
+    return int(fields[fields.index("quiet") + 1]) <= 2
+
+
 def playing():
     monitors = hypr_json("monitors")
     sinks = run_json("pactl", "-f", "json", "list", "sinks")
@@ -222,7 +235,7 @@ def playing():
             sink = next((s for s in sinks if s.get("properties", {}).get("device.bus") == "pci" and "hdmi" not in s.get("name", "").lower()), None)
         else:
             sink = sink_for_monitor(monitor, sinks)
-        if sink and sink.get("state") == "RUNNING":
+        if sink and sink.get("state") == "RUNNING" and audible(sink["name"]):
             found.append(f"{sink['name']} {monitor['name']}")
     return found[0] if len(found) == 1 else ""
 
