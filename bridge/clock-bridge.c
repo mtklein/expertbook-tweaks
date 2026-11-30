@@ -12,6 +12,36 @@
 #define TAPS 16
 #define PHASES 128
 
+struct pace {
+    uint64_t frames0, frames1, frames;
+    int64_t time0, time1, time;
+    double rate;
+};
+
+static int64_t stream_time(struct pw_stream *stream) {
+    struct pw_time now;
+    if (pw_stream_get_time_n(stream, &now, sizeof now) == 0 && now.now > 0) return now.now;
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (int64_t)ts.tv_sec * 1000000000 + ts.tv_nsec;
+}
+
+static void pace(struct pace *p, uint64_t frames, int64_t time) {
+    if (p->time == 0 || time - p->time > 200000000) {
+        p->frames0 = p->frames1 = frames;
+        p->time0 = p->time1 = time;
+        p->rate = 0;
+    } else if (time - p->time1 > 20000000000LL) {
+        p->frames0 = p->frames1;
+        p->time0 = p->time1;
+        p->frames1 = frames;
+        p->time1 = time;
+    }
+    p->frames = frames;
+    p->time = time;
+    if (time - p->time0 > 3000000000LL) p->rate = (double)(frames - p->frames0) / (double)(time - p->time0);
+}
+
 struct bridge {
     struct pw_main_loop *loop;
     struct pw_stream *in, *out, *warm;
@@ -22,8 +52,9 @@ struct bridge {
     double read;
     int running;
     uint32_t in_block, out_block;
-    double level, drift;
     uint32_t starved;
+    struct pace in_pace, out_pace;
+    uint64_t played;
     float sinc[PHASES + 1][TAPS];
 };
 
@@ -58,6 +89,7 @@ static void on_in(void *data) {
             peak = fmaxf(peak, fmaxf(fabsf(slot[0]), fabsf(slot[1])));
         }
         if (peak > 1e-4f) b->heard += frames;
+        pace(&b->in_pace, b->written, stream_time(b->in));
         b->written += frames;
     }
     pw_stream_queue_buffer(b->in, buffer);
@@ -77,15 +109,19 @@ static void on_out(void *data) {
     uint32_t frames = d->maxsize / stride;
     if (buffer->requested && buffer->requested < frames) frames = (uint32_t)buffer->requested;
     if (frames > b->out_block) b->out_block = frames;
-    double target = b->in_block + b->out_block + TAPS + 32;
-    double held = (double)b->written - b->read;
-    if (b->running && (held < TAPS || held > RING - 2048)) {
-        b->running = 0;
-    }
-    if (!b->running && held >= target) {
-        b->read = (double)b->written - target;
-        b->level = target;
-        b->drift = 0;
+    double target = b->in_block + b->out_block + 256;
+    int64_t now = stream_time(b->out);
+    pace(&b->out_pace, b->played, now);
+    b->played += frames;
+    double nominal = (double)RATE / 1e9;
+    double arriving = b->in_pace.rate > 0 ? b->in_pace.rate : nominal;
+    double leaving = b->out_pace.rate > 0 ? b->out_pace.rate : nominal;
+    int fresh = b->in_pace.time != 0 && now - b->in_pace.time < 200000000;
+    double head = (double)b->in_pace.frames + arriving * (double)(now - b->in_pace.time);
+    double held = head - b->read;
+    if (b->running && (!fresh || held < TAPS || held > RING - 4096)) b->running = 0;
+    if (!b->running && fresh && (double)b->written - (head - target) > TAPS && b->written > (uint64_t)target + TAPS) {
+        b->read = head - target;
         b->running = 1;
         held = target;
     }
@@ -97,15 +133,12 @@ static void on_out(void *data) {
         }
     } else {
         b->starved = 0;
-        double seconds = (double)frames / RATE;
-        b->level += (held - b->level) * fmin(1.0, seconds / 1.0);
-        double error = (b->level - target) / RATE;
-        b->drift += error * 0.002 * seconds;
-        if (b->drift > 0.001) b->drift = 0.001;
-        if (b->drift < -0.001) b->drift = -0.001;
-        double step = 1.0 + error * 0.05 + b->drift;
-        if (step > 1.002) step = 1.002;
-        if (step < 0.998) step = 0.998;
+        double trim = (held - target) / RATE * 0.02;
+        if (trim > 30e-6) trim = 30e-6;
+        if (trim < -30e-6) trim = -30e-6;
+        double step = arriving / leaving;
+        if (step > 1.001 || step < 0.999) step = 1.0;
+        step *= 1.0 + trim;
         for (uint32_t i = 0; i < frames; i++) {
             uint64_t whole = (uint64_t)b->read;
             double part = b->read - (double)whole;
