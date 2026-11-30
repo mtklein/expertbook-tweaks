@@ -14,6 +14,9 @@ pkexec sh -c '
   for f in $d/i915_edp_psr_status $d/i915_psr_sink_status $d/eDP-1/i915_dsc_fec_support $d/eDP-1/i915_dsc_bpc $d/eDP-1/i915_psr_status $d/crtc-0/i915_current_bpc $d/crtc-0/i915_pipe; do
     echo "== $f"; cat $f 2>&1
   done
-  echo "== dpcd"; ls /sys/class/drm/card*-eDP-1/ 2>/dev/null
+  aux=/dev/$(basename /sys/class/drm/card*-eDP-1/drm_dp_aux*)
+  for start in 0 256 512 768 1792 8192 8704; do
+    echo "== dpcd $aux at $start"; dd if=$aux bs=1 skip=$start count=256 2>/dev/null | od -A x -t x1
+  done
 ' >"$folder/kernel-display.txt" 2>&1
 echo "$folder"
