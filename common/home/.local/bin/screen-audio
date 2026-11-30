@@ -190,8 +190,11 @@ def reconcile():
             subprocess.run(["pactl", "set-default-source", microphone["name"]])
         log(f"microphone -> {microphone.get('description')}")
     clients = [c for c in hypr_json("clients") if c.get("mapped", True)]
+    ours = screen_sinks | {s["index"] for s in built_in} | ({default["index"]} if default else set()) | {0xFFFFFFFF}
     for stream in run_json("pactl", "-f", "json", "list", "sink-inputs"):
         if stream.get("properties", {}).get("node.name", "").startswith("bridge."):
+            continue
+        if stream.get("sink") not in ours:
             continue
         found = windows_of(stream, clients)
         if found:
