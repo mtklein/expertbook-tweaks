@@ -20,9 +20,44 @@ Variants {
     implicitHeight: Theme.barHeight
     WlrLayershell.namespace: "shell-bar"
     WlrLayershell.layer: WlrLayer.Bottom
-    color: Theme.barBackground
+    color: "transparent"
+    readonly property int corner: 10
+    mask: Region {
+      item: leftPart
+      Region { item: rightPart }
+      Region { item: middlePart }
+    }
+
+    Rectangle {
+      id: leftPart
+      anchors.left: parent.left
+      height: parent.height
+      width: spaces.visible ? spaces.x + spaces.width + 6 : 0
+      color: Theme.barBackground
+      topRightRadius: bar.corner
+    }
+
+    Rectangle {
+      id: rightPart
+      anchors.right: parent.right
+      height: parent.height
+      width: status.active && status.item ? status.item.width + 12 + 12 : 0
+      color: Theme.barBackground
+      topLeftRadius: bar.corner
+    }
+
+    Rectangle {
+      id: middlePart
+      anchors.horizontalCenter: parent.horizontalCenter
+      height: parent.height
+      width: attention.active && attention.item && attention.item.on ? Theme.slot + 16 : 0
+      color: Theme.barBackground
+      topLeftRadius: bar.corner
+      topRightRadius: bar.corner
+    }
 
     Workspaces {
+      id: spaces
       anchors.left: parent.left
       anchors.leftMargin: 8
       screen: bar.modelData
@@ -31,12 +66,14 @@ Variants {
     }
 
     Loader {
+      id: attention
       anchors.horizontalCenter: parent.horizontalCenter
       active: String(bar.modelData.name) === bars.main
       sourceComponent: Attention {}
     }
 
     Loader {
+      id: status
       anchors.right: parent.right
       anchors.rightMargin: 12
       height: Theme.barHeight
