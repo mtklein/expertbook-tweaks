@@ -1,0 +1,19 @@
+#!/bin/sh
+label=${1:?usage: panel-snapshot LABEL}
+folder=$HOME/panel-snapshots/$(date -u +%Y%m%dT%H%M%SZ)-$label
+mkdir -p "$folder"
+hyprctl -j monitors >"$folder/hyprland-monitors.json"
+hyprctl layers >"$folder/hyprland-layers.txt"
+modetest -c -p >"$folder/kms-properties.txt" 2>&1
+cat ~/.local/state/display-scale ~/.local/state/edp-scale >"$folder/scale.txt" 2>/dev/null
+cp "${XDG_RUNTIME_DIR:-/tmp}/ambient-display-status.json" "$folder/" 2>/dev/null
+grim -o eDP-1 "$folder/laptop.png" 2>/dev/null
+pkexec sh -c '
+  d=/sys/kernel/debug/dri/0
+  cat $d/i915_display_info
+  for f in $d/i915_edp_psr_status $d/i915_psr_sink_status $d/eDP-1/i915_dsc_fec_support $d/eDP-1/i915_dsc_bpc $d/eDP-1/i915_psr_status $d/crtc-0/i915_current_bpc $d/crtc-0/i915_pipe; do
+    echo "== $f"; cat $f 2>&1
+  done
+  echo "== dpcd"; ls /sys/class/drm/card*-eDP-1/ 2>/dev/null
+' >"$folder/kernel-display.txt" 2>&1
+echo "$folder"
