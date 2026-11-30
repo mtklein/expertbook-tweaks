@@ -174,6 +174,7 @@ Column {
     property string fold: ""
     property bool bare: false
     property int notches: 0
+    property bool live: true
     signal moved(real value)
     signal folded()
     width: root.width
@@ -199,6 +200,7 @@ Column {
     Slider {
       visible: !line.bare
       notches: line.notches
+      live: line.live
       anchors.left: name.right
       anchors.right: amount.left
       anchors.rightMargin: 8
@@ -319,6 +321,7 @@ Column {
     icon: "󰍉"
     label: "Size"
     notches: 3
+    live: false
     readonly property bool both: root.pair && root.scale !== null
     readonly property int shown: root.scale ? (root.lidOpen ? root.scale.laptop : root.scale.other) : 1
     fold: !both ? "" : (root.scale.tied ? "closed" : "open")
@@ -333,6 +336,7 @@ Column {
     visible: root.pair && root.scale !== null && !root.scale.tied
     label: "Laptop"
     notches: 3
+    live: false
     value: root.scale ? (root.scale.laptop - 1) / 2 : 0
     note: root.scale ? root.scaleNames[root.scale.laptop - 1] : ""
     onMoved: function(v) { root.setScale("laptop", v) }
@@ -342,6 +346,7 @@ Column {
     visible: root.pair && root.scale !== null && !root.scale.tied
     label: root.other ? String(root.other.model) : ""
     notches: 3
+    live: false
     value: root.scale ? (root.scale.other - 1) / 2 : 0
     note: root.scale ? root.scaleNames[root.scale.other - 1] : ""
     onMoved: function(v) { root.setScale("beside", v) }

@@ -5,6 +5,8 @@ Item {
   property real value: 0
   property bool live: true
   property int notches: 0
+  property real drag: -1
+  readonly property real shown: drag >= 0 ? drag : value
   signal moved(real value)
   height: Theme.rowHeight
   implicitWidth: 120
@@ -17,7 +19,7 @@ Item {
     radius: 2
     color: Theme.hover
     Rectangle {
-      width: Math.max(0, Math.min(1, root.value)) * parent.width
+      width: Math.max(0, Math.min(1, root.shown)) * parent.width
       height: parent.height
       radius: 2
       color: Theme.selected
@@ -38,7 +40,7 @@ Item {
   }
 
   Rectangle {
-    x: Math.max(0, Math.min(1, root.value)) * (root.width - width)
+    x: Math.max(0, Math.min(1, root.shown)) * (root.width - width)
     anchors.verticalCenter: parent.verticalCenter
     width: 12
     height: 12
@@ -49,9 +51,23 @@ Item {
   MouseArea {
     anchors.fill: parent
     function at(x) { return Math.max(0, Math.min(1, (x - 6) / (root.width - 12))) }
-    onPressed: function(mouse) { root.moved(at(mouse.x)) }
-    onPositionChanged: function(mouse) { if (pressed && root.live) root.moved(at(mouse.x)) }
-    onReleased: function(mouse) { if (!root.live) root.moved(at(mouse.x)) }
+    function snap(v) { return root.notches > 1 ? Math.round(v * (root.notches - 1)) / (root.notches - 1) : v }
+    onPressed: function(mouse) {
+      if (root.live) root.moved(at(mouse.x))
+      else root.drag = snap(at(mouse.x))
+    }
+    onPositionChanged: function(mouse) {
+      if (!pressed) return
+      if (root.live) root.moved(at(mouse.x))
+      else root.drag = snap(at(mouse.x))
+    }
+    onReleased: function(mouse) {
+      if (root.live) return
+      var v = root.drag
+      root.drag = -1
+      root.moved(v)
+    }
+    onCanceled: root.drag = -1
     onWheel: function(wheel) { root.moved(Math.max(0, Math.min(1, root.value + (wheel.angleDelta.y > 0 ? 0.05 : -0.05)))) }
   }
 }
