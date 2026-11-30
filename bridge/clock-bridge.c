@@ -14,7 +14,9 @@
 
 struct bridge {
     struct pw_main_loop *loop;
-    struct pw_stream *in, *out;
+    struct pw_stream *in, *out, *warm;
+    uint64_t heard, heard_before;
+    int quiet_ticks, warming;
     float ring[RING][CHANNELS];
     uint64_t written;
     double read;
@@ -48,11 +50,14 @@ static void on_in(void *data) {
         const float *samples = SPA_PTROFF(d->data, d->chunk->offset, const float);
         uint32_t frames = d->chunk->size / (sizeof(float) * CHANNELS);
         if (frames > b->in_block) b->in_block = frames;
+        float peak = 0;
         for (uint32_t i = 0; i < frames; i++) {
             float *slot = b->ring[(b->written + i) % RING];
             slot[0] = samples[i * CHANNELS];
             slot[1] = samples[i * CHANNELS + 1];
+            peak = fmaxf(peak, fmaxf(fabsf(slot[0]), fabsf(slot[1])));
         }
+        if (peak > 1e-4f) b->heard += frames;
         b->written += frames;
     }
     pw_stream_queue_buffer(b->in, buffer);
@@ -129,6 +134,26 @@ static void on_out(void *data) {
     pw_stream_queue_buffer(b->out, buffer);
 }
 
+static void on_warm(void *data) {
+    struct bridge *b = data;
+    struct pw_buffer *buffer = pw_stream_dequeue_buffer(b->warm);
+    if (buffer) pw_stream_queue_buffer(b->warm, buffer);
+}
+
+static void on_tick(void *data, uint64_t expirations) {
+    (void)expirations;
+    struct bridge *b = data;
+    if (!b->warm) return;
+    b->quiet_ticks = b->heard != b->heard_before ? 0 : b->quiet_ticks + 1;
+    b->heard_before = b->heard;
+    int wanted = b->quiet_ticks < 8;
+    if (wanted != b->warming) {
+        b->warming = wanted;
+        pw_stream_set_active(b->warm, wanted);
+    }
+}
+
+static const struct pw_stream_events warm_events = {PW_VERSION_STREAM_EVENTS, .process = on_warm};
 static const struct pw_stream_events in_events = {PW_VERSION_STREAM_EVENTS, .process = on_in};
 static const struct pw_stream_events out_events = {PW_VERSION_STREAM_EVENTS, .process = on_out};
 
@@ -138,8 +163,8 @@ static void quit(void *data, int signal_number) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 3) {
-        fprintf(stderr, "usage: clock-bridge SINK NODE-NAME\n");
+    if (argc != 3 && argc != 4) {
+        fprintf(stderr, "usage: clock-bridge SINK NODE-NAME [KEEP-WARM-SOURCE]\n");
         return 2;
     }
     struct bridge *b = calloc(1, sizeof *b);
@@ -172,6 +197,19 @@ int main(int argc, char **argv) {
         PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS | PW_STREAM_FLAG_RT_PROCESS, format, 1);
     pw_stream_connect(b->out, PW_DIRECTION_OUTPUT, PW_ID_ANY,
         PW_STREAM_FLAG_MAP_BUFFERS | PW_STREAM_FLAG_RT_PROCESS, format, 1);
+    if (argc == 4) {
+        snprintf(name, sizeof name, "%s.warm", argv[2]);
+        b->quiet_ticks = 8;
+        b->warm = pw_stream_new_simple(loop, name, pw_properties_new(
+            PW_KEY_MEDIA_TYPE, "Audio", PW_KEY_MEDIA_CATEGORY, "Capture", PW_KEY_MEDIA_ROLE, "DSP",
+            PW_KEY_NODE_NAME, name, PW_KEY_TARGET_OBJECT, argv[3], NULL), &warm_events, b);
+        if (b->warm) {
+            pw_stream_connect(b->warm, PW_DIRECTION_INPUT, PW_ID_ANY,
+                PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS | PW_STREAM_FLAG_RT_PROCESS | PW_STREAM_FLAG_INACTIVE, format, 1);
+            struct timespec every = {.tv_sec = 0, .tv_nsec = 500000000};
+            pw_loop_update_timer(loop, pw_loop_add_timer(loop, on_tick, b), &every, &every, false);
+        }
+    }
     pw_main_loop_run(b->loop);
     pw_stream_destroy(b->in);
     pw_stream_destroy(b->out);

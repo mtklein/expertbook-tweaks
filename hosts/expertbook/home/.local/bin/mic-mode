@@ -65,13 +65,15 @@ def wire():
         for pair in pairs:
             subprocess.run(["pw-link"] + ([] if source["name"] == microphone else ["-d"]) + list(pair), capture_output=True)
     if ports("-i", "mic.echo.reference:input_"):
+        names = {s["name"] for s in listed("sources")}
+        warm = "mic.echo" if "mic.echo" in names else "mic.processed"
         for sink in listed("sinks"):
             if not real(sink):
                 continue
             tag = hashlib.md5(sink["name"].encode()).hexdigest()[:8]
             if systemctl("is-active", f"clock-bridge-{tag}.service").stdout.strip() != "active":
                 subprocess.run(["systemd-run", "--user", "--quiet", "--collect", f"--unit=clock-bridge-{tag}",
-                                os.path.expanduser("~/.local/bin/clock-bridge"), sink["name"], f"bridge.{tag}"], capture_output=True)
+                                os.path.expanduser("~/.local/bin/clock-bridge"), sink["name"], f"bridge.{tag}", warm], capture_output=True)
                 for _ in range(20):
                     if ports("-o", f"bridge.{tag}:output_"):
                         break
