@@ -291,7 +291,13 @@ local function external()
 end
 
 local stills = 0
+local screen_motion = read_number(state .. "screen-motion", 0) ~= 0
+function display_motion(on)
+  screen_motion = on
+  write_number(state .. "screen-motion", on and 1 or 0)
+end
 local function still()
+  if screen_motion then return end
   stills = stills + 1
   local mine = stills
   hl.config({ animations = { enabled = false } })
