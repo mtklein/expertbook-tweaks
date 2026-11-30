@@ -18,12 +18,14 @@ struct pace {
     double rate;
 };
 
-static int64_t stream_time(struct pw_stream *stream) {
+static int64_t stream_time(struct pw_stream *stream, uint64_t *ticks) {
     struct pw_time now;
-    if (pw_stream_get_time_n(stream, &now, sizeof now) == 0 && now.now > 0) return now.now;
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (int64_t)ts.tv_sec * 1000000000 + ts.tv_nsec;
+    if (pw_stream_get_time_n(stream, &now, sizeof now) == 0 && now.now > 0 && now.rate.denom > 0) {
+        *ticks = (uint64_t)((double)now.ticks * RATE * now.rate.num / now.rate.denom);
+        return now.now;
+    }
+    *ticks = 0;
+    return 0;
 }
 
 static void pace(struct pace *p, uint64_t frames, int64_t time) {
@@ -40,6 +42,11 @@ static void pace(struct pace *p, uint64_t frames, int64_t time) {
     p->frames = frames;
     p->time = time;
     if (time - p->time0 > 3000000000LL) p->rate = (double)(frames - p->frames0) / (double)(time - p->time0);
+    if (p->rate != 0 && fabs(p->rate * 1e9 / RATE - 1.0) > 0.005) {
+        p->frames0 = p->frames1 = frames;
+        p->time0 = p->time1 = time;
+        p->rate = 0;
+    }
 }
 
 struct bridge {
@@ -54,7 +61,7 @@ struct bridge {
     uint32_t in_block, out_block;
     uint32_t starved;
     struct pace in_pace, out_pace;
-    uint64_t played;
+    uint64_t mark;
     double ratio;
     float sinc[PHASES + 1][TAPS];
 };
@@ -90,7 +97,12 @@ static void on_in(void *data) {
             peak = fmaxf(peak, fmaxf(fabsf(slot[0]), fabsf(slot[1])));
         }
         if (peak > 1e-4f) b->heard += frames;
-        pace(&b->in_pace, b->written, stream_time(b->in));
+        uint64_t ticks;
+        int64_t now = stream_time(b->in, &ticks);
+        if (now) {
+            pace(&b->in_pace, ticks, now);
+            b->mark = b->written;
+        }
         b->written += frames;
     }
     pw_stream_queue_buffer(b->in, buffer);
@@ -111,14 +123,15 @@ static void on_out(void *data) {
     if (buffer->requested && buffer->requested < frames) frames = (uint32_t)buffer->requested;
     if (frames > b->out_block) b->out_block = frames;
     double target = b->in_block + b->out_block + 256;
-    int64_t now = stream_time(b->out);
-    pace(&b->out_pace, b->played, now);
-    b->played += frames;
+    uint64_t ticks;
+    int64_t now = stream_time(b->out, &ticks);
+    if (now) pace(&b->out_pace, ticks, now);
+    else now = b->out_pace.time;
     double nominal = (double)RATE / 1e9;
     double arriving = b->in_pace.rate > 0 ? b->in_pace.rate : nominal * b->ratio;
     double leaving = b->out_pace.rate > 0 ? b->out_pace.rate : nominal;
     int fresh = b->in_pace.time != 0 && now - b->in_pace.time < 200000000;
-    double head = (double)b->in_pace.frames + arriving * (double)(now - b->in_pace.time);
+    double head = (double)b->mark + arriving * (double)(now - b->in_pace.time);
     double held = head - b->read;
     if (b->running && (!fresh || held < TAPS || held > RING - 4096)) b->running = 0;
     if (!b->running && fresh && (double)b->written - (head - target) > TAPS && b->written > (uint64_t)target + TAPS) {
@@ -135,8 +148,11 @@ static void on_out(void *data) {
     } else {
         b->starved = 0;
         double trim = (held - target) / RATE * 0.02;
-        if (trim > 30e-6) trim = 30e-6;
-        if (trim < -30e-6) trim = -30e-6;
+        if (trim > 30e-6 || trim < -30e-6) {
+            double push = trim > 200e-6 ? 200e-6 : (trim < -200e-6 ? -200e-6 : trim);
+            b->ratio *= 1.0 + push * 0.5 * frames / RATE;
+            trim = trim > 0 ? 30e-6 : -30e-6;
+        }
         if (b->in_pace.time - b->in_pace.time0 > 10000000000LL && b->out_pace.time - b->out_pace.time0 > 10000000000LL) {
             double measured = arriving / leaving;
             if (measured < 1.001 && measured > 0.999) b->ratio = measured;
