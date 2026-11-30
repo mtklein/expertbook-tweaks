@@ -64,10 +64,10 @@ if [[ ${1:-} == --system ]]; then
     local original
     original=$(mktemp --suffix=.jpg)
     curl -fsSL -o "$original" "https://media.512pixels.net/downloads/macos-wallpapers-6k/$2-6k.jpg" &&
-      "$R/tools/wallpaper-rebuild" "$original" "$share/$1" "$3" >/dev/null
+      "$R/tools/wallpaper-rebuild" "$original" "$share/$1" "$3" "$4" >/dev/null
     rm -f "$original"
   }
-  wallpaper wallpaper.png 10-4 2880x1800
-  wallpaper wallpaper-second.png 10-3 5120x2880
+  wallpaper wallpaper.png 10-4 2880x1800 300
+  wallpaper wallpaper-second.png 10-3 5120x2880 1500
   pkexec "$R/install-system" "$R" "$H"
 fi

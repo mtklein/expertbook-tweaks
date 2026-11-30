@@ -23,10 +23,10 @@ def arcs(src):
     soft = np.stack([ndimage.gaussian_filter(src[:, :, c], 1.5) for c in range(3)], axis=2)
     gy, gx = np.gradient(soft, axis=(0, 1))
     slope = np.hypot(gx, gy).max(axis=2)
-    labels, count = ndimage.label(slope > 0.42, structure=np.ones((3, 3)))
+    labels, count = ndimage.label(slope > 0.6, structure=np.ones((3, 3)))
     peak = ndimage.maximum(slope, labels, index=np.arange(count + 1))
     size = np.bincount(labels.ravel(), minlength=count + 1)
-    keep = (peak > 0.9) & (size >= 800)
+    keep = (peak > 2.0) & (size >= 2000)
     keep[0] = False
     return keep[labels]
 
@@ -113,7 +113,7 @@ def slopes_of(field, barrier):
     return np.stack([slope_of(field[:, :, c], barrier) for c in range(field.shape[2])], axis=2)
 
 
-STRENGTH = 300.0
+STRENGTH = float(sys.argv[4]) if len(sys.argv) > 4 else 300.0
 
 
 def weight_for(slope_cells, cell):
