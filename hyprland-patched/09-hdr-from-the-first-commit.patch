@@ -1,0 +1,53 @@
+diff -ruN a/src/output/Monitor.cpp b/src/output/Monitor.cpp
+--- a/src/output/Monitor.cpp	2026-11-30 06:58:25.065004856 -0600
++++ b/src/output/Monitor.cpp	2026-11-30 06:58:25.115463113 -0600
+@@ -1021,6 +1021,20 @@
+         }
+     }
+ 
++    if (RULE->m_iccFile.empty() && (RULE->m_cmType == NCMType::CM_HDR || RULE->m_cmType == NCMType::CM_HDR_EDID) && g_pHyprRenderer) {
++        m_supportsWideColor = RULE->m_supportsWideColor;
++        m_supportsHDR       = RULE->m_supportsHDR;
++        if (supportsHDR()) {
++            m_cmType          = RULE->m_cmType;
++            m_sdrEotf         = RULE->m_sdrEotf;
++            m_minLuminance    = RULE->m_minLuminance;
++            m_maxLuminance    = RULE->m_maxLuminance;
++            m_maxAvgLuminance = RULE->m_maxAvgLuminance;
++            applyCMType(m_cmType, m_sdrEotf);
++            g_pHyprRenderer->presetHDR(m_self.lock());
++        }
++    }
++
+     m_output->scheduleFrame();
+ 
+     if (!m_state.commit())
+diff -ruN a/src/render/Renderer.cpp b/src/render/Renderer.cpp
+--- a/src/render/Renderer.cpp	2026-11-30 06:58:25.075568186 -0600
++++ b/src/render/Renderer.cpp	2026-11-30 06:58:25.113857273 -0600
+@@ -2638,6 +2638,14 @@
+     return std::memcmp(&a.hdmi_metadata_type1, &b.hdmi_metadata_type1, sizeof(a.hdmi_metadata_type1)) == 0;
+ }
+ 
++void IHyprRenderer::presetHDR(PHLMONITOR pMonitor) {
++    if ((pMonitor->m_cmType != NCMType::CM_HDR_EDID && pMonitor->m_cmType != NCMType::CM_HDR) || !pMonitor->supportsHDR())
++        return;
++
++    pMonitor->m_output->state->setHDRMetadata(createHDRMetadata(pMonitor->m_imageDescription->value(), pMonitor));
++    pMonitor->m_output->state->setWideColorGamut(pMonitor->wantsWideColor());
++}
++
+ void IHyprRenderer::handleFullscreenSettings(PHLMONITOR pMonitor) {
+     static auto PCT        = CConfigValue<Config::INTEGER>("render:send_content_type");
+     static auto PAUTOHDR   = CConfigValue<Config::INTEGER>("render:cm_auto_hdr");
+diff -ruN a/src/render/Renderer.hpp b/src/render/Renderer.hpp
+--- a/src/render/Renderer.hpp	2026-11-30 06:58:25.085155952 -0600
++++ b/src/render/Renderer.hpp	2026-11-30 06:58:25.112857270 -0600
+@@ -279,6 +279,7 @@
+         SP<ITexture>         m_lockTtyTextTexture;
+ 
+         void                 handleFullscreenSettings(PHLMONITOR pMonitor);
++        void                 presetHDR(PHLMONITOR pMonitor);
+ 
+         // old private:
+         void arrangeLayerArray(PHLMONITOR, const std::vector<PHLLSREF>&, bool, CBox*);

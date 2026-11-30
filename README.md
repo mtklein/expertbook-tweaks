@@ -50,6 +50,7 @@ State: `~/.local/state/ambient-display.json` (evidence), `hdr-brightness` (level
 | `06-square-top-corners` | A window rule, `square_top`: the window keeps its rounded bottom corners and gets square top ones (the rounding box is extended above the window by the radius). The console uses it so that it sits flush with the top of the screen; `console.lua` only sets the rule when the running Hyprland was started from a binary that has it. |
 | `07-no-zoom-when-a-screen-appears` | A screen that comes up is drawn at its real size from the first frame. Stock Hyprland draws its first five frames at twice the size and then zooms out. |
 | `08-ten-bit-from-the-first-frame` | A screen whose rule asks for 10 bits is set up at 10 bits from its first test, with the connector's max bpc set before the mode tests. Stock Hyprland starts every screen at 8 bits and switches. |
+| `09-hdr-from-the-first-commit` | A screen whose rule is HDR gets its HDR metadata and wide-gamut colorspace in the mode commit itself. Stock Hyprland sets them while drawing the first frame, so the kernel does one full modeset without them and a second one with them. |
 
 `build.sh` rebuilds the installed version as `<pkgver>-<pkgrel>.1`; install the package it prints with `pacman -U`.
 
