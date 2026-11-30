@@ -143,12 +143,11 @@ Item {
     }
     PanelRow {
       readonly property bool held: root.charge[0] === "limited"
-      readonly property real wait: Number(root.charge[2] || 0)
       visible: root.plugged
       icon: "󰂃"
       label: "Charge to"
       strong: root.charge[1] !== "auto"
-      note: root.charge[1] !== "auto" ? (held ? "80%" : "100%") : (held ? "automatic, 80%" : "automatic, 80% in " + (wait >= 86400 ? Math.round(wait / 86400) + " d" : Math.max(1, Math.round(wait / 3600)) + " h"))
+      note: root.charge[1] === "full" ? "100%" : (held ? "automatic (80%)" : "automatic (100%)")
       onClicked: Quickshell.execDetached(["charge-limit", "cycle"])
     }
     PanelRow {

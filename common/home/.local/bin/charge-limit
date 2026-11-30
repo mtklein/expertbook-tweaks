@@ -70,13 +70,13 @@ def tick(choose=None):
     elif state.get("since") is None:
         state["since"] = now
     if choose == "cycle":
-        choose = {None: "limit", "limit": "full", "full": "auto"}[state.get("choice")]
-    if choose in ("full", "limit") and mains:
+        choose = "auto" if state.get("choice") == "full" else "full"
+    if choose == "full" and mains:
         state["choice"] = choose
     elif choose == "auto":
         state["choice"] = None
     waited = now - state["since"] if state.get("since") else 0
-    wanted = mains and (state.get("choice") == "limit" or (state.get("choice") is None and waited >= WAIT))
+    wanted = mains and state.get("choice") != "full" and waited >= WAIT
     if wanted != limited(bat):
         set_limited(bat, wanted)
         print("charge limit %s (%s)" % ("on" if wanted else "off", state.get("choice") or ("plugged in %d h" % (waited // 3600) if mains else "on battery")),
@@ -90,8 +90,8 @@ def tick(choose=None):
 
 def main():
     if len(sys.argv) > 1:
-        if sys.argv[1] not in ("full", "limit", "auto", "cycle", "status"):
-            sys.exit("usage: charge-limit [full|limit|auto|cycle|status]")
+        if sys.argv[1] not in ("full", "auto", "cycle", "status"):
+            sys.exit("usage: charge-limit [full|auto|cycle|status]")
         tick(None if sys.argv[1] == "status" else sys.argv[1])
         print(read(SHOWN))
         return
