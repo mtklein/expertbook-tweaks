@@ -16,9 +16,9 @@ PanelWindow {
     { name: "Arrange Displays", words: "arrange displays monitors screens", glyph: "󰍹", command: ["qs", "ipc", "call", "displays", "open"] },
     { name: "Sleep", words: "sleep suspend", glyph: "󰒲", command: ["sleep-now"] },
     { name: "Hibernate", words: "hibernate", glyph: "󰤄", hibernate: true, command: ["systemctl", "hibernate"] },
-    { name: "Log Out", words: "log out logout", glyph: "󰍃", command: ["uwsm", "stop"] },
-    { name: "Restart", words: "restart reboot", glyph: "󰜉", command: ["systemctl", "reboot"] },
-    { name: "Shut Down", words: "shut down shutdown power off poweroff", glyph: "󰐥", command: ["systemctl", "poweroff"] }
+    { name: "Log Out", words: "log out logout", glyph: "󰍃", command: ["session-end", "logout"] },
+    { name: "Restart", words: "restart reboot", glyph: "󰜉", command: ["session-end", "reboot"] },
+    { name: "Shut Down", words: "shut down shutdown power off poweroff", glyph: "󰐥", command: ["session-end", "poweroff"] }
   ]
   readonly property var entries: {
     var needle = filter.text.trim().toLowerCase()

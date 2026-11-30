@@ -1,0 +1,33 @@
+#!/usr/bin/python3
+import json
+import subprocess
+import sys
+import time
+
+WAIT = 5.0
+ACTIONS = {"reboot": ["systemctl", "reboot"], "poweroff": ["systemctl", "poweroff"], "logout": ["uwsm", "stop"]}
+
+
+def windows():
+    try:
+        out = subprocess.run(["hyprctl", "-j", "clients"], capture_output=True, text=True, timeout=3).stdout
+        return [c["address"] for c in json.loads(out)]
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return []
+
+
+def main():
+    if len(sys.argv) != 2 or sys.argv[1] not in ACTIONS:
+        print("usage: session-end reboot | poweroff | logout", file=sys.stderr)
+        return 2
+    for address in windows():
+        subprocess.run(["hyprctl", "dispatch", f"hl.dsp.window.close({{ window = 'address:{address}' }})"],
+                       capture_output=True, timeout=3)
+    until = time.monotonic() + WAIT
+    while time.monotonic() < until and windows():
+        time.sleep(0.2)
+    return subprocess.run(ACTIONS[sys.argv[1]]).returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main())
