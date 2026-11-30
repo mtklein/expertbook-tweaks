@@ -77,6 +77,11 @@ hl.device({
 })
 
 hl.device({
+  name = "sony-interactive-entertainment-dualsense-wireless-controller-touchpad",
+  enabled = false,
+})
+
+hl.device({
   name = "keychron-m3-mini-8k-mouse",
   accel_profile = mouse_curve(),
   scroll_factor = 0.8,
