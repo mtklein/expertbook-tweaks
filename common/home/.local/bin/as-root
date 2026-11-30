@@ -1,0 +1,74 @@
+#!/usr/bin/python3
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+
+SOCKET = "/run/root-grant.sock"
+HELPER = "/usr/local/share/expertbook-tweaks/root-grant"
+STATUS = os.path.join(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"), "root-grant")
+MINUTES = 5
+
+
+def connect():
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        s.connect(SOCKET)
+        return s
+    except OSError:
+        s.close()
+        return None
+
+
+def remaining():
+    try:
+        with open(STATUS) as f:
+            return max(0, int(f.read().strip()) - int(time.time()))
+    except (OSError, ValueError):
+        return 0
+
+
+def tell_bar():
+    subprocess.run(["qs", "ipc", "call", "grant", "refresh"], capture_output=True)
+
+
+def main():
+    args = sys.argv[1:]
+    if args == ["--status"]:
+        left = remaining() if connect() else 0
+        print(f"{left} s left" if left else "none")
+        return 0
+    if args == ["--end"]:
+        s = connect()
+        if s:
+            socket.send_fds(s, [json.dumps({"end": True}).encode()], [])
+            s.recv(16)
+        tell_bar()
+        return 0
+    if not args:
+        print("usage: as-root COMMAND... | --status | --end", file=sys.stderr)
+        return 2
+    s = connect()
+    if s is None:
+        asked = subprocess.run(["pkexec", "/usr/bin/python3", HELPER, "start", str(os.getuid()), str(MINUTES)], stdin=subprocess.DEVNULL)
+        if asked.returncode != 0:
+            return asked.returncode
+        tell_bar()
+        s = connect()
+        if s is None:
+            print("as-root: the grant did not start", file=sys.stderr)
+            return 1
+    socket.send_fds(s, [json.dumps({"argv": args, "cwd": os.getcwd()}).encode()], [0, 1, 2])
+    answer = b""
+    while not answer.endswith(b"\n"):
+        chunk = s.recv(16)
+        if not chunk:
+            return 1
+        answer += chunk
+    return int(answer)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

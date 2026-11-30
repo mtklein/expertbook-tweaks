@@ -1,0 +1,95 @@
+#!/usr/bin/python3
+import json
+import os
+import socket
+import struct
+import subprocess
+import sys
+import threading
+import time
+
+SOCKET = "/run/root-grant.sock"
+HERE = os.path.abspath(__file__)
+
+
+def start(uid, minutes):
+    subprocess.run(["systemctl", "stop", "root-grant.service"], capture_output=True)
+    subprocess.run(["systemd-run", "--quiet", "--collect", "--unit=root-grant", "--description=Root access granted for a few minutes",
+                    sys.executable, HERE, "serve", str(uid), str(minutes)], check=True)
+    for _ in range(50):
+        if os.path.exists(SOCKET):
+            return 0
+        time.sleep(0.1)
+    return 1
+
+
+def serve(uid, minutes):
+    status = f"/run/user/{uid}/root-grant"
+    deadline = time.time() + minutes * 60
+    if os.path.exists(SOCKET):
+        os.unlink(SOCKET)
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    old = os.umask(0o177)
+    server.bind(SOCKET)
+    os.umask(old)
+    os.chown(SOCKET, uid, 0)
+    server.listen(8)
+    with open(status, "w") as f:
+        f.write(f"{int(deadline)}\n")
+    os.chown(status, uid, 0)
+    running = []
+    over = threading.Event()
+
+    def handle(connection):
+        with connection:
+            peer = struct.unpack("3i", connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i")))
+            if peer[1] != uid:
+                return
+            data, fds, _, _ = socket.recv_fds(connection, 1 << 20, 3)
+            if not data:
+                return
+            request = json.loads(data)
+            if request.get("end"):
+                over.set()
+                connection.sendall(b"0\n")
+                return
+            if len(fds) != 3:
+                return
+            print("run:", json.dumps(request["argv"]), "in", request["cwd"], flush=True)
+            try:
+                code = subprocess.run(request["argv"], cwd=request["cwd"], stdin=fds[0], stdout=fds[1], stderr=fds[2],
+                                      env={"PATH": "/usr/local/sbin:/usr/local/bin:/usr/bin", "HOME": "/root", "USER": "root", "LOGNAME": "root",
+                                           "SUDO_UID": str(uid), "LANG": os.environ.get("LANG", "C.UTF-8")}).returncode
+            except OSError as error:
+                os.write(fds[2], f"as-root: {error}\n".encode())
+                code = 127
+            for fd in fds:
+                os.close(fd)
+            connection.sendall(f"{code}\n".encode())
+
+    try:
+        while not over.is_set() and time.time() < deadline:
+            server.settimeout(max(0.1, min(1.0, deadline - time.time())))
+            try:
+                connection, _ = server.accept()
+            except socket.timeout:
+                continue
+            connection.settimeout(None)
+            thread = threading.Thread(target=handle, args=(connection,))
+            thread.start()
+            running.append(thread)
+    finally:
+        server.close()
+        for path in (SOCKET, status):
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+        for thread in running:
+            thread.join()
+    return 0
+
+
+if __name__ == "__main__":
+    mode, uid, minutes = sys.argv[1], int(sys.argv[2]), float(sys.argv[3])
+    sys.exit(start(uid, minutes) if mode == "start" else serve(uid, minutes))
