@@ -2,7 +2,7 @@
 import Quickshell
 
 ShellRoot {
-  Wallpaper { onMenu: menu.show() }
+  Wallpaper { onMenu: (screen, x, y) => menu.showAt(screen, x, y) }
   Bar {}
   Osd { id: osd }
   Audio { osd: osd }

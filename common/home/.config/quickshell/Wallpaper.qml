@@ -4,7 +4,7 @@ import Quickshell.Wayland
 
 Variants {
   id: root
-  signal menu()
+  signal menu(var screen, real x, real y)
   model: Quickshell.screens
 
   PanelWindow {
@@ -31,7 +31,7 @@ Variants {
     MouseArea {
       anchors.fill: parent
       acceptedButtons: Qt.RightButton
-      onClicked: root.menu()
+      onClicked: mouse => root.menu(modelData, mouse.x, mouse.y)
     }
   }
 }

@@ -2,43 +2,168 @@
 import sys
 import numpy as np
 from PIL import Image
+from scipy import ndimage, sparse
+from scipy.sparse.linalg import splu
+
 Image.MAX_IMAGE_PIXELS = None
-source, target, factor = sys.argv[1], sys.argv[2], 8
-src = np.asarray(Image.open(source).convert("RGB"), dtype=np.float32)
-h, w, _ = src.shape
-hh, ww = h // factor * factor, w // factor * factor
-src = src[:hh, :ww]
 
 
-def up(grid):
-    return np.asarray(Image.fromarray(grid.astype(np.float32), mode="F").resize((ww, hh), Image.BICUBIC))
+def shrink(image, factor, how=np.mean):
+    h, w = image.shape[0] // factor * factor, image.shape[1] // factor * factor
+    shape = (h // factor, factor, w // factor, factor) + image.shape[2:]
+    return how(image[:h, :w].reshape(shape), axis=(1, 3))
 
 
-def box(grid, radius):
-    padded = np.pad(grid, radius, mode="edge")
-    sums = padded.cumsum(axis=0).cumsum(axis=1)
-    sums = np.pad(sums, ((1, 0), (1, 0)))
-    size = 2 * radius + 1
-    return (sums[size:, size:] - sums[:-size, size:] - sums[size:, :-size] + sums[:-size, :-size]) / size ** 2
+def grow(grid, size, method=Image.BICUBIC):
+    return np.stack([np.asarray(Image.fromarray(grid[:, :, c].astype(np.float32), mode="F").resize(size, method), dtype=np.float64)
+                     for c in range(grid.shape[2])], axis=2)
 
 
-small = src.reshape(hh // factor, factor, ww // factor, factor, 3).mean(axis=(1, 3))
-smooth = np.stack([up(small[:, :, c]) for c in range(3)], axis=2)
-miss = np.abs(smooth - src).max(axis=2).reshape(hh // factor, factor, ww // factor, factor).max(axis=(1, 3))
-edges = np.clip((box(miss, 1) - 3.0) / 3.0, 0, 1)
-edges = np.clip(box(box(edges, 2), 2) * 3.0, 0, 1)
-mask = np.clip(up(edges), 0, 1)[:, :, None]
-out = smooth + mask * (src - smooth)
-print("kept from the original: %.1f%% of pixels" % (100 * (mask > 0.02).mean()))
-print("difference from the original: mean %.3f codes, worst %.1f" % (np.abs(out - src).mean(), np.abs(out - src).max()))
+def arcs(src):
+    soft = np.stack([ndimage.gaussian_filter(src[:, :, c], 1.5) for c in range(3)], axis=2)
+    gy, gx = np.gradient(soft, axis=(0, 1))
+    slope = np.hypot(gx, gy).max(axis=2)
+    labels, count = ndimage.label(slope > 0.42, structure=np.ones((3, 3)))
+    peak = ndimage.maximum(slope, labels, index=np.arange(count + 1))
+    size = np.bincount(labels.ravel(), minlength=count + 1)
+    keep = (peak > 0.9) & (size >= 800)
+    keep[0] = False
+    return keep[labels]
+
+
+def operator(open_cells):
+    h, w = open_cells.shape
+    index = np.arange(h * w).reshape(h, w)
+    rows = []
+
+    def add(cells, weights, ok):
+        picked = [c[ok] for c in cells]
+        count = len(picked[0])
+        r = np.repeat(np.arange(count), len(cells))
+        c = np.stack(picked, axis=1).ravel()
+        v = np.tile(np.asarray(weights, dtype=np.float64), count)
+        rows.append(sparse.csr_matrix((v, (r, c)), shape=(count, h * w)))
+
+    o = open_cells
+    add([index[:, :-2], index[:, 1:-1], index[:, 2:]], [1, -2, 1], o[:, :-2] & o[:, 1:-1] & o[:, 2:])
+    add([index[:-2], index[1:-1], index[2:]], [1, -2, 1], o[:-2] & o[1:-1] & o[2:])
+    s = 2 ** 0.5
+    add([index[:-1, :-1], index[:-1, 1:], index[1:, :-1], index[1:, 1:]], [s, -s, -s, s], o[:-1, :-1] & o[:-1, 1:] & o[1:, :-1] & o[1:, 1:])
+    e = 1e-3
+    add([index[:, :-1], index[:, 1:]], [e, -e], o[:, :-1] & o[:, 1:])
+    add([index[:-1], index[1:]], [e, -e], o[:-1] & o[1:])
+    return sparse.vstack(rows).tocsr()
+
+
+def solve(data, weight, barrier, free, fixed):
+    shape = barrier.shape
+    D = operator(~barrier)
+    unknown = (free & ~barrier).ravel()
+    held = (~free & ~barrier).ravel()
+    Du = D[:, unknown]
+    touched = np.diff(Du.tocsr().indptr) > 0
+    Du = Du[touched]
+    DD = (Du.T @ Du).tocsc()
+    out = np.zeros(shape + (data.shape[2],))
+    for c in range(data.shape[2]):
+        mu = weight[:, :, c].ravel()[unknown] + 1e-9
+        lu = splu((DD + sparse.diags(mu)).tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+        rhs = mu * data[:, :, c].ravel()[unknown]
+        if held.any():
+            rhs -= Du.T @ (D[touched][:, held] @ fixed[:, :, c].ravel()[held])
+        plane = np.where(held, fixed[:, :, c].ravel() if fixed is not None else 0, 0.0)
+        plane[unknown] = lu.solve(rhs)
+        out[:, :, c] = plane.reshape(shape)
+    return out
+
+
+def fill(field, barrier):
+    if not barrier.any():
+        return field
+    where = ndimage.distance_transform_edt(barrier, return_distances=False, return_indices=True)
+    return field[where[0], where[1]]
+
+
+def slope_of(field, barrier):
+    total = np.zeros(barrier.shape)
+    count = np.zeros(barrier.shape)
+    o = ~barrier
+    for axis in (0, 1):
+        a = [slice(None)] * 2
+        b = [slice(None)] * 2
+        a[axis], b[axis] = slice(None, -1), slice(1, None)
+        a, b = tuple(a), tuple(b)
+        ok = o[a] & o[b]
+        d2 = (field[b] - field[a]) ** 2 * ok
+        both_t = np.zeros(barrier.shape)
+        both_c = np.zeros(barrier.shape)
+        both_t[a] += d2
+        both_t[b] += d2
+        both_c[a] += ok
+        both_c[b] += ok
+        total += both_t / np.maximum(both_c, 1)
+        count += both_c > 0
+    g = np.sqrt(total)
+    g = fill(g, count == 0) if (count == 0).any() else g
+    blurred = ndimage.gaussian_filter(g * o, 1.5) / np.maximum(ndimage.gaussian_filter(o.astype(float), 1.5), 1e-6)
+    return np.where(o, blurred, g)
+
+
+def slopes_of(field, barrier):
+    return np.stack([slope_of(field[:, :, c], barrier) for c in range(field.shape[2])], axis=2)
+
+
+STRENGTH = 300.0
+
+
+def weight_for(slope_cells, cell):
+    cap = min((2 * np.pi * cell / 12) ** 4, 4.0)
+    floor = (2 * np.pi * cell / 800) ** 4 / STRENGTH
+    return np.clip((2 * np.pi * slope_cells) ** 4 / STRENGTH, floor, cap)
+
+
+def fit(src):
+    barrier1 = arcs(src)
+    clear1 = (~barrier1).astype(np.float64)
+
+    def level(cell):
+        if cell == 1:
+            return src, barrier1
+        blocked = shrink(barrier1.astype(np.float64), cell, np.max) > 0
+        mean = shrink(src * clear1[:, :, None], cell) / np.maximum(shrink(clear1, cell), 1e-9)[:, :, None]
+        return mean, blocked
+
+    data, barrier = level(8)
+    everything = np.ones(barrier.shape, dtype=bool)
+    open3 = (~barrier)[:, :, None]
+    field = solve(data, np.full(data.shape, (2 * np.pi * 8 / 300) ** 4 / STRENGTH) * open3, barrier, everything, None)
+    for turn in range(4):
+        field = solve(data, weight_for(slopes_of(field, barrier), 8) * open3, barrier, everything, None)
+    slope_px = fill(slopes_of(field, barrier), barrier) / 8
+    previous, previous_barrier = field, barrier
+    for cell in (4, 2, 1):
+        data, barrier = level(cell)
+        size = (barrier.shape[1], barrier.shape[0])
+        coarse = grow(fill(previous, previous_barrier), size)
+        near = ndimage.binary_dilation(previous_barrier, structure=np.ones((5, 5)))
+        free = np.repeat(np.repeat(near, 2, axis=0), 2, axis=1)
+        slope = grow(slope_px, size, Image.BILINEAR) * cell
+        field = solve(data, weight_for(slope, cell) * (~barrier)[:, :, None], barrier, free, coarse)
+        previous, previous_barrier = field, barrier
+    return np.where(barrier1[:, :, None], src, field)
+
+
+source, target = sys.argv[1], sys.argv[2]
 width, height = (int(n) for n in sys.argv[3].split("x"))
+src = np.asarray(Image.open(source).convert("RGB"), dtype=np.float64)
+src = src[:src.shape[0] // 8 * 8, :src.shape[1] // 8 * 8]
+out = fit(src)
+hh, ww = out.shape[:2]
 scale = max(width / ww, height / hh)
 sized = (round(ww * scale), round(hh * scale))
 left, top = (sized[0] - width) // 2, (sized[1] - height) // 2
-fitted = np.stack([np.asarray(Image.fromarray(out[:, :, c].astype(np.float32), mode="F").resize(sized, Image.LANCZOS))
-                   for c in range(3)], axis=2)[top:top + height, left:left + width]
-deep = target.rsplit(".", 1)[0] + ".f16"
-with open(deep, "wb") as f:
+fitted = grow(out, sized, Image.LANCZOS)[top:top + height, left:left + width]
+with open(target.rsplit(".", 1)[0] + ".f16", "wb") as f:
     f.write(b"F16\n" + np.array([width, height], dtype="<u4").tobytes())
     f.write(np.clip(fitted / 255, 0, 1).astype("<f2").tobytes())
 rng = np.random.default_rng(1)

@@ -9,6 +9,7 @@ PanelWindow {
   id: root
   property bool open: false
   property bool canHibernate: false
+  property var at: null
   readonly property var power: [
     { name: "Microphone on or off", words: "microphone mic mute unmute", glyph: "󰍬", command: ["qs", "ipc", "call", "audio", "microphoneMute"] },
     { name: "Arrange Displays", words: "arrange displays monitors screens", glyph: "󰍹", command: ["qs", "ipc", "call", "displays", "open"] },
@@ -44,11 +45,24 @@ PanelWindow {
     stdout: StdioCollector { onStreamFinished: root.canHibernate = /"yes"/.test(String(text)) }
   }
 
+  function showAt(where, x, y) {
+    if (open) {
+      open = false
+      return
+    }
+    screen = where
+    at = Qt.point(Math.max(0, Math.min(x, where.width - implicitWidth)), Math.max(0, Math.min(y, where.height - implicitHeight)))
+    filter.text = ""
+    list.currentIndex = 0
+    open = true
+  }
+
   function show() {
     if (open) {
       open = false
       return
     }
+    at = null
     filter.text = ""
     list.currentIndex = 0
     open = true
@@ -68,7 +82,9 @@ PanelWindow {
   WlrLayershell.namespace: "shell-menu"
   WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
   anchors.top: true
-  margins.top: 140
+  anchors.left: at !== null
+  margins.top: at !== null ? at.y : 140
+  margins.left: at !== null ? at.x : 0
   implicitWidth: 360
   implicitHeight: 2 * Theme.pad + 11 * Theme.rowHeight + 6
 
