@@ -1,0 +1,39 @@
+#!/usr/bin/python3
+import subprocess
+import wave
+from pathlib import Path
+import numpy as np
+
+HERE = Path(__file__).parent
+PIPER = Path.home() / "piper/venv/bin/piper"
+VOICE = Path.home() / "piper/voices/en_GB-semaine-medium.onnx"
+FAR = ("Meanwhile, this is the video. It keeps on talking the whole time, about the weather, about the harbour, about the ships "
+       "coming in on the evening tide and the gulls that follow them. It does not stop for anyone. It carries on with the forecast, "
+       "the football results, and a long story about a lighthouse keeper.")
+NEAR = ("I am talking over the video now, the way I would on a call. Count with me. One, two, three, four, five, six, seven, eight, "
+        "nine, ten. The quick brown fox jumps over the lazy dog, and then it does it again.")
+
+
+def speak(text, seconds, drive, repeat):
+    raw = HERE / "voice.tmp.wav"
+    subprocess.run([PIPER, "-m", VOICE, "-f", raw], input=text, text=True, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    with wave.open(str(raw)) as w:
+        rate = w.getframerate()
+        a = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float64) / 32768
+    raw.unlink()
+    a = np.resize(a, int(seconds * rate))
+    spectrum = np.fft.rfft(a)
+    wide = np.zeros(len(a) * 48000 // rate // 2 + 1, dtype=complex)
+    wide[:len(spectrum)] = spectrum
+    x = np.fft.irfft(wide, (len(wide) - 1) * 2)
+    x = x / np.abs(x).max()
+    x = np.tanh(x * drive) * 0.9 if drive else x * 0.9
+    return np.tile((x * 32767).astype(np.int16), repeat)
+
+
+for name, samples in (("far-long.wav", speak(FAR, 14, 3, 3)), ("near48.wav", speak(NEAR, 14, 0, 1))):
+    with wave.open(str(HERE / name), "w") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(48000)
+        w.writeframes(samples.tobytes())
