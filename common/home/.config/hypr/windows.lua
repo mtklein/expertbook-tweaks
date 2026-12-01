@@ -148,7 +148,7 @@ function bar_strip(name, shown)
 end
 
 function bar_reach(name, width)
-  if width <= (reach[name] or 0) then return end
+  if width == reach[name] then return end
   reach[name] = width
   local f = io.open(REACH, "w")
   if f then
