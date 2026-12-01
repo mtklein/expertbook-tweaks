@@ -40,6 +40,38 @@ Item {
     onLoaded: root.charge = text().trim().split(" ")
   }
 
+  property var meter: null
+  property real cpuWatts: -1
+  property real gpuWatts: -1
+
+  Process {
+    id: energy
+    command: ["cat", "/sys/class/powercap/intel-rapl:0:0/energy_uj", "/sys/class/powercap/intel-rapl:0:1/energy_uj"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        var parts = String(text).trim().split("\n")
+        if (parts.length !== 2) return
+        var now = { at: Date.now(), cpu: Number(parts[0]), gpu: Number(parts[1]) }
+        var last = root.meter
+        root.meter = now
+        if (!last) return
+        var seconds = (now.at - last.at) / 1000
+        if (seconds < 0.5 || now.cpu < last.cpu || now.gpu < last.gpu) return
+        root.cpuWatts = (now.cpu - last.cpu) / 1e6 / seconds
+        root.gpuWatts = (now.gpu - last.gpu) / 1e6 / seconds
+      }
+    }
+  }
+
+  Timer {
+    interval: 2000
+    running: root.open
+    repeat: true
+    triggeredOnStart: true
+    onTriggered: energy.running = true
+    onRunningChanged: if (!running) { root.meter = null; root.cpuWatts = -1; root.gpuWatts = -1 }
+  }
+
   Process {
     id: check
     command: ["test", "-e", root.flag]
@@ -151,6 +183,14 @@ Item {
       label: Math.round(root.level * 100) + "%" + (root.rate >= 0.05 && (root.charging || root.discharging) ? "   " + root.rate.toFixed(1) + " W " + (root.charging ? "in" : "out") : "")
       readonly property real seconds: root.battery ? (root.charging ? root.battery.timeToFull : root.battery.timeToEmpty) : 0
       note: seconds > 0 && (root.charging || root.discharging) ? root.duration(seconds) + (root.charging ? " until full" : " left") : (root.charging ? "charging" : (root.discharging ? "on battery" : (root.charge[0] === "limited" ? "holding at 80%" : "plugged in")))
+    }
+    PanelRow {
+      readonly property real rest: root.rate - root.cpuWatts - root.gpuWatts
+      visible: root.cpuWatts >= 0
+      clickable: false
+      icon: "󰍛"
+      label: "CPU " + root.cpuWatts.toFixed(1) + " W   GPU " + root.gpuWatts.toFixed(1) + " W"
+      note: root.discharging && rest > 0 ? "everything else " + rest.toFixed(1) + " W" : ""
     }
     PanelRow {
       readonly property bool held: root.charge[0] === "limited"

@@ -1,7 +1,7 @@
 local home = os.getenv("HOME") or ""
 local state = home .. "/.local/state/"
 local SCALES = { 4 / 3, 5 / 3, 2 }
-local SCALE_NAMES = { "1⅓", "1⅔", "2" }
+local SCALE_NAMES = { "1.33", "1.67", "2" }
 
 local function read_number(path, fallback)
   local f = io.open(path)

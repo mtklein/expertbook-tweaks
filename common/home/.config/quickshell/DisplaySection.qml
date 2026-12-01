@@ -18,7 +18,7 @@ Column {
   property string otherKelvin: "tied"
   property double quietUntil: 0
   property var scale: null
-  readonly property var scaleNames: ["1⅓×", "1⅔×", "2×"]
+  readonly property var scaleNames: ["1.33×", "1.67×", "2×"]
   readonly property bool measured: status.white !== undefined
   readonly property var other: {
     var all = Hyprland.monitors.values

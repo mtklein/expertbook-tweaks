@@ -7,7 +7,8 @@ Column {
   id: root
   property bool active: false
   property string testing: ""
-  readonly property int nameWidth: 150
+  readonly property bool named: groups.length > 1
+  readonly property int nameWidth: named ? 150 : 4
   readonly property var groups: {
     var order = []
     var found = {}
@@ -46,6 +47,7 @@ Column {
         width: parent.width
         height: Theme.rowHeight
         BarText {
+          visible: root.named
           x: 8
           anchors.verticalCenter: parent.verticalCenter
           width: root.nameWidth - 8
@@ -97,7 +99,7 @@ Column {
         }
 
         BarText {
-          visible: group.output === null
+          visible: root.named && group.output === null
           x: 8
           anchors.verticalCenter: parent.verticalCenter
           width: root.nameWidth - 8
