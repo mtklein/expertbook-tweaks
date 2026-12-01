@@ -1,0 +1,103 @@
+#!/bin/bash
+set -u
+out=$HOME/power-survey
+work=$out/work
+mkdir -p "$work"
+log=$out/$(date -u +%Y%m%dT%H%M%SZ).csv
+bat=$(ls -d /sys/class/power_supply/BAT* | head -1)
+rapl=/sys/class/powercap/intel-rapl:0
+ipc=$work/mpv.sock
+level=$(head -1 "$HOME/.local/state/hdr-brightness")
+keys=$(brightnessctl -d asus::kbd_backlight g)
+awake=$HOME/.local/state/stay-awake
+had_awake=0; [[ -e $awake ]] && had_awake=1
+settle=${SETTLE:-6}
+span=${SPAN:-16}
+
+show() { echo "{\"command\":[\"loadfile\",\"$work/$1.png\"]}" | socat - "UNIX-CONNECT:$ipc" >/dev/null; }
+bright() { hyprctl eval "edp_hdr_level($1${2:+, \"$2\"})" >/dev/null; }
+workspace() { hyprctl dispatch "hl.dsp.focus({workspace=\"$1\"})" >/dev/null; }
+
+restore() {
+  trap - EXIT INT TERM
+  pkill -P $$ 2>/dev/null
+  as-root iw dev wlo1 set power_save off
+  nmcli radio wifi on
+  rfkill unblock bluetooth
+  bluetoothctl power on >/dev/null 2>&1
+  brightnessctl -q -d asus::kbd_backlight s "$keys"
+  hyprctl dispatch 'hl.dsp.dpms({action="on"})' >/dev/null
+  bright "$level"
+  echo '{"command":["quit"]}' | socat - "UNIX-CONNECT:$ipc" >/dev/null 2>&1
+  [[ -n ${home_ws:-} ]] && workspace "$home_ws"
+  (( had_awake )) || rm -f "$awake"
+  qs ipc call stayawake refresh >/dev/null 2>&1
+  systemctl --user start ambient-display.service
+  rm -f "$work"/fill.bin "$work"/write.bin
+}
+trap restore EXIT
+trap 'exit 1' INT TERM
+
+measure() {
+  sleep "$settle"
+  local p0 c0 g0 t0 p1 c1 g1 t1 sum=0 n=0 end
+  read -r p0 <$rapl/energy_uj; read -r c0 <$rapl:0/energy_uj; read -r g0 <$rapl:1/energy_uj
+  t0=$(date +%s.%N)
+  end=$(( $(date +%s) + span ))
+  while (( $(date +%s) < end )); do
+    sum=$(( sum + $(<"$bat/power_now") )); n=$(( n + 1 ))
+    sleep 0.5
+  done
+  read -r p1 <$rapl/energy_uj; read -r c1 <$rapl:0/energy_uj; read -r g1 <$rapl:1/energy_uj
+  t1=$(date +%s.%N)
+  awk -v name="$1" -v arm="$2" -v s="$sum" -v n="$n" -v t="$(echo "$t1 - $t0" | bc)" \
+      -v p="$((p1 - p0))" -v c="$((c1 - c0))" -v g="$((g1 - g0))" \
+      'BEGIN { printf "%s,%s,%.3f,%.3f,%.3f,%.3f\n", name, arm, s / n / 1e6, p / 1e6 / t, c / 1e6 / t, g / 1e6 / t }' | tee -a "$log"
+}
+
+trial() {
+  local name=$1 on=$2 off=$3 round
+  for round in 1 2; do
+    measure "$name" base
+    eval "$on"
+    measure "$name" test
+    eval "$off"
+  done
+}
+
+for shade in black:0 grey:50 white:100; do
+  magick -size 2880x1800 "xc:gray(${shade#*:}%)" "$work/${shade%:*}.png"
+done
+head -c 1500M /dev/urandom >"$work/fill.bin"
+
+systemctl --user stop ambient-display.service
+: >"$awake"; qs ipc call stayawake refresh >/dev/null 2>&1
+brightnessctl -q -d asus::kbd_backlight s 0
+as-root iw dev wlo1 set power_save off
+home_ws=$(hyprctl activeworkspace -j | jq -r .id)
+mpv --really-quiet --no-audio --no-osc --no-input-default-bindings --fs --image-display-duration=inf --input-ipc-server="$ipc" "$work/black.png" &
+sleep 4
+dark_ws=$(hyprctl activeworkspace -j | jq -r .id)
+empty_ws=$(hyprctl workspaces -j | jq -r '[.[].id] as $used | [range(1;10)] - $used | .[0]')
+echo "name,arm,battery_w,package_w,cores_w,graphics_w" >"$log"
+echo "# level $level home $home_ws dark $dark_ws empty $empty_ws" >>"$log"
+
+trial wifi_power_save 'as-root iw dev wlo1 set power_save on' 'as-root iw dev wlo1 set power_save off'
+trial wifi_off 'nmcli radio wifi off' 'nmcli radio wifi on; sleep 8'
+trial bluetooth_off 'bluetoothctl power off >/dev/null; rfkill block bluetooth' 'rfkill unblock bluetooth; bluetoothctl power on >/dev/null; sleep 4'
+for step in 1 2 3; do
+  trial keys_light_$step "brightnessctl -q -d asus::kbd_backlight s $step" 'brightnessctl -q -d asus::kbd_backlight s 0'
+done
+trial webcam 'ffmpeg -loglevel quiet -f v4l2 -i /dev/video0 -c copy -f null - & cam=$!' 'kill $cam'
+trial speaker_awake 'pacat --playback /dev/zero & amp=$!' 'kill $amp'
+trial disk_write 'dd if=$work/fill.bin of=$work/write.bin bs=4M oflag=direct status=none & disk=$!' 'kill $disk 2>/dev/null; wait $disk 2>/dev/null; rm -f $work/write.bin'
+trial one_core_busy 'sh -c "while :; do :; done" & spin=$!' 'kill $spin'
+trial refresh_60 "bright $level 2880x1800@60" "bright $level"
+trial screen_off 'hyprctl dispatch "hl.dsp.dpms({action=\"off\"})" >/dev/null' 'hyprctl dispatch "hl.dsp.dpms({action=\"on\"})" >/dev/null'
+for l in 0.10 0.30 0.66 1.00; do
+  trial white_at_$l "bright $l; show white" "show black; bright $level"
+done
+trial grey_at_0.66 'show grey' 'show black'
+trial desktop_at_0.66 "workspace $empty_ws" "workspace $dark_ws"
+trial own_desktop "workspace $home_ws" "workspace $dark_ws"
+echo "# done" >>"$log"
