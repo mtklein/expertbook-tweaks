@@ -20,6 +20,9 @@ def ensure(event, command, **extra):
 
 ensure("UserPromptSubmit", "$HOME/.local/bin/speak-replies context")
 ensure("Stop", "$HOME/.local/bin/speak-replies say", **{"async": True})
+ensure("UserPromptSubmit", "$HOME/.local/bin/claude-busy on", **{"async": True})
+ensure("Stop", "$HOME/.local/bin/claude-busy off", **{"async": True})
+ensure("SessionEnd", "$HOME/.local/bin/claude-busy off", **{"async": True})
 settings_file.write_text(json.dumps(settings, indent=2) + "\n")
 
 keys_file = claude / "keybindings.json"

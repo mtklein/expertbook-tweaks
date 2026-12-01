@@ -1,0 +1,7 @@
+#!/bin/sh
+flag="${XDG_RUNTIME_DIR:-/tmp}/claude-busy"
+case "${1:-}" in
+  on) : >"$flag" ;;
+  off) rm -f "$flag" ;;
+  *) echo "usage: claude-busy on | off" >&2; exit 2 ;;
+esac
