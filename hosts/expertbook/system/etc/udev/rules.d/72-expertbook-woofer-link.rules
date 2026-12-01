@@ -1,0 +1,1 @@
+ACTION=="add", SUBSYSTEM=="soundwire", KERNEL=="sdw-master-0-2", ATTR{power/control}="on"
