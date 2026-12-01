@@ -48,6 +48,8 @@ Variants {
     readonly property bool strip: rightPart.width > 0 || middlePart.width > 0 || (leftShown && leftPart.width > 0)
     onStripChanged: Quickshell.execDetached(["hyprctl", "eval", "bar_strip('" + modelData.name + "', " + (strip ? "true" : "false") + ")"])
     Component.onCompleted: Quickshell.execDetached(["hyprctl", "eval", "bar_strip('" + modelData.name + "', " + (strip ? "true" : "false") + ")"])
+    readonly property int reach: Math.ceil(rightPart.width)
+    onReachChanged: Quickshell.execDetached(["hyprctl", "eval", "bar_reach('" + modelData.name + "', " + reach + ")"])
     mask: Region {
       item: leftZone
       Region { item: rightPart }

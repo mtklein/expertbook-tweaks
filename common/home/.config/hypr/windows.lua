@@ -96,8 +96,18 @@ local function comfortable(window)
 end
 
 local STRIPS = (os.getenv("XDG_RUNTIME_DIR") or "/tmp") .. "/bar-strips"
+local REACH = (os.getenv("XDG_RUNTIME_DIR") or "/tmp") .. "/bar-reach"
 local fitted = {}
 local bare = {}
+local reach = {}
+do
+  local f = io.open(REACH)
+  for line in f and f:lines() or function() end do
+    local name, width = line:match("^(%S+) (%d+)$")
+    if name then reach[name] = tonumber(width) end
+  end
+  if f then f:close() end
+end
 do
   local f = io.open(STRIPS)
   for name in f and f:lines() or function() end do bare[name] = true end
@@ -113,13 +123,15 @@ local function fit_screens()
     if monitor.transform % 2 == 1 then width, height = height, width end
     local wide = math.min(width - 20, math.floor(height * o.console_share) * o.console_box)
     local side = math.max(10, math.floor((width - wide) / 2))
+    local right = math.max(side, math.min((reach[monitor.name] or 0) + 10, width - wide - 10))
+    local left = math.max(10, width - wide - right)
     local top = (AROUND_BAR or bare[monitor.name]) and 10 or 36
-    local key = side .. " " .. top
+    local key = left .. " " .. right .. " " .. top
     if fitted[monitor.name] ~= key then
       fitted[monitor.name] = key
       changed = true
       hl.workspace_rule({ workspace = "m[" .. monitor.name .. "] s[false]", gaps_out = { top = top, right = 10, bottom = 10, left = 10 } })
-      hl.workspace_rule({ workspace = "m[" .. monitor.name .. "] s[false] w[tv1]", gaps_out = { top = top, right = side, bottom = 10, left = side } })
+      hl.workspace_rule({ workspace = "m[" .. monitor.name .. "] s[false] w[tv1]", gaps_out = { top = top, right = right, bottom = 10, left = left } })
     end
   end
   if changed then hl.exec_scheduled_prop_refresh_immediately() end
@@ -130,6 +142,17 @@ function bar_strip(name, shown)
   local f = io.open(STRIPS, "w")
   if f then
     for monitor in pairs(bare) do f:write(monitor, "\n") end
+    f:close()
+  end
+  fit_screens()
+end
+
+function bar_reach(name, width)
+  if width <= (reach[name] or 0) then return end
+  reach[name] = width
+  local f = io.open(REACH, "w")
+  if f then
+    for monitor, wide in pairs(reach) do f:write(monitor, " ", wide, "\n") end
     f:close()
   end
   fit_screens()
