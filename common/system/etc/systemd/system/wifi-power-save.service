@@ -1,0 +1,6 @@
+[Unit]
+Description=Apply the wanted Wi-Fi power save state
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /usr/local/share/expertbook-tweaks/wifi-power-save

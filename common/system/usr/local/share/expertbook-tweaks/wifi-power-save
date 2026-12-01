@@ -1,0 +1,8 @@
+#!/bin/sh
+want=on
+[ "$(cat /run/wifi-power-save/want 2>/dev/null)" = off ] && want=off
+for dev in /sys/class/net/*/wireless; do
+  [ -e "$dev" ] || continue
+  dev=${dev%/wireless}
+  iw dev "${dev##*/}" set power_save "$want"
+done
