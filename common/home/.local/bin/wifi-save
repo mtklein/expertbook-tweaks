@@ -1,23 +1,15 @@
 #!/bin/sh
 state=$HOME/.local/state/wifi-power-save-off
-holds=$XDG_RUNTIME_DIR/wifi-save-holds
 want=/run/wifi-power-save/want
-mkdir -p "$holds"
 case "${1:-}" in
   on) rm -f "$state" ;;
   off) : >"$state" ;;
   toggle) if [ -e "$state" ]; then rm -f "$state"; else : >"$state"; fi ;;
-  hold) : >"$holds/$2" ;;
-  release) rm -f "$holds/$2" ;;
   apply|status) ;;
-  *) echo "usage: wifi-save on | off | toggle | hold NAME | release NAME | apply | status" >&2; exit 2 ;;
+  *) echo "usage: wifi-save on | off | toggle | apply | status" >&2; exit 2 ;;
 esac
-held=$(ls "$holds" | head -1)
-if [ -e "$state" ]; then now="off"
-elif [ -n "$held" ]; then now="off for $held"
-else now="on"
-fi
+now=on
+[ -e "$state" ] && now=off
 [ "$1" = status ] && { echo "$now"; exit 0; }
-[ "$now" = on ] && wanted=on || wanted=off
-[ "$(cat "$want" 2>/dev/null)" = "$wanted" ] || echo "$wanted" >"$want"
+[ "$(cat "$want" 2>/dev/null)" = "$now" ] || echo "$now" >"$want"
 echo "$now" >"$XDG_RUNTIME_DIR/wifi-save"
