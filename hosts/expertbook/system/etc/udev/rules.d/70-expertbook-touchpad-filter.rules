@@ -1,0 +1,1 @@
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="ASCP1D80:00 093A:4F05 Touchpad", TAG+="uaccess"

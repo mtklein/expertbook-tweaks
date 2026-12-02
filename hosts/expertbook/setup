@@ -3,7 +3,8 @@ set -euo pipefail
 R=$1
 if [[ $2 == build ]]; then
   make -s -C "$R/ctm"
+  make -s -C "$R/touchpad-filter"
   exit
 fi
 systemctl --user daemon-reload
-systemctl --user enable --now ambient-display.service sdw-clash-recover.service tv-mode.service fn-keys.service keyboard-backlight-toggle.service lid-guard.service
+systemctl --user enable --now ambient-display.service sdw-clash-recover.service tv-mode.service fn-keys.service keyboard-backlight-toggle.service lid-guard.service touchpad-filter.service

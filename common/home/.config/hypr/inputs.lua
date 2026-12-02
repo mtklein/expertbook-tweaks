@@ -69,11 +69,13 @@ local function touchpad_scroll_curve()
   return string.format("%g %s", step, table.concat(points, " "))
 end
 
-hl.device({
-  name = "ascp1d80:00-093a:4f05-touchpad",
-  accel_profile = touchpad_curve(),
-  scroll_points = touchpad_scroll_curve(),
-})
+for _, name in ipairs({ "ascp1d80:00-093a:4f05-touchpad", "ascp1d80:00-093a:4f05-touchpad-filtered" }) do
+  hl.device({
+    name = name,
+    accel_profile = touchpad_curve(),
+    scroll_points = touchpad_scroll_curve(),
+  })
+end
 
 hl.device({
   name = "sony-interactive-entertainment-dualsense-wireless-controller-touchpad",
