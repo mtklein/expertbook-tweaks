@@ -1,0 +1,7 @@
+[ExpertBook B9406 touchpad pressure]
+MatchUdevType=touchpad
+MatchBus=i2c
+MatchVendor=0x093A
+MatchProduct=0x4F05
+AttrPressureRange=11:0
+AttrPalmPressureThreshold=1000

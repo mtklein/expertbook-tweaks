@@ -1,0 +1,12 @@
+#!/bin/sh
+file=/etc/libinput/local-overrides.quirks
+block=/usr/local/share/expertbook-tweaks/touchpad-pressure.quirks
+begin="# >>> expertbook-tweaks touchpad-pressure >>>"
+end="# <<< expertbook-tweaks touchpad-pressure <<<"
+mkdir -p /etc/libinput
+touch "$file"
+new=$(mktemp "$file.XXXXXX")
+sed -e "/^$begin\$/,/^$end\$/d" -e "/^# >>> asus-expertbook-linux touchpad-fix >>>\$/,/^# <<< asus-expertbook-linux touchpad-fix <<<\$/d" "$file" >"$new"
+{ echo "$begin"; cat "$block"; echo "$end"; } >>"$new"
+chmod 644 "$new"
+mv "$new" "$file"
