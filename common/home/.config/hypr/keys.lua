@@ -24,6 +24,7 @@ end
 
 o.bind("SUPER + SPACE", "Terminal", terminal)
 o.bind("SUPER + RETURN", "Browser", o.launch("chromium"))
+o.bind("SUPER + B", "Browser", o.launch("chromium"))
 o.bind("SUPER + SHIFT + code:201", "Menu", shell("menu"))
 
 o.bind("SUPER + W", "Close window", hl.dsp.window.close())
