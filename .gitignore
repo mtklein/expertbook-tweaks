@@ -10,4 +10,5 @@ common/system/usr/local/share/expertbook-tweaks/*.curves.json
 hosts/expertbook/home/.local/bin/clock-bridge
 hosts/expertbook/home/.local/lib/spa-0.2/aec/libspa-aec-longtail.so
 echo/test/*.wav
-touchpad-filter/touchpad-filter
+touchpad-bpf/vmlinux.h
+touchpad-bpf/*.bpf.o

@@ -16,3 +16,5 @@ systemctl enable rapl-sync.service lightbar-off.service fn-keys-on.service
 systemctl restart rapl-sync.service
 ufw allow in on tailscale0 to any port 22 proto tcp >/dev/null
 /bin/sh /usr/local/share/expertbook-tweaks/touchpad-pressure
+pacman -S --needed --noconfirm udev-hid-bpf bpf
+[[ -f $R/touchpad-bpf/0010-expertbook__touchpad-stray-taps.bpf.o ]] && udev-hid-bpf install --force "$R/touchpad-bpf/0010-expertbook__touchpad-stray-taps.bpf.o"
