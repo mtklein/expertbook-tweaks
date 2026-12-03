@@ -1,0 +1,6 @@
+[Unit]
+Description=Hold off idle sleep while Steam is downloading
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/steam-busy

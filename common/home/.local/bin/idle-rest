@@ -1,16 +1,15 @@
 #!/bin/sh
 flag="${XDG_RUNTIME_DIR:-/tmp}/idle-rest"
-busy="${XDG_RUNTIME_DIR:-/tmp}/claude-busy"
 case "${1:-}" in
   start)
     [ -e "$HOME/.local/state/stay-awake" ] && exit 0
-    if ! on-mains && ! [ -e "$busy" ]; then exec sleep-now; fi
+    if ! on-mains && ! busy any; then exec sleep-now; fi
     on-mains && qs ipc call lock lock
     : >"$flag"
     while [ -e "$flag" ]; do
       sleep 20
       [ -e "$flag" ] || exit 0
-      if ! on-mains && ! [ -e "$busy" ]; then rm -f "$flag"; exec sleep-now; fi
+      if ! on-mains && ! busy any; then rm -f "$flag"; exec sleep-now; fi
     done ;;
   stop) rm -f "$flag" ;;
   *) echo "usage: idle-rest start | stop" >&2; exit 2 ;;

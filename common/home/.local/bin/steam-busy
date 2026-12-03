@@ -1,0 +1,4 @@
+#!/bin/sh
+log=$HOME/.local/share/Steam/logs/content_log.txt
+tail -n 1 "$log" 2>/dev/null | grep -q "Current download rate: [0-9.]*[1-9]" && exec busy for steam 150
+exit 0

@@ -1,0 +1,14 @@
+#!/bin/sh
+dir="${XDG_RUNTIME_DIR:-/tmp}/busy"
+mkdir -p "$dir"
+case "${1:-}" in
+  on) : >"$dir/$2" ;;
+  off) rm -f "$dir/$2" ;;
+  for)
+    : >"$dir/$2"
+    systemctl --user stop "busy-$2.timer" 2>/dev/null
+    systemd-run --user --quiet --collect --unit "busy-$2" --on-active="$3" "$0" off "$2" ;;
+  list) ls "$dir" ;;
+  any) [ -n "$(ls "$dir")" ] ;;
+  *) echo "usage: busy on NAME | off NAME | for NAME SECONDS | list | any" >&2; exit 2 ;;
+esac
