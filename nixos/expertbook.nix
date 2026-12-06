@@ -116,7 +116,6 @@ in
       echo 0 >/sys/class/leds/asus::kbd_backlight/brightness
     '';
   };
-  services.pipewire.extraLadspaPackages = [ pkgs.deepfilternet ];
 
   services.udev.extraRules = ''
     ACTION=="add", SUBSYSTEM=="sound", KERNEL=="controlC*", KERNELS!="card*", RUN+="${pkgs.alsa-utils}/bin/alsactl restore $attr{device/number}"

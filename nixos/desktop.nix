@@ -307,7 +307,6 @@ in
     mangohud
     udiskie
     xdg-terminal-exec
-    deepfilternet
     tzupdate
     whois
     usbutils

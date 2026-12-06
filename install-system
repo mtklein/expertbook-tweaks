@@ -13,7 +13,6 @@ for root in "$1/common/system" "$2/system"; do
   done
 done
 chmod 755 /usr/lib/systemd/system-sleep/unmount-fuse /etc/NetworkManager/dispatcher.d/50-expertbook-wifi-power-save
-pacman -S --needed --noconfirm deepfilternet-ladspa
 systemctl daemon-reload
 systemctl enable --now sshd.service wifi-power-save.path
 systemctl reload sshd.service
