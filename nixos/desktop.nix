@@ -157,6 +157,7 @@ in
     });
   };
   services.hypridle.enable = true;
+  systemd.user.services.hypridle.environment.PATH = lib.mkForce null;
   xdg.portal = {
     enable = true;
     extraPortals = [ pkgs.xdg-desktop-portal-gtk ];
