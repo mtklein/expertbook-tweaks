@@ -37,8 +37,8 @@ in
   '';
   hardware.cpu.intel.updateMicrocode = true;
   nixpkgs.overlays = [
-    (final: prev: lib.optionalAttrs (lib.versionOlder prev.sof-firmware.version "2026.09.2") {
-      sof-firmware = prev.sof-firmware.overrideAttrs {
+    (final: prev: {
+      sof-firmware = if lib.versionAtLeast prev.sof-firmware.version "2026.09.2" then prev.sof-firmware else prev.sof-firmware.overrideAttrs {
         version = "2026.09.2";
         src = final.fetchurl {
           url = "https://github.com/thesofproject/sof-bin/releases/download/v2026.09.2/sof-bin-2026.09.2.tar.gz";
