@@ -1,0 +1,244 @@
+{ config, lib, pkgs, repo, host, ours, ... }:
+
+let
+  skipEtc = [
+    "pacman.d/"
+    "limine-entry-tool.d/"
+    "mkinitcpio.conf.d/"
+    "plymouth/"
+    "ssh/"
+    "systemd/zram-generator.conf.d/"
+    "systemd/system/"
+    "systemd/user/"
+    "udev/"
+  ];
+  executable = [ "NetworkManager/dispatcher.d/" ];
+  filesUnder = dir:
+    lib.flatten (lib.mapAttrsToList
+      (name: type:
+        if type == "directory" then map (f: "${name}/${f}") (filesUnder (dir + "/${name}"))
+        else [ name ])
+      (builtins.readDir dir));
+  etcFrom = root:
+    let
+      dir = root + "/etc";
+      wanted = f: !(lib.any (s: lib.hasPrefix s f) skipEtc);
+    in
+    lib.optionalAttrs (builtins.pathExists dir) (lib.listToAttrs (map
+      (f: lib.nameValuePair f ({ source = dir + "/${f}"; }
+        // lib.optionalAttrs (lib.any (s: lib.hasPrefix s f) executable) { mode = "0755"; }))
+      (lib.filter wanted (filesUnder dir))));
+in
+{
+  nix.settings = {
+    experimental-features = [ "nix-command" "flakes" ];
+    trusted-users = [ "root" "@wheel" ];
+    auto-optimise-store = true;
+  };
+  nix.gc = {
+    automatic = true;
+    dates = "weekly";
+    options = "--delete-older-than 30d";
+  };
+  nixpkgs.config.allowUnfree = true;
+
+  boot.kernelPackages = pkgs.linuxPackages_latest;
+  boot.loader.systemd-boot = {
+    enable = true;
+    configurationLimit = 10;
+  };
+  boot.loader.efi.canTouchEfiVariables = true;
+  boot.loader.timeout = 2;
+  boot.initrd.systemd.enable = true;
+  boot.plymouth = {
+    enable = true;
+    theme = "expertbook";
+    themePackages = [ ours.system-files ];
+  };
+  boot.consoleLogLevel = 0;
+  boot.initrd.verbose = false;
+  boot.kernelParams = [ "quiet" "splash" "loglevel=0" "rd.udev.log_level=0" "systemd.show_status=false" "vt.global_cursor_default=0" "zswap.enabled=0" ];
+  boot.kernelModules = [ "uinput" ];
+  hardware.enableRedistributableFirmware = true;
+
+  time.timeZone = lib.mkDefault "America/Chicago";
+  i18n.defaultLocale = "en_US.UTF-8";
+
+  users.groups.mtklein.gid = 1000;
+  users.users.mtklein = {
+    isNormalUser = true;
+    uid = 1000;
+    group = "mtklein";
+    extraGroups = [ "wheel" "networkmanager" "video" "audio" "input" "render" ];
+    hashedPasswordFile = "/etc/nixos-secrets/mtklein.hash";
+    openssh.authorizedKeys.keyFiles = [ ./authorized_keys ];
+  };
+
+  environment.etc = etcFrom (repo + "/common/system") // etcFrom (repo + "/hosts/${host}/system");
+  systemd.packages = [ ours.system-files ];
+  services.udev.packages = [ ours.system-files ];
+  systemd.services.wifi-power-save.overrideStrategy = "asDropin";
+  systemd.paths.wifi-power-save = {
+    overrideStrategy = "asDropin";
+    wantedBy = [ "multi-user.target" ];
+  };
+  systemd.user.services.bt-agent = {
+    overrideStrategy = "asDropin";
+    wantedBy = [ "default.target" ];
+  };
+  systemd.tmpfiles.rules = [
+    "d /usr/local 0755 root root -"
+    "d /usr/local/bin 0755 root root -"
+    "d /usr/local/share 0755 root root -"
+    "d /usr/local/share/expertbook-tweaks 0755 root root -"
+  ];
+
+  services.envfs.enable = true;
+  programs.nix-ld.enable = true;
+
+  services.getty.autologinUser = "mtklein";
+  services.getty.extraArgs = [ "--noclear" "--noissue" ];
+  programs.hyprland = {
+    enable = true;
+    withUWSM = true;
+    package = pkgs.hyprland.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ (map (f: repo + "/hyprland-patched/${f}")
+        (lib.filter (lib.hasSuffix ".patch") (lib.attrNames (builtins.readDir (repo + "/hyprland-patched")))));
+    });
+  };
+  xdg.portal = {
+    enable = true;
+    extraPortals = [ pkgs.xdg-desktop-portal-gtk ];
+  };
+  security.polkit.enable = true;
+  services.gnome.gnome-keyring.enable = true;
+  services.gvfs.enable = true;
+  services.udisks2.enable = true;
+  services.dbus.packages = [ pkgs.gcr ];
+
+  networking.networkmanager = {
+    enable = true;
+    wifi.powersave = true;
+  };
+  services.resolved.enable = true;
+  services.avahi = {
+    enable = true;
+    nssmdns4 = true;
+    settings.publish = {
+      disable-publishing = false;
+      publish-addresses = true;
+    };
+  };
+  services.openssh = {
+    enable = true;
+    settings = {
+      PasswordAuthentication = false;
+      KbdInteractiveAuthentication = false;
+    };
+  };
+  services.tailscale.enable = true;
+  networking.firewall = {
+    enable = true;
+    trustedInterfaces = [ "tailscale0" ];
+    allowedTCPPorts = [ 22 ];
+    allowedUDPPorts = [ 5353 ];
+  };
+
+  security.rtkit.enable = true;
+  services.pipewire = {
+    enable = true;
+    alsa.enable = true;
+    alsa.support32Bit = true;
+    pulse.enable = true;
+    jack.enable = true;
+    wireplumber.enable = true;
+  };
+  hardware.bluetooth.enable = true;
+  services.power-profiles-daemon.enable = true;
+  services.upower.enable = true;
+  services.fwupd.enable = true;
+  zramSwap = {
+    enable = true;
+    memoryPercent = 100;
+    algorithm = "zstd";
+    priority = 100;
+  };
+  systemd.oomd.enable = true;
+  services.locate = {
+    enable = true;
+    package = pkgs.plocate;
+  };
+
+  hardware.graphics = {
+    enable = true;
+    enable32Bit = true;
+  };
+  programs.steam.enable = true;
+  services.flatpak.enable = true;
+  programs.dconf.enable = true;
+
+  fonts.packages = with pkgs; [
+    dejavu_fonts
+    nerd-fonts.dejavu-sans-mono
+    noto-fonts
+    noto-fonts-cjk-sans
+    noto-fonts-color-emoji
+    font-awesome
+    terminus_font
+  ];
+
+  environment.systemPackages = with pkgs; [
+    ours.deep-wallpaper
+    ours.system-files
+    quickshell
+    hypridle
+    hyprsunset
+    foot
+    chromium
+    mpv
+    imv
+    nautilus
+    sushi
+    ffmpegthumbnailer
+    grim
+    wl-clipboard
+    wtype
+    brightnessctl
+    pamixer
+    pulseaudio
+    alsa-utils
+    socat
+    jq
+    git
+    gh
+    vim
+    btop
+    fd
+    ripgrep
+    rsync
+    unzip
+    zip
+    _7zz
+    imagemagick
+    inotify-tools
+    inxi
+    iw
+    libinput
+    android-tools
+    bluez-tools
+    efibootmgr
+    exfatprogs
+    dosfstools
+    btrfs-progs
+    mangohud
+    udiskie
+    xdg-terminal-exec
+    deepfilternet
+    tzupdate
+    whois
+    usbutils
+    pciutils
+    (python3.withPackages (p: with p; [ numpy scipy pillow pygobject3 ]))
+    gnupg
+  ];
+}
