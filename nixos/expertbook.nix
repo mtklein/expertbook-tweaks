@@ -147,9 +147,9 @@ in
 
   systemd.services.alsa-state = {
     description = "Save and restore the sound card's settings and mute light links";
-    wantedBy = [ "multi-user.target" ];
+    wantedBy = [ "sound.target" ];
+    after = [ "sound.target" ];
     restartIfChanged = false;
-    unitConfig.ConditionPathExistsGlob = "/dev/snd/control*";
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
