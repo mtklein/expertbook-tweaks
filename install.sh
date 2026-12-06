@@ -49,11 +49,7 @@ for root in "$R/common/home" "$H/home"; do
   (cd "$root" && find . "${skip[@]}" -type f -print) | while read -r f; do link "$root" "${f#./}"; done
 done
 
-if [[ -n $nixos ]]; then
-  mkdir -p ~/piper ~/.local/bin
-  ln -sfn /etc/expertbook/piper-venv ~/piper/venv
-  for f in /etc/expertbook/bin/*; do ln -sfn "$f" ~/.local/bin/"$(basename "$f")"; done
-elif [[ ! -x ~/piper/venv/bin/piper ]]; then
+if [[ -z $nixos && ! -x ~/piper/venv/bin/piper ]]; then
   python3 -m venv ~/piper/venv
   ~/piper/venv/bin/pip install --quiet piper-tts
 fi

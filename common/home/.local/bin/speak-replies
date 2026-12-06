@@ -14,7 +14,8 @@ PID = RUNTIME / "speak-replies.pid"
 DICTATED = RUNTIME / "speak-replies.dictated"
 SPOKEN = RUNTIME / "speak-replies.spoken"
 PIPER = HOME / "piper"
-PYTHON = PIPER / "venv/bin/python"
+VENV = Path("/etc/expertbook/piper-venv") if Path("/etc/expertbook/piper-venv").exists() else PIPER / "venv"
+PYTHON = VENV / "bin/python"
 VOICE = PIPER / "voices/en_GB-semaine-medium.onnx"
 MAIN, QUOTE = 0, 1
 PACE = {MAIN: 0.87, QUOTE: 1.0}
@@ -196,7 +197,7 @@ def main():
             os.environ["SPEAK_REPLIES_MESSAGE"] = told.get("last_assistant_message") or ""
         if subprocess.run(["dictation-key", "recording"]).returncode == 0:
             return
-        if os.path.realpath(sys.prefix) != os.path.realpath(PIPER / "venv"):
+        if os.path.realpath(sys.prefix) != os.path.realpath(VENV):
             os.execv(PYTHON, [str(PYTHON), __file__, *sys.argv[1:]])
         if len(sys.argv) > 2:
             message = " ".join(sys.argv[2:])

@@ -9,7 +9,7 @@ root=/mnt/nixos
 
 mkdir -p $top
 mountpoint -q $top || mount -o subvolid=5 "$dev" $top
-for v in @nixos @nix @nixos-home; do
+for v in @nixos @nix; do
   [ -d "$top/$v" ] || btrfs subvolume create "$top/$v"
 done
 
@@ -17,7 +17,7 @@ mkdir -p $root
 mountpoint -q $root || mount -o subvol=@nixos,compress=zstd:3 "$dev" $root
 mkdir -p $root/nix $root/home $root/boot
 mountpoint -q $root/nix || mount -o subvol=@nix,compress=zstd:3 "$dev" $root/nix
-mountpoint -q $root/home || mount -o subvol=@nixos-home,compress=zstd:3 "$dev" $root/home
+mountpoint -q $root/home || mount -o subvol=@home,compress=zstd:3 "$dev" $root/home
 mountpoint -q $root/boot || mount "$esp" $root/boot
 
 mkdir -p $root/etc/nixos-secrets $root/etc/ssh $root/etc/NetworkManager/system-connections $root/var/lib
@@ -30,17 +30,6 @@ cp -a /etc/NetworkManager/system-connections/. $root/etc/NetworkManager/system-c
 for d in tailscale bluetooth; do
   [ -d /var/lib/$d ] && cp -a /var/lib/$d $root/var/lib/
 done
-
-home=$root/home/$user
-mkdir -p $home
-for p in .ssh .claude .claude.json .gitconfig piper/voices; do
-  [ -e "/home/$user/$p" ] || continue
-  mkdir -p "$home/$(dirname "$p")"
-  cp -a "/home/$user/$p" "$home/$p"
-done
-[ -d $home/expertbook-tweaks ] || git clone -q "/home/$user/expertbook-tweaks" $home/expertbook-tweaks
-git -C $home/expertbook-tweaks remote set-url origin "$(git -C "/home/$user/expertbook-tweaks" remote get-url origin)"
-chown -R 1000:1000 $home
 
 nix --extra-experimental-features "nix-command flakes" shell nixpkgs#nixos-install-tools --command \
   nixos-install --root $root --system "$system" --no-root-passwd --no-channel-copy
