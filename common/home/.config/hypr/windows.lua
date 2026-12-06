@@ -236,15 +236,3 @@ function toggle_tiling(pinned)
   if pinned then hl.dispatch(hl.dsp.window.pin({ action = "set" })) end
 end
 
-function cycle_window_mode()
-  local window = hl.get_active_window()
-  if not window then return end
-  if window.fullscreen and window.fullscreen > 0 then
-    hl.dispatch(hl.dsp.window.fullscreen({ action = "unset" }))
-    hl.dispatch(hl.dsp.window.float({ action = "unset" }))
-  elseif window.floating then
-    hl.dispatch(hl.dsp.window.fullscreen({ mode = "fullscreen", action = "set" }))
-  else
-    hl.dispatch(hl.dsp.window.float({ action = "set" }))
-  end
-end
