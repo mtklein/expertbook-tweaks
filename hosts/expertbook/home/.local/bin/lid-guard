@@ -68,6 +68,10 @@ def other_screen():
     return any(not m.get("name", "").startswith("eDP") for m in hypr("monitors"))
 
 
+def on_mains():
+    return subprocess.run(["on-mains"]).returncode == 0
+
+
 def lid_closed():
     return any("closed" in read(p) for p in glob.glob("/proc/acpi/button/lid/*/state"))
 
@@ -75,6 +79,7 @@ def lid_closed():
 def status():
     found = controls()
     print("controls:", ", ".join(found) if found else "none")
+    print("mains power:", "yes" if on_mains() else "no")
     print("another screen:", "yes" if other_screen() else "no")
     print("lid closed keeps it awake:", "yes" if os.path.exists(FLAG) else "no")
     return 0
@@ -85,7 +90,7 @@ def main():
         return status()
     events = socket.socket(socket.AF_UNIX)
     events.connect(os.path.join(os.environ["XDG_RUNTIME_DIR"], "hypr", os.environ["HYPRLAND_INSTANCE_SIGNATURE"], ".socket2.sock"))
-    udev = subprocess.Popen(["udevadm", "monitor", "--udev", "--subsystem-match=input"], stdout=subprocess.PIPE)
+    udev = subprocess.Popen(["udevadm", "monitor", "--udev", "--subsystem-match=input", "--subsystem-match=power_supply"], stdout=subprocess.PIPE)
     holder = None
     due = time.monotonic()
     while True:
@@ -104,11 +109,11 @@ def main():
         if due is None or time.monotonic() < due:
             continue
         due = None
-        wanted = bool(controls()) and other_screen()
+        wanted = other_screen() and (on_mains() or bool(controls()))
         held = holder is not None and holder.poll() is None
         if wanted and not held:
             holder = subprocess.Popen(["systemd-inhibit", "--what=handle-lid-switch", "--who=lid-guard",
-                                       "--why=A keyboard or controller and another screen are attached", "--mode=block", "sleep", "infinity"],
+                                       "--why=Another screen is attached, with power or a keyboard or controller", "--mode=block", "sleep", "infinity"],
                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             open(FLAG, "w").close()
             print("lid closed keeps it awake", file=sys.stderr, flush=True)

@@ -1,5 +1,5 @@
 [Unit]
-Description=Keep the laptop awake with the lid closed while a keyboard or controller and another screen are attached
+Description=Keep the laptop awake with the lid closed while another screen is attached, with power or a keyboard or controller
 PartOf=graphical-session.target
 After=graphical-session.target
 
