@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ pkgs, repo, ... }:
 
 let
   disk = "/dev/disk/by-uuid/99b5adf1-1f85-4030-9473-31d0be8f840a";
@@ -33,11 +33,13 @@ in
   systemd.services.fan-curve = {
     overrideStrategy = "asDropin";
     wantedBy = [ "multi-user.target" ];
+    restartTriggers = [ (repo + "/hosts/winmini/system/usr/local/bin/fan-curve") ];
     serviceConfig.ExecStart = [ "" "${pkgs.python3}/bin/python3 /usr/local/bin/fan-curve" ];
   };
   systemd.services.power-cap = {
     overrideStrategy = "asDropin";
     wantedBy = [ "graphical.target" ];
+    restartTriggers = [ (repo + "/hosts/winmini/system/usr/local/bin/power-cap") ];
     path = [ pkgs.ryzenadj pkgs.power-profiles-daemon pkgs.coreutils ];
   };
 

@@ -28,6 +28,12 @@ let
       (f: lib.nameValuePair f ({ source = dir + "/${f}"; }
         // lib.optionalAttrs (lib.any (s: lib.hasPrefix s f) executable) { mode = "0755"; }))
       (lib.filter wanted (filesUnder dir))));
+  localFrom = root:
+    let
+      dir = root + "/usr/local";
+    in
+    lib.optionals (builtins.pathExists dir)
+      (map (f: "L+ /usr/local/${f} - - - - ${dir + "/${f}"}") (filesUnder dir));
 in
 {
   nix.settings = {
@@ -117,7 +123,7 @@ in
     "d /usr/local/bin 0755 root root -"
     "d /usr/local/share 0755 root root -"
     "d /usr/local/share/expertbook-tweaks 0755 root root -"
-  ];
+  ] ++ localFrom (repo + "/common/system") ++ localFrom (repo + "/hosts/${host}/system");
 
   services.envfs = {
     enable = true;
@@ -210,6 +216,24 @@ in
   };
   programs.steam.enable = true;
   services.flatpak.enable = true;
+  systemd.user.services.flatpak-update = {
+    description = "Update Flatpak apps";
+    startLimitBurst = 3;
+    startLimitIntervalSec = 6 * 60 * 60;
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "${pkgs.flatpak}/bin/flatpak update --user --noninteractive --assumeyes";
+      Restart = "on-failure";
+      RestartSec = "10min";
+    };
+  };
+  systemd.user.timers.flatpak-update = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnCalendar = "05:10";
+      Persistent = true;
+    };
+  };
   programs.dconf.enable = true;
 
   fonts.packages = with pkgs; [

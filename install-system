@@ -1,15 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 if [[ -e /etc/NIXOS ]]; then
-  for root in "$1/common/system" "$2/system"; do
-    [[ -d $root/usr/local ]] || continue
-    cd "$root"
-    find usr/local -type f | while read -r f; do
-      mode=644
-      [[ -x $f || $f == usr/local/bin/* ]] && mode=755
-      install -Dm$mode "$f" "/$f" && echo "installed /$f"
-    done
-  done
+  share=usr/local/share/expertbook-tweaks
+  install -Dm644 -t "/$share" "$1/common/system/$share"/*.{f16,curves.json}
   exit 0
 fi
 for root in "$1/common/system" "$2/system"; do
