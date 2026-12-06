@@ -81,7 +81,10 @@ in
   };
   systemd.packages = [ ours.system-files ];
   services.udev.packages = [ ours.system-files ];
-  systemd.services.wifi-power-save.overrideStrategy = "asDropin";
+  systemd.services.wifi-power-save = {
+    overrideStrategy = "asDropin";
+    path = [ pkgs.iw pkgs.coreutils ];
+  };
   systemd.paths.wifi-power-save = {
     overrideStrategy = "asDropin";
     wantedBy = [ "multi-user.target" ];
@@ -97,7 +100,14 @@ in
     "d /usr/local/share/expertbook-tweaks 0755 root root -"
   ];
 
-  services.envfs.enable = true;
+  services.envfs = {
+    enable = true;
+    extraFallbackPathCommands = ''
+      for f in ${config.system.path}/bin/*; do
+        [ -e "$out/$(basename "$f")" ] || ln -s "$f" "$out/"
+      done
+    '';
+  };
   programs.nix-ld.enable = true;
 
   services.getty.autologinUser = "mtklein";
@@ -115,6 +125,12 @@ in
     extraPortals = [ pkgs.xdg-desktop-portal-gtk ];
   };
   security.polkit.enable = true;
+  security.sudo.extraRules = [
+    {
+      users = [ "mtklein" ];
+      commands = [ { command = "ALL"; options = [ "NOPASSWD" ]; } ];
+    }
+  ];
   services.gnome.gnome-keyring.enable = true;
   services.gvfs.enable = true;
   services.udisks2.enable = true;
@@ -242,5 +258,7 @@ in
     pciutils
     (python3.withPackages (p: with p; [ numpy scipy pillow pygobject3 ]))
     gnupg
+    adwaita-icon-theme
   ];
+  environment.sessionVariables.XCURSOR_THEME = "Adwaita";
 }

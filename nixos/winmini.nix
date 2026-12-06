@@ -13,6 +13,7 @@ in
 
   boot.initrd.availableKernelModules = [ "nvme" "xhci_pci" "thunderbolt" "usbhid" "usb_storage" "sd_mod" "sdhci_pci" ];
   boot.kernelModules = [ "kvm-amd" ];
+  boot.initrd.kernelModules = [ "amdgpu" ];
   hardware.cpu.amd.updateMicrocode = true;
 
   boot.initrd.luks.devices.root = {
