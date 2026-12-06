@@ -109,6 +109,7 @@ in
   services.pipewire.extraLadspaPackages = [ pkgs.deepfilternet ];
 
   services.udev.extraRules = ''
+    ACTION=="add", SUBSYSTEM=="sound", KERNEL=="controlC*", KERNELS!="card*", RUN+="${pkgs.alsa-utils}/bin/alsactl restore $attr{device/number}"
     ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x8086", ATTR{device}=="0xe445", ATTR{power/control}="on"
     ACTION=="add|bind", SUBSYSTEM=="hid", ENV{MODALIAS}=="hid:b0018g0004v0000093Ap00004F05", RUN+="${ours.udev-hid-bpf}/bin/udev-hid-bpf add $sys$devpath ${ours.touchpad-bpf}/lib/firmware/hid/bpf/0010-expertbook__touchpad-stray-taps.bpf.o"
   '';
@@ -133,6 +134,19 @@ in
   });
   environment.sessionVariables.TEXTDOMAINDIR = "${ours.fprintd-prompts}/share/locale";
 
+  systemd.services.alsa-state = {
+    description = "Save and restore the sound card's settings and mute light links";
+    wantedBy = [ "multi-user.target" ];
+    restartIfChanged = false;
+    unitConfig.ConditionPathExistsGlob = "/dev/snd/control*";
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      StateDirectory = "alsa";
+      ExecStart = "-${pkgs.alsa-utils}/bin/alsactl restore";
+      ExecStop = "-${pkgs.alsa-utils}/bin/alsactl store";
+    };
+  };
   systemd.services.rapl-sync = {
     overrideStrategy = "asDropin";
     wantedBy = [ "multi-user.target" ];
