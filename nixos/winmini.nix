@@ -33,6 +33,7 @@ in
   systemd.services.fan-curve = {
     overrideStrategy = "asDropin";
     wantedBy = [ "multi-user.target" ];
+    serviceConfig.ExecStart = [ "" "${pkgs.python3}/bin/python3 /usr/local/bin/fan-curve" ];
   };
   systemd.services.power-cap = {
     overrideStrategy = "asDropin";
