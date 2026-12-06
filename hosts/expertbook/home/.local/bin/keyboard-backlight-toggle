@@ -5,10 +5,7 @@ import select
 import subprocess
 
 LED = "asus::kbd_backlight"
-changed = f"/sys/class/leds/{LED}/brightness_hw_changed"
-if not os.path.exists(changed):
-    changed = f"/sys/class/leds/{LED}/brightness"
-fd = os.open(changed, os.O_RDONLY)
+fd = os.open(f"/sys/class/leds/{LED}/brightness_hw_changed", os.O_RDONLY)
 poll = select.poll()
 poll.register(fd, select.POLLPRI | select.POLLERR)
 

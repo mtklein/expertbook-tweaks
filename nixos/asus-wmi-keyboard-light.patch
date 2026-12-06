@@ -1,10 +1,49 @@
 --- a/drivers/platform/x86/asus-wmi.c
 +++ b/drivers/platform/x86/asus-wmi.c
-@@ -1803,6 +1803,7 @@
+@@ -1765,6 +1765,25 @@
+ 
+ static void do_kbd_led_set(struct led_classdev *led_cdev, int value);
+ 
++#ifndef CONFIG_LEDS_BRIGHTNESS_HW_CHANGED
++static int kbd_hw_changed = -1;
++
++static ssize_t brightness_hw_changed_show(struct device *dev,
++					  struct device_attribute *attr, char *buf)
++{
++	int value = READ_ONCE(kbd_hw_changed);
++
++	return value < 0 ? -ENODATA : sysfs_emit(buf, "%d\n", value);
++}
++static DEVICE_ATTR_RO(brightness_hw_changed);
++
++static struct attribute *kbd_hw_changed_attrs[] = {
++	&dev_attr_brightness_hw_changed.attr,
++	NULL
++};
++ATTRIBUTE_GROUPS(kbd_hw_changed);
++#endif
++
+ static void kbd_led_update_all(struct work_struct *work)
+ {
+ 	struct asus_wmi *asus;
+@@ -1803,6 +1822,10 @@
  		scoped_guard(spinlock_irqsave, &asus_ref.lock)
  			asus->kbd_led_notify = false;
  		led_classdev_notify_brightness_hw_changed(&asus->kbd_led, value);
-+		sysfs_notify(&asus->kbd_led.dev->kobj, NULL, "brightness");
++#ifndef CONFIG_LEDS_BRIGHTNESS_HW_CHANGED
++		WRITE_ONCE(kbd_hw_changed, value);
++		sysfs_notify(&asus->kbd_led.dev->kobj, NULL, "brightness_hw_changed");
++#endif
  	}
  }
  
+@@ -2144,6 +2167,9 @@
+ 
+ 	asus->kbd_led.name = "asus::kbd_backlight";
+ 	asus->kbd_led.flags = LED_BRIGHT_HW_CHANGED;
++#ifndef CONFIG_LEDS_BRIGHTNESS_HW_CHANGED
++	asus->kbd_led.groups = kbd_hw_changed_groups;
++#endif
+ 	asus->kbd_led.brightness_set_blocking = kbd_led_set;
+ 	asus->kbd_led.brightness_get = kbd_led_get;
+ 	asus->kbd_led.max_brightness = ASUS_EV_MAX_BRIGHTNESS;
