@@ -103,6 +103,7 @@ in
     overrideStrategy = "asDropin";
     path = [ pkgs.iw pkgs.coreutils ];
   };
+  systemd.services.NetworkManager-dispatcher.path = [ pkgs.iw ];
   systemd.paths.wifi-power-save = {
     overrideStrategy = "asDropin";
     wantedBy = [ "multi-user.target" ];
