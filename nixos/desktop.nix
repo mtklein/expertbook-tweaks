@@ -74,10 +74,10 @@ in
 
   environment.etc = etcFrom (repo + "/common/system") // etcFrom (repo + "/hosts/${host}/system") // {
     "expertbook/piper-venv".source = pkgs.python3.withPackages (p: [ (p.toPythonModule pkgs.piper-tts) ]);
-    "expertbook/bin".source = pkgs.symlinkJoin {
+    "expertbook/bin".source = "${pkgs.symlinkJoin {
       name = "expertbook-bin";
       paths = [ ours.deep-wallpaper ];
-    };
+    }}/bin";
   };
   systemd.packages = [ ours.system-files ];
   services.udev.packages = [ ours.system-files ];
