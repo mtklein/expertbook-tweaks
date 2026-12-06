@@ -60,7 +60,7 @@ done
 "$R/tools/claude-settings"
 
 systemctl --user daemon-reload
-systemctl --user enable --now $([[ -z $nixos ]] && echo hypridle.service) shell.service screen-audio.service deep-wallpaper.service charge-limit.service
+systemctl --user enable --now $([[ -z $nixos ]] && echo hypridle.service) shell.service screen-audio.service deep-wallpaper.service charge-limit.service sun-times.timer steam-busy.path
 [[ -x $H/setup ]] && "$H/setup" "$R" enable
 
 if [[ ${1:-} == --system ]]; then

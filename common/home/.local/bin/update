@@ -41,6 +41,22 @@ rebuild() {
   fi
 }
 
+if [[ -e /etc/NIXOS ]]; then
+  before=$(readlink -f /run/current-system)
+  if [[ ${1:-} != --check ]]; then
+    [[ -z $(git -C "$repo" status --porcelain --untracked-files=no) ]] || note "uncommitted changes in $repo are not part of the update"
+    say "Updating"
+    sudo systemctl start --verbose nixos-upgrade.service
+    say "Changed"
+    nix store diff-closures "$before" /run/current-system
+  fi
+  [[ $(systemctl show -P Result nixos-upgrade.service) == success ]] || note "the last update failed, so the system is unchanged: journalctl -u nixos-upgrade"
+  reason=$(reboot-needed) && note "$reason: reboot"
+  systemctl list-timers --no-pager nixos-upgrade.timer
+  report
+  exit 0
+fi
+
 say "Pending updates"
 pending=$(checkupdates)
 if [[ -z $pending ]]; then

@@ -41,6 +41,24 @@ in
     options = "--delete-older-than 30d";
   };
   nixpkgs.config.allowUnfree = true;
+  system.autoUpgrade = {
+    enable = true;
+    flake = "'git+file:///home/mtklein/expertbook-tweaks?ref=master&dir=nixos#${config.networking.hostName}'";
+    upgrade = false;
+    flags = [ "--override-input" "nixpkgs" "github:NixOS/nixpkgs/nixos-26.11" "--no-write-lock-file" ];
+  };
+  systemd.services.nixos-upgrade = {
+    startLimitBurst = 3;
+    startLimitIntervalSec = 6 * 60 * 60;
+    serviceConfig = {
+      Restart = "on-failure";
+      RestartSec = "10min";
+    };
+  };
+  programs.git = {
+    enable = true;
+    config.safe.directory = [ "/home/mtklein/expertbook-tweaks" "/home/mtklein/expertbook-tweaks/.git" ];
+  };
 
   boot.kernelPackages = pkgs.linuxPackages_latest;
   boot.loader.systemd-boot = {
@@ -59,7 +77,7 @@ in
   boot.kernelModules = [ "uinput" ];
   hardware.enableRedistributableFirmware = true;
 
-  time.timeZone = lib.mkDefault "America/Chicago";
+  time.timeZone = null;
   i18n.defaultLocale = "en_US.UTF-8";
 
   users.groups.mtklein.gid = 1000;
@@ -125,13 +143,10 @@ in
     enable = true;
     extraPortals = [ pkgs.xdg-desktop-portal-gtk ];
   };
-  security.polkit.enable = true;
-  security.sudo.extraRules = [
-    {
-      users = [ "mtklein" ];
-      commands = [ { command = "ALL"; options = [ "NOPASSWD" ]; } ];
-    }
-  ];
+  security.polkit = {
+    enable = true;
+    enablePkexecWrapper = true;
+  };
   services.gnome.gnome-keyring.enable = true;
   services.gvfs.enable = true;
   services.udisks2.enable = true;
