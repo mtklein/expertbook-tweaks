@@ -34,6 +34,12 @@ Scope {
   readonly property var screenSink: sinkFor(Hyprland.focusedMonitor)
   readonly property var sink: screenSink || Pipewire.defaultAudioSink
   readonly property var source: Pipewire.defaultAudioSource
+  readonly property bool microphoneMuted: !!(source && source.audio && source.audio.muted)
+  function showMicrophoneLight() {
+    Quickshell.execDetached(["brightnessctl", "-q", "-d", "platform::micmute", "set", microphoneMuted ? "1" : "0"])
+  }
+  onMicrophoneMutedChanged: showMicrophoneLight()
+  Component.onCompleted: showMicrophoneLight()
 
   property var playing: null
   property string playingOn: ""
