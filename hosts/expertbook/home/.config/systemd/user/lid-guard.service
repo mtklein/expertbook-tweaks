@@ -6,7 +6,7 @@ After=graphical-session.target
 [Service]
 ExecStart=%h/.local/bin/lid-guard
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
-ExecStopPost=/bin/rm -f %t/lid-stays-awake
+ExecStopPost=/usr/bin/rm -f %t/lid-stays-awake
 Restart=on-failure
 
 [Install]
