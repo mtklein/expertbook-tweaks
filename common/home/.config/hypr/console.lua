@@ -17,6 +17,7 @@ hl.on("workspace.created", function(ws)
 end)
 
 hl.config({ decoration = { dim_special = 0.6 } })
+o.window({ class = "console", workspace = SPECIAL }, { stay_focused = true })
 o.window({ class = "console", workspace = SPECIAL }, o.patched("square_top") and { rounding = 10, square_top = true } or { rounding = 0 })
 
 local beside, below = nil, nil
@@ -106,9 +107,14 @@ local function lower_pinned(showing)
   lowered = {}
 end
 
+local function hold_focus(on)
+  hl.config({ input = { follow_mouse = on and 3 or 1 }, misc = { focus_on_activate = not on } })
+end
+
 hl.on("workspace.special_active", function(ws, mon)
   if ws and ws.name == SPECIAL then refit(mon) end
   local showing = ws ~= nil and ws.name == SPECIAL
+  hold_focus(showing)
   hl.timer(function() lower_pinned(showing) end, { timeout = 1, type = "oneshot" })
 end)
 hl.on("workspace.move_to_monitor", function(ws, mon)
@@ -170,22 +176,16 @@ local function pull_down_toggle()
   local home = showing and ws.monitor and ws.monitor.name or primary()
   local here = hl.get_active_monitor()
   if home and here and here.name ~= home then
-    if not showing then
-      came_from = here.name
-      hl.config({ input = { follow_mouse = 2 } })
-    end
+    if not showing then came_from = here.name end
     hl.dispatch(hl.dsp.focus({ monitor = home }))
   elseif not showing then
     came_from = nil
   end
   hl.dispatch(hl.dsp.workspace.toggle_special(CONSOLE))
-  if showing then
-    hl.config({ input = { follow_mouse = 1 } })
-    if came_from then
-      local back = came_from
-      came_from = nil
-      hl.dispatch(hl.dsp.focus({ monitor = back }))
-    end
+  if showing and came_from then
+    local back = came_from
+    came_from = nil
+    hl.dispatch(hl.dsp.focus({ monitor = back }))
   end
 end
 
@@ -226,9 +226,9 @@ hl.on("window.open", function(window)
   if not ws then return end
   local target = "address:" .. window.address
   hl.dispatch(hl.dsp.window.move({ window = target, workspace = tostring(ws.id), follow = false }))
-  if pulled_down() then pull_down_toggle() end
-  hl.dispatch(hl.dsp.focus({ window = target }))
+  if not pulled_down() then hl.dispatch(hl.dsp.focus({ window = target })) end
 end)
+hold_focus(pulled_down())
 
 local function console_window()
   if TILED then
