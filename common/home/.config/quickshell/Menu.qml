@@ -14,6 +14,7 @@ PanelWindow {
   readonly property var power: [
     { name: "Microphone on or off", words: "microphone mic mute unmute", glyph: "󰍬", command: ["qs", "ipc", "call", "audio", "microphoneMute"] },
     { name: "Arrange Displays", words: "arrange displays monitors screens", glyph: "󰍹", command: ["qs", "ipc", "call", "displays", "open"] },
+    { name: "Lock", words: "lock screen", glyph: "󰌾", command: ["qs", "ipc", "call", "lock", "lock"] },
     { name: "Sleep", words: "sleep suspend", glyph: "󰒲", command: ["sleep-now"] },
     { name: "Hibernate", words: "hibernate", glyph: "󰤄", hibernate: true, command: ["systemctl", "hibernate"] },
     { name: "Log Out", words: "log out logout", glyph: "󰍃", command: ["session-end", "logout"] },
