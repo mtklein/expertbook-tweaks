@@ -16,12 +16,14 @@ end
 o.console_share = 0.5
 o.console_box = 2
 
+local patches = {}
 function o.patched(name)
-  local started = tonumber((os.getenv("HYPRLAND_INSTANCE_SIGNATURE") or ""):match("_(%d+)_"))
-  local pipe = io.popen("grep -qa " .. name .. " /usr/bin/Hyprland && stat -c %Y /usr/bin/Hyprland")
-  local built = pipe and tonumber(pipe:read("l") or "")
-  if pipe then pipe:close() end
-  return started ~= nil and built ~= nil and started >= built
+  if patches[name] == nil then
+    local pipe = io.popen("grep -qa " .. name .. " /proc/$PPID/exe && echo yes")
+    patches[name] = pipe ~= nil and pipe:read("l") == "yes"
+    if pipe then pipe:close() end
+  end
+  return patches[name]
 end
 
 function o.window(match, rules)

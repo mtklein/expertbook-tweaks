@@ -23,6 +23,8 @@ ensure("Stop", "$HOME/.local/bin/speak-replies say", **{"async": True})
 ensure("UserPromptSubmit", "$HOME/.local/bin/claude-busy on", **{"async": True})
 ensure("Stop", "$HOME/.local/bin/claude-busy off", **{"async": True})
 ensure("SessionEnd", "$HOME/.local/bin/claude-busy off", **{"async": True})
+ensure("Stop", "$HOME/.local/bin/as-root --turn-end", **{"async": True})
+ensure("SessionEnd", "$HOME/.local/bin/as-root --turn-end", **{"async": True})
 settings_file.write_text(json.dumps(settings, indent=2) + "\n")
 
 keys_file = claude / "keybindings.json"
