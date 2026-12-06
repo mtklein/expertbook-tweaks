@@ -1,2 +1,5 @@
 #!/bin/sh
-grep -q closed /proc/acpi/button/lid/*/state 2>/dev/null
+for lid in /proc/acpi/button/lid/*/state; do
+  read -r _ state <"$lid" && [ "$state" = closed ] && exit 0
+done 2>/dev/null
+exit 1

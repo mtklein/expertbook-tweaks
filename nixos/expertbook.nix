@@ -10,6 +10,10 @@ let
   kernelExtras = config.boot.kernelPackages.callPackage ./expertbook-kernel.nix { inherit repo asus; };
   run = script: [ "" "${pkgs.bash}/bin/bash ${script}" ];
   python = pkgs.python3;
+  sleepHook = script: pkgs.writeShellScript (baseNameOf script) ''
+    export PATH=/run/wrappers/bin:/run/current-system/sw/bin
+    exec ${pkgs.bash}/bin/bash ${script} "$@"
+  '';
 in
 {
   networking.hostName = "ultra";
@@ -29,6 +33,7 @@ in
   ];
   boot.extraModprobeConfig = ''
     options iwlwifi disable_11be=Y
+    options hid_apple fnmode=2
   '';
   hardware.cpu.intel.updateMicrocode = true;
   hardware.firmware = [ ours.ish-firmware ];
@@ -53,6 +58,30 @@ in
   environment.systemPackages = with pkgs; [
     ddcutil
     ours.udev-hid-bpf
+    gcc
+    gnumake
+    clang
+    cmake
+    meson
+    ninja
+    pkg-config
+    patch
+    binutils
+    perf
+    ruby
+    file
+    lsof
+    bc
+    glib
+    ffmpeg
+    ripgrep-all
+    inetutils
+    wayland-utils
+    xinput
+    xrdb
+    transmission_4-gtk
+    gnome-disk-utility
+    protontricks
   ];
   environment.etc = {
     "wireplumber/wireplumber.conf.d/52-disable-bt-sco-offload.conf".source = asus + "/audio-fix/52-disable-bt-sco-offload.conf";
@@ -65,8 +94,17 @@ in
       paths = [ "${pkgs.pipewire}/lib/spa-0.2" "${ours.aec-longtail}/lib/spa-0.2" ];
     };
     "libinput/local-overrides.quirks".source = repo + "/hosts/expertbook/system/usr/local/share/expertbook-tweaks/touchpad-pressure.quirks";
-    "systemd/system-sleep/firmware-state" = { source = repo + "/hosts/expertbook/system/usr/lib/systemd/system-sleep/firmware-state"; mode = "0755"; };
-    "systemd/system-sleep/keyboard-wake" = { source = repo + "/hosts/expertbook/system/usr/lib/systemd/system-sleep/keyboard-wake"; mode = "0755"; };
+    "systemd/system-sleep/firmware-state".source = sleepHook (repo + "/hosts/expertbook/system/usr/lib/systemd/system-sleep/firmware-state");
+    "systemd/system-sleep/keyboard-wake".source = sleepHook (repo + "/hosts/expertbook/system/usr/lib/systemd/system-sleep/keyboard-wake");
+    "systemd/system-sleep/unmount-fuse".source = sleepHook (repo + "/common/system/usr/lib/systemd/system-sleep/unmount-fuse");
+    "systemd/system-sleep/fprintd-resume".source = pkgs.writeShellScript "fprintd-resume" ''
+      [ "$1" = post ] || exit 0
+      ${pkgs.systemd}/bin/systemctl --no-block try-restart fprintd.service
+    '';
+    "systemd/system-sleep/keyboard-backlight".source = pkgs.writeShellScript "keyboard-backlight" ''
+      [ "$1" = pre ] && [ "''${SYSTEMD_SLEEP_ACTION:-$2}" = hibernate ] || exit 0
+      echo 0 >/sys/class/leds/asus::kbd_backlight/brightness
+    '';
   };
   services.pipewire.extraLadspaPackages = [ pkgs.deepfilternet ];
 
@@ -77,7 +115,13 @@ in
 
   hardware.i2c.enable = true;
   users.users.mtklein.extraGroups = [ "i2c" ];
+  services.udev.extraHwdb = builtins.readFile (asus + "/touchpad-fix/61-pixart-4f05-pressure-fix.hwdb");
+  services.hardware.bolt.enable = true;
+  services.openssh.openFirewall = false;
+  networking.firewall.allowedTCPPorts = lib.mkForce [ ];
   services.thermald.enable = true;
+  systemd.services.fprintd.serviceConfig.TimeoutStopSec = 3;
+  systemd.services.power-profiles-daemon.serviceConfig.ExecStart = [ "" "${config.services.power-profiles-daemon.package}/libexec/power-profiles-daemon --block-driver=platform_profile" ];
   services.fprintd.enable = true;
   security.pam.services = lib.genAttrs [ "sudo" "polkit-1" "login" ] (name: {
     rules.auth.lid-closed = {
