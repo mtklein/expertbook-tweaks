@@ -36,6 +36,17 @@ in
     options hid_apple fnmode=2
   '';
   hardware.cpu.intel.updateMicrocode = true;
+  nixpkgs.overlays = [
+    (final: prev: lib.optionalAttrs (lib.versionOlder prev.sof-firmware.version "2026.09.2") {
+      sof-firmware = prev.sof-firmware.overrideAttrs {
+        version = "2026.09.2";
+        src = final.fetchurl {
+          url = "https://github.com/thesofproject/sof-bin/releases/download/v2026.09.2/sof-bin-2026.09.2.tar.gz";
+          hash = "sha256-X3vDCytcHmsNpVoz/ETit/Vq6bBpUu3N5hT1Hva5Q+E=";
+        };
+      };
+    })
+  ];
   hardware.firmware = [ ours.ish-firmware ];
   hardware.graphics.extraPackages = with pkgs; [ intel-media-driver vpl-gpu-rt ];
 
