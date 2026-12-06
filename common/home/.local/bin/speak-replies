@@ -196,7 +196,7 @@ def main():
             os.environ["SPEAK_REPLIES_MESSAGE"] = told.get("last_assistant_message") or ""
         if subprocess.run(["dictation-key", "recording"]).returncode == 0:
             return
-        if sys.prefix != str(PIPER / "venv"):
+        if os.path.realpath(sys.prefix) != os.path.realpath(PIPER / "venv"):
             os.execv(PYTHON, [str(PYTHON), __file__, *sys.argv[1:]])
         if len(sys.argv) > 2:
             message = " ".join(sys.argv[2:])

@@ -72,7 +72,13 @@ in
     openssh.authorizedKeys.keyFiles = [ ./authorized_keys ];
   };
 
-  environment.etc = etcFrom (repo + "/common/system") // etcFrom (repo + "/hosts/${host}/system");
+  environment.etc = etcFrom (repo + "/common/system") // etcFrom (repo + "/hosts/${host}/system") // {
+    "expertbook/piper-venv".source = pkgs.python3.withPackages (p: [ (p.toPythonModule pkgs.piper-tts) ]);
+    "expertbook/bin".source = pkgs.symlinkJoin {
+      name = "expertbook-bin";
+      paths = [ ours.deep-wallpaper ];
+    };
+  };
   systemd.packages = [ ours.system-files ];
   services.udev.packages = [ ours.system-files ];
   systemd.services.wifi-power-save.overrideStrategy = "asDropin";
@@ -112,7 +118,6 @@ in
   services.gnome.gnome-keyring.enable = true;
   services.gvfs.enable = true;
   services.udisks2.enable = true;
-  services.dbus.packages = [ pkgs.gcr ];
 
   networking.networkmanager = {
     enable = true;
@@ -148,7 +153,6 @@ in
     alsa.enable = true;
     alsa.support32Bit = true;
     pulse.enable = true;
-    jack.enable = true;
     wireplumber.enable = true;
   };
   hardware.bluetooth.enable = true;

@@ -22,6 +22,7 @@ in
   fileSystems."/" = subvol "@nixos";
   fileSystems."/nix" = subvol "@nix" // { neededForBoot = true; };
   fileSystems."/home" = subvol "@nixos-home";
+  fileSystems."/mnt/arch-home" = subvol "@home" // { options = [ "subvol=@home" "ro" "nofail" ]; };
   fileSystems."/boot" = {
     device = "/dev/disk/by-uuid/34BA-C405";
     fsType = "vfat";

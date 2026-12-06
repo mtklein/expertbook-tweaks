@@ -24,15 +24,19 @@ link() {
   echo "linked $dst"
 }
 
-make -s -C "$R/geforcenow-hdr"
-make -s -C "$R/wallpaper"
-make -s -C "$R/bridge"
-make -s -C "$R/echo"
-if [[ ! -e $R/geforcenow-hdr/sdl/lib/libSDL2-2.0.so.0 ]] && flatpak info com.nvidia.geforcenow &>/dev/null; then
-  flatpak install --user --noninteractive -y flathub org.freedesktop.Sdk//24.08
-  "$R/geforcenow-hdr/build-sdl" >/dev/null
+nixos=
+[[ -e /etc/NIXOS ]] && nixos=1
+if [[ -z $nixos ]]; then
+  make -s -C "$R/geforcenow-hdr"
+  make -s -C "$R/wallpaper"
+  make -s -C "$R/bridge"
+  make -s -C "$R/echo"
+  if [[ ! -e $R/geforcenow-hdr/sdl/lib/libSDL2-2.0.so.0 ]] && flatpak info com.nvidia.geforcenow &>/dev/null; then
+    flatpak install --user --noninteractive -y flathub org.freedesktop.Sdk//24.08
+    "$R/geforcenow-hdr/build-sdl" >/dev/null
+  fi
+  [[ -x $H/setup ]] && "$H/setup" "$R" build
 fi
-[[ -x $H/setup ]] && "$H/setup" "$R" build
 mkdir -p ~/.local/bin ~/.local/share ~/.config
 find ~/.local/bin ~/.local/share ~/.config -maxdepth 5 -xtype l -lname "$R/*" -delete
 for root in "$R/common/home" "$H/home"; do
@@ -45,7 +49,11 @@ for root in "$R/common/home" "$H/home"; do
   (cd "$root" && find . "${skip[@]}" -type f -print) | while read -r f; do link "$root" "${f#./}"; done
 done
 
-if [[ ! -x ~/piper/venv/bin/piper ]]; then
+if [[ -n $nixos ]]; then
+  mkdir -p ~/piper ~/.local/bin
+  ln -sfn /etc/expertbook/piper-venv ~/piper/venv
+  for f in /etc/expertbook/bin/*; do ln -sfn "$f" ~/.local/bin/"$(basename "$f")"; done
+elif [[ ! -x ~/piper/venv/bin/piper ]]; then
   python3 -m venv ~/piper/venv
   ~/piper/venv/bin/pip install --quiet piper-tts
 fi
