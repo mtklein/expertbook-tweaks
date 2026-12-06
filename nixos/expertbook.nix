@@ -98,13 +98,13 @@ in
   systemd.services.fn-keys-on = {
     overrideStrategy = "asDropin";
     wantedBy = [ "multi-user.target" ];
-    path = with pkgs; [ coreutils util-linux ];
+    path = with pkgs; [ coreutils util-linux kmod ];
     serviceConfig.ExecStart = run "/usr/local/share/expertbook-tweaks/fn-keys-on";
   };
   systemd.services.lightbar-off = {
     overrideStrategy = "asDropin";
     wantedBy = [ "multi-user.target" ];
-    path = with pkgs; [ coreutils util-linux ];
+    path = with pkgs; [ coreutils util-linux kmod ];
     serviceConfig.ExecStart = run "/usr/local/share/expertbook-tweaks/lightbar-off";
   };
   systemd.services.power-profile-bridge = {

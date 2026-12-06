@@ -31,5 +31,8 @@ for d in tailscale bluetooth fprint; do
   [ -d /var/lib/$d ] && cp -a /var/lib/$d $root/var/lib/
 done
 
+share=usr/local/share/expertbook-tweaks
+install -Dm644 -t "$root/$share" "/$share"/*.f16 "/$share"/*.curves.json
+
 nix --extra-experimental-features "nix-command flakes" shell nixpkgs#nixos-install-tools --command \
   nixos-install --root $root --system "$system" --no-root-passwd --no-channel-copy
