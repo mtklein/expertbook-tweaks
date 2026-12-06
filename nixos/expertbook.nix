@@ -9,7 +9,6 @@ let
   };
   kernelExtras = config.boot.kernelPackages.callPackage ./expertbook-kernel.nix { inherit repo asus; };
   run = script: [ "" "${pkgs.bash}/bin/bash ${script}" ];
-  python = pkgs.python3;
   sleepHook = script: pkgs.writeShellScript (baseNameOf script) ''
     export PATH=/run/wrappers/bin:/run/current-system/sw/bin
     exec ${pkgs.bash}/bin/bash ${script} "$@"
@@ -187,22 +186,6 @@ in
       ExecStart = "${pkgs.bash}/bin/bash ${asus + "/power-profile-bridge/power-profile-bridge"}";
       Restart = "on-failure";
       RestartSec = 5;
-    };
-  };
-  systemd.user.services.expertbook-mute-leds = {
-    description = "Synchronize ASUS ExpertBook mute indicator LEDs";
-    after = [ "pipewire.service" "pipewire-pulse.service" ];
-    partOf = [ "graphical-session.target" ];
-    wantedBy = [ "graphical-session.target" ];
-    path = with pkgs; [ pulseaudio pipewire ];
-    environment = {
-      MUTE_LED_SPEAKER = "auto";
-      MUTE_LED_MIC = "auto";
-    };
-    serviceConfig = {
-      ExecStart = "${python}/bin/python3 ${asus + "/mute-led-fix/sync.py"}";
-      Restart = "on-failure";
-      RestartSec = 3;
     };
   };
 
