@@ -8,6 +8,7 @@ Column {
   property bool active: false
   property string testing: ""
   readonly property bool named: groups.length > 1
+  readonly property bool oneMic: Sound.inputs.length <= 1
   readonly property int nameWidth: named ? 150 : 4
   readonly property var groups: {
     var order = []
@@ -95,7 +96,7 @@ Column {
         PwNodePeakMonitor {
           id: meter
           node: group.input
-          enabled: root.active && group.input !== null
+          enabled: root.active && group.input !== null && !root.oneMic
         }
 
         BarText {
@@ -108,7 +109,7 @@ Column {
         }
         BarIcon {
           id: mic
-          x: root.nameWidth
+          x: root.oneMic ? 0 : root.nameWidth
           height: parent.height
           text: group.input && group.input.audio.muted ? "󰍭" : "󰍬"
           color: group.chosen ? Theme.selected : Theme.barText
@@ -118,7 +119,28 @@ Column {
             onClicked: group.input.audio.muted = !group.input.audio.muted
           }
         }
+        BarText {
+          visible: root.oneMic
+          anchors.left: parent.left
+          anchors.leftMargin: Theme.slot + 2
+          anchors.verticalCenter: parent.verticalCenter
+          text: "Microphone"
+        }
+        BarText {
+          visible: root.oneMic
+          anchors.right: parent.right
+          anchors.rightMargin: 8
+          anchors.verticalCenter: parent.verticalCenter
+          color: Theme.dimText
+          text: group.input && group.input.audio.muted ? "muted" : "on"
+        }
+        MouseArea {
+          visible: root.oneMic
+          anchors.fill: parent
+          onClicked: group.input.audio.muted = !group.input.audio.muted
+        }
         Item {
+          visible: !root.oneMic
           anchors.left: mic.right
           anchors.right: test.left
           anchors.rightMargin: 8
@@ -143,6 +165,7 @@ Column {
         }
         BarText {
           id: test
+          visible: !root.oneMic
           anchors.right: parent.right
           anchors.rightMargin: 8
           anchors.verticalCenter: parent.verticalCenter
