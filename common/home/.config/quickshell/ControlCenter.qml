@@ -125,11 +125,6 @@ Item {
     function toggle(): void { Panels.toggle("control", root) }
   }
 
-  IpcHandler {
-    target: "mic"
-    function refresh(): void { microphone.reload() }
-  }
-
   Row {
     id: row
     height: Theme.barHeight
@@ -137,7 +132,7 @@ Item {
     BarIcon {
       height: Theme.barHeight
       visible: Sound.muted
-      text: "󰝟"
+      text: Sound.hushed ? "󰍬" : "󰝟"
     }
     BarIcon {
       height: Theme.barHeight
@@ -210,9 +205,6 @@ Item {
     Gap {}
     SoundSection {
       active: root.open
-    }
-    MicSection {
-      id: microphone
     }
     Gap {}
     DisplaySection {

@@ -10,8 +10,8 @@ hush() {
   [ ! -e "$hushed" ] || return 0
   pactl list short sinks | cut -f2 | while read -r sink; do
     if [ "$(pactl get-sink-mute "$sink")" = "Mute: no" ]; then
-      pactl set-sink-mute "$sink" 1
       echo "$sink"
+      pactl set-sink-mute "$sink" 1
     fi
   done >"$hushed"
 }

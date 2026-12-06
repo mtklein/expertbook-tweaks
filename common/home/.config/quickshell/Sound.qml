@@ -32,6 +32,17 @@ Singleton {
     return out
   }
 
+  property bool hushed: false
+
+  FileView {
+    path: Quickshell.env("XDG_RUNTIME_DIR") + "/dictation-hushed"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: root.hushed = text().trim() !== ""
+    onLoadFailed: root.hushed = false
+  }
+
   property string picked: ""
 
   FileView {

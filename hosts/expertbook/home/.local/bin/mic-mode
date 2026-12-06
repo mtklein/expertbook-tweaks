@@ -161,7 +161,6 @@ def main():
         on = not state() if args[1] == "toggle" else args[1] == "on"
         apply(on)
         report(on)
-        subprocess.run(["qs", "ipc", "call", "mic", "refresh"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     elif args == ["run", "echo"]:
         compressor(False)
         os.environ["SPA_PLUGIN_DIR"] = "/etc/expertbook/spa-0.2" if os.path.isdir("/etc/expertbook/spa-0.2") \
