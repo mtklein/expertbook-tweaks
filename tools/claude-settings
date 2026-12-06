@@ -38,3 +38,14 @@ if chat is None:
 chat["bindings"].setdefault("space", None)
 chat["bindings"].setdefault("meta+k", "voice:pushToTalk")
 keys_file.write_text(json.dumps(keys, indent=2) + "\n")
+
+state_file = Path.home() / ".claude.json"
+if state_file.exists():
+    state = json.loads(state_file.read_text())
+    home = state.setdefault("projects", {}).setdefault(str(Path.home()), {})
+    if not home.get("hasTrustDialogAccepted"):
+        home["hasTrustDialogAccepted"] = True
+        tmp = state_file.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(state, indent=2) + "\n")
+        tmp.chmod(0o600)
+        tmp.replace(state_file)
