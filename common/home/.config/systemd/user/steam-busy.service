@@ -1,5 +1,6 @@
 [Unit]
 Description=Hold off idle sleep while Steam is downloading
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
