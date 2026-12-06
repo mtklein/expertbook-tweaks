@@ -83,7 +83,11 @@ o.bind("XF86KbdBrightnessDown", "Keyboard backlight down", "keyboard-backlight d
 o.bind("switch:on:Lid Switch", nil, function() edp_lid(true) end, { locked = true })
 o.bind("switch:off:Lid Switch", nil, function() edp_lid(false) end, { locked = true })
 
-o.bind("SUPER + P", "Cycle display scale", function() edp_cycle_scale() end)
+if edp_cycle_scale then
+  o.bind("SUPER + P", "Cycle display scale", function() edp_cycle_scale() end)
+else
+  o.bind("SUPER + P", "Full screen", hl.dsp.window.fullscreen({ mode = "fullscreen" }))
+end
 
 local super_keys = { [133] = false, [134] = false }
 local super_held = false

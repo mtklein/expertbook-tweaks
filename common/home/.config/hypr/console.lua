@@ -17,9 +17,7 @@ hl.on("workspace.created", function(ws)
 end)
 
 hl.config({ decoration = { dim_special = 0.6 } })
-if not TILED then
-  o.window("console", o.patched("square_top") and { rounding = 10, square_top = true } or { rounding = 0 })
-end
+o.window({ class = "console", workspace = SPECIAL }, o.patched("square_top") and { rounding = 10, square_top = true } or { rounding = 0 })
 
 local beside, below = nil, nil
 local function cover(side, bottom)
@@ -147,40 +145,28 @@ local function find_console()
   end
 end
 
+local function pulled_down()
+  local ws = hl.get_workspace(SPECIAL)
+  return ws ~= nil and ws.visible
+end
+
 local function console_shown()
-  if not TILED then
-    local ws = hl.get_workspace(SPECIAL)
-    return ws ~= nil and ws.visible
-  end
-  local w = find_console()
+  if pulled_down() then return true end
+  local w = TILED and find_console()
   if not w or not w.workspace or w.workspace.name == SPECIAL then return false end
   local on = hl.get_workspace(w.workspace.name)
   return on ~= nil and on.visible
 end
 
-local function tiled_toggle()
-  local w = find_console()
-  local here = hl.get_active_monitor()
-  local ws = here and here.active_workspace
-  if not w then
-    if ws then hl.exec_cmd(o.launch("foot --app-id=console console-claude"), { workspace = ws.name }) end
-    return
-  end
+local function put_away(w)
   local target = "address:" .. w.address
-  if console_shown() then
-    hl.dispatch(hl.dsp.window.move({ window = target, workspace = SPECIAL, follow = false }))
-    return
-  end
-  if ws then
-    hl.dispatch(hl.dsp.window.move({ window = target, workspace = ws.name, follow = false }))
-    hl.dispatch(hl.dsp.focus({ window = target }))
-  end
+  if w.fullscreen > 0 then hl.dispatch(hl.dsp.window.fullscreen({ window = target, action = "unset" })) end
+  hl.dispatch(hl.dsp.window.move({ window = target, workspace = SPECIAL, follow = false }))
 end
 
-local function toggle_console()
-  if TILED then return tiled_toggle() end
+local function pull_down_toggle()
+  local showing = pulled_down()
   local ws = hl.get_workspace(SPECIAL)
-  local showing = ws and ws.visible
   local home = showing and ws.monitor and ws.monitor.name or primary()
   local here = hl.get_active_monitor()
   if home and here and here.name ~= home then
@@ -203,18 +189,44 @@ local function toggle_console()
   end
 end
 
+local function toggle_console()
+  if not TILED or pulled_down() then return pull_down_toggle() end
+  local w = find_console()
+  if w and console_shown() then return put_away(w) end
+  local here = hl.get_active_monitor()
+  local ws = here and here.active_workspace
+  if not ws then return end
+  if ws.has_fullscreen then
+    if not w then
+      hl.exec_cmd(o.launch("foot --app-id=console console-claude"), { workspace = SPECIAL .. " silent" })
+    elseif w.workspace and w.workspace.name ~= SPECIAL then
+      put_away(w)
+    end
+    pull_down_toggle()
+    if w then hl.dispatch(hl.dsp.focus({ window = "address:" .. w.address })) end
+    return
+  end
+  if not w then
+    hl.exec_cmd(o.launch("foot --app-id=console console-claude"), { workspace = ws.name })
+    return
+  end
+  local target = "address:" .. w.address
+  hl.dispatch(hl.dsp.window.move({ window = target, workspace = ws.name, follow = false }))
+  hl.dispatch(hl.dsp.focus({ window = target }))
+end
+
 function console_toggle() toggle_console() end
 
 hl.on("window.open", function(window)
   recount()
-  if TILED or not window or not window.workspace or window.workspace.name ~= SPECIAL then return end
+  if not window or not window.workspace or window.workspace.name ~= SPECIAL then return end
   if CONSOLE_APPS[window.class] then return end
   local monitor = hl.get_active_monitor()
   local ws = monitor and monitor.active_workspace
   if not ws then return end
   local target = "address:" .. window.address
   hl.dispatch(hl.dsp.window.move({ window = target, workspace = tostring(ws.id), follow = false }))
-  toggle_console()
+  if pulled_down() then pull_down_toggle() end
   hl.dispatch(hl.dsp.focus({ window = target }))
 end)
 
@@ -246,16 +258,11 @@ function console_dictate()
   local target = existed and console_window()
   if not target then return false end
   hl.timer(function()
-    if TILED then
-      hl.dispatch(hl.dsp.focus({ window = target }))
-      hl.exec_cmd("dictation-key start")
-      return
-    end
     local shown = hl.get_workspace(SPECIAL)
-    if shown and shown.visible and shown.monitor then
+    if pulled_down() and shown.monitor then
       hl.dispatch(hl.dsp.focus({ monitor = shown.monitor.name }))
-      hl.dispatch(hl.dsp.focus({ window = target }))
     end
+    if console_shown() then hl.dispatch(hl.dsp.focus({ window = target })) end
     hl.exec_cmd("dictation-key start")
   end, { timeout = 60, type = "oneshot" })
   return true

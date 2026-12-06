@@ -1,7 +1,6 @@
 local home = os.getenv("HOME") or ""
 local state = home .. "/.local/state/"
 local SCALES = { 4 / 3, 5 / 3, 2 }
-local SCALE_NAMES = { "1.33", "1.67", "2" }
 
 local function read_number(path, fallback)
   local f = io.open(path)
@@ -296,12 +295,7 @@ function display_scale_tie(on)
   end
 end
 
-function edp_cycle_scale()
-  local which = scale_tied and "all" or (edp_closed and "beside" or "laptop")
-  local index = nearest_scale(which == "beside" and beside.scale or edp_scale) % #SCALES + 1
-  display_scale(which, index)
-  hl.exec_cmd(string.format("qs ipc call osd pop scale -1 '%sx'", SCALE_NAMES[index]))
-end
+edp_cycle_scale = nil
 
 report_scale()
 
