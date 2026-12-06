@@ -22,6 +22,22 @@ in
     installPhase = "make $makeFlags M=drivers/gpu/drm/xe modules_install ${install}";
   };
 
+  asus-wmi = stdenv.mkDerivation {
+    pname = "asus-wmi-patched";
+    version = kernel.version;
+    src = kernel.src;
+    patches = [ ./asus-wmi-keyboard-light.patch ];
+    nativeBuildInputs = kernel.moduleBuildDependencies;
+    makeFlags = kernelModuleMakeFlags;
+    buildPhase = ''
+      mkdir module
+      cp drivers/platform/x86/asus-wmi.[ch] module/
+      echo "obj-m := asus-wmi.o" > module/Makefile
+      make $makeFlags -C ${kernel.dev}/lib/modules/${kernel.modDirVersion}/build M=$PWD/module modules
+    '';
+    installPhase = "make $makeFlags -C ${kernel.dev}/lib/modules/${kernel.modDirVersion}/build M=$PWD/module modules_install ${install}";
+  };
+
   mute-led = stdenv.mkDerivation {
     pname = "b9406-mute-led";
     version = "0.3";

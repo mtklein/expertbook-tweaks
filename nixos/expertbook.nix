@@ -17,7 +17,7 @@ in
   boot.initrd.availableKernelModules = [ "nvme" "xhci_pci" "thunderbolt" "usbhid" "usb_storage" "sd_mod" ];
   boot.initrd.kernelModules = [ "xe" ];
   boot.kernelModules = [ "kvm-intel" "b9406_mute_led" ];
-  boot.extraModulePackages = [ kernelExtras.xe-patched kernelExtras.mute-led ];
+  boot.extraModulePackages = [ kernelExtras.xe-patched kernelExtras.asus-wmi kernelExtras.mute-led ];
   boot.kernelParams = [
     "fred=on"
     "rtc_cmos.use_acpi_alarm=1"
@@ -112,7 +112,7 @@ in
     after = [ "power-profiles-daemon.service" ];
     partOf = [ "power-profiles-daemon.service" ];
     wantedBy = [ "power-profiles-daemon.service" ];
-    path = with pkgs; [ coreutils gnugrep gawk power-profiles-daemon ];
+    path = with pkgs; [ coreutils gnugrep gawk glib power-profiles-daemon ];
     unitConfig.ConditionPathExistsGlob = "/sys/class/platform-profile/platform-profile-*";
     serviceConfig = {
       ExecStart = "${pkgs.bash}/bin/bash ${asus + "/power-profile-bridge/power-profile-bridge"}";
