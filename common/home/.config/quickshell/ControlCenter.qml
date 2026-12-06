@@ -115,23 +115,6 @@ Item {
     onExited: function(code) { root.awake = code === 0 }
   }
 
-  property bool spoken: false
-
-  Process {
-    id: spokenCheck
-    command: ["test", "-e", Quickshell.env("HOME") + "/.local/state/speak-replies"]
-    running: true
-    onExited: function(code) { root.spoken = code === 0 }
-  }
-
-  Process {
-    id: spokenToggle
-    command: ["speak-replies", "toggle"]
-    onExited: spokenCheck.running = true
-  }
-
-  onOpenChanged: if (open) spokenCheck.running = true
-
   IpcHandler {
     target: "stayawake"
     function refresh(): void { check.running = true }
@@ -230,13 +213,6 @@ Item {
     }
     MicSection {
       id: microphone
-    }
-    PanelRow {
-      icon: "󰔊"
-      label: "Spoken replies"
-      strong: root.spoken
-      note: root.spoken ? "on" : "off"
-      onClicked: spokenToggle.running = true
     }
     Gap {}
     DisplaySection {

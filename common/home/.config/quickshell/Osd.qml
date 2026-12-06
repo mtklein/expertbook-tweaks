@@ -52,7 +52,6 @@ Scope {
             "keyboard": "󰌌",
             "stay-awake": "󰅶",
             "scale": "󰍹",
-            "speech": "󰔊",
             "volume": amount > 66 ? "󰕾" : (amount > 33 ? "󰖀" : "󰕿"),
             "muted": "󰝟",
             "microphone": "󰍬",

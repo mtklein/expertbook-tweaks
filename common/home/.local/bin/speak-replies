@@ -8,7 +8,6 @@ import sys
 from pathlib import Path
 
 HOME = Path.home()
-STATE = Path(os.environ.get("XDG_STATE_HOME", HOME / ".local/state")) / "speak-replies"
 RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp"))
 PID = RUNTIME / "speak-replies.pid"
 DICTATED = RUNTIME / "speak-replies.dictated"
@@ -56,22 +55,6 @@ def event():
         return json.load(sys.stdin)
     except ValueError:
         return {}
-
-
-def osd(text):
-    subprocess.run(["qs", "ipc", "call", "osd", "pop", "speech", "-1", text],
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-
-def switch(want):
-    on = not STATE.exists() if want == "toggle" else want == "on"
-    if on:
-        STATE.parent.mkdir(parents=True, exist_ok=True)
-        STATE.touch()
-    else:
-        STATE.unlink(missing_ok=True)
-        hush()
-    osd("Spoken replies on" if on else "Spoken replies off")
 
 
 def inline(text):
@@ -162,9 +145,7 @@ def speak(message):
 
 def main():
     command = sys.argv[1] if len(sys.argv) > 1 else ""
-    if command in ("toggle", "on", "off"):
-        switch(command)
-    elif command == "hush":
+    if command == "hush":
         hush()
     elif command == "dictating":
         media("pause", "dictation")
@@ -174,22 +155,19 @@ def main():
         told = event()
         mine = str(told.get("session_id") or "")
         if str(told.get("prompt") or "").lstrip().startswith("<task-notification>"):
-            if STATE.exists() and SPOKEN.exists() and SPOKEN.read_text() == mine:
+            if SPOKEN.exists() and SPOKEN.read_text() == mine:
                 print(json.dumps({"hookSpecificOutput": {
                     "hookEventName": "UserPromptSubmit", "additionalContext": CONTEXT}}))
             return
         dictated = DICTATED.exists()
         DICTATED.unlink(missing_ok=True)
         SPOKEN.unlink(missing_ok=True)
-        if STATE.exists():
-            hush()
-            if dictated:
-                SPOKEN.write_text(mine)
-                print(json.dumps({"hookSpecificOutput": {
-                    "hookEventName": "UserPromptSubmit", "additionalContext": CONTEXT}}))
+        hush()
+        if dictated:
+            SPOKEN.write_text(mine)
+            print(json.dumps({"hookSpecificOutput": {
+                "hookEventName": "UserPromptSubmit", "additionalContext": CONTEXT}}))
     elif command == "say":
-        if not STATE.exists():
-            return
         if len(sys.argv) == 2 and "SPEAK_REPLIES_MESSAGE" not in os.environ:
             told = event()
             if not SPOKEN.exists() or SPOKEN.read_text() != str(told.get("session_id") or ""):
@@ -205,7 +183,7 @@ def main():
             message = os.environ.get("SPEAK_REPLIES_MESSAGE", "")
         speak(message)
     else:
-        sys.exit("usage: speak-replies toggle | on | off | hush | dictating | context | say [text]")
+        sys.exit("usage: speak-replies hush | dictating | context | say [text]")
 
 
 if __name__ == "__main__":
