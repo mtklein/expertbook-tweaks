@@ -3,16 +3,23 @@ local SPECIAL = "special:" .. CONSOLE
 local CONSOLE_APPS = { ["console"] = true }
 local AFTER_RELEASE_MS = 20
 local share = o.console_share
+local TILED = (function()
+  local f = io.open((os.getenv("HOME") or "") .. "/.local/state/console-tiled")
+  if f then f:close() end
+  return f ~= nil
+end)()
 local box = o.console_box
 
 hl.on("workspace.created", function(ws)
-  if ws and ws.name == SPECIAL and ws.is_empty then
+  if not TILED and ws and ws.name == SPECIAL and ws.is_empty then
     hl.exec_cmd(o.launch("foot --app-id=console console-claude"), { workspace = SPECIAL .. " silent" })
   end
 end)
 
 hl.config({ decoration = { dim_special = 0.6 } })
-o.window("console", o.patched("square_top") and { rounding = 10, square_top = true } or { rounding = 0 })
+if not TILED then
+  o.window("console", o.patched("square_top") and { rounding = 10, square_top = true } or { rounding = 0 })
+end
 
 local beside, below = nil, nil
 local function cover(side, bottom)
@@ -134,7 +141,44 @@ local function primary()
   return first
 end
 
+local function find_console()
+  for _, window in ipairs(hl.get_windows()) do
+    if CONSOLE_APPS[window.class] then return window end
+  end
+end
+
+local function console_shown()
+  if not TILED then
+    local ws = hl.get_workspace(SPECIAL)
+    return ws ~= nil and ws.visible
+  end
+  local w = find_console()
+  if not w or not w.workspace or w.workspace.name == SPECIAL then return false end
+  local on = hl.get_workspace(w.workspace.name)
+  return on ~= nil and on.visible
+end
+
+local function tiled_toggle()
+  local w = find_console()
+  local here = hl.get_active_monitor()
+  local ws = here and here.active_workspace
+  if not w then
+    if ws then hl.exec_cmd(o.launch("foot --app-id=console console-claude"), { workspace = ws.name }) end
+    return
+  end
+  local target = "address:" .. w.address
+  if console_shown() then
+    hl.dispatch(hl.dsp.window.move({ window = target, workspace = SPECIAL, follow = false }))
+    return
+  end
+  if ws then
+    hl.dispatch(hl.dsp.window.move({ window = target, workspace = ws.name, follow = false }))
+    hl.dispatch(hl.dsp.focus({ window = target }))
+  end
+end
+
 local function toggle_console()
+  if TILED then return tiled_toggle() end
   local ws = hl.get_workspace(SPECIAL)
   local showing = ws and ws.visible
   local home = showing and ws.monitor and ws.monitor.name or primary()
@@ -163,7 +207,7 @@ function console_toggle() toggle_console() end
 
 hl.on("window.open", function(window)
   recount()
-  if not window or not window.workspace or window.workspace.name ~= SPECIAL then return end
+  if TILED or not window or not window.workspace or window.workspace.name ~= SPECIAL then return end
   if CONSOLE_APPS[window.class] then return end
   local monitor = hl.get_active_monitor()
   local ws = monitor and monitor.active_workspace
@@ -175,6 +219,10 @@ hl.on("window.open", function(window)
 end)
 
 local function console_window()
+  if TILED then
+    local w = find_console()
+    return w and "address:" .. w.address
+  end
   for _, window in ipairs(hl.get_workspace_windows(SPECIAL)) do
     if CONSOLE_APPS[window.class] then return "address:" .. window.address end
   end
@@ -190,14 +238,19 @@ local HIDE_AFTER_TALK_MS = 400
 
 function console_dictate()
   hl.exec_cmd("speak-replies dictating")
-  local ws = hl.get_workspace(SPECIAL)
-  opened_to_talk = not (ws and ws.visible)
+  local existed = TILED and find_console() ~= nil or hl.get_workspace(SPECIAL) ~= nil
+  opened_to_talk = not console_shown()
   if opened_to_talk then
     toggle_console()
   end
-  local target = ws and console_window()
+  local target = existed and console_window()
   if not target then return false end
   hl.timer(function()
+    if TILED then
+      hl.dispatch(hl.dsp.focus({ window = target }))
+      hl.exec_cmd("dictation-key start")
+      return
+    end
     local shown = hl.get_workspace(SPECIAL)
     if shown and shown.visible and shown.monitor then
       hl.dispatch(hl.dsp.focus({ monitor = shown.monitor.name }))
@@ -237,8 +290,7 @@ local function talk_key(down)
     if opened_to_talk then
       opened_to_talk = false
       hl.timer(function()
-        local ws = hl.get_workspace(SPECIAL)
-        if ws and ws.visible then toggle_console() end
+        if console_shown() then toggle_console() end
       end, { timeout = HIDE_AFTER_TALK_MS, type = "oneshot" })
     end
   elseif not alt_chord then

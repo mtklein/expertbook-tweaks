@@ -14,6 +14,7 @@ Item {
   readonly property bool discharging: battery && battery.state === UPowerDeviceState.Discharging
   readonly property string flag: Quickshell.env("HOME") + "/.local/state/stay-awake"
   property bool awake: false
+  property string reboot: ""
   property var charge: ["full", "auto", "0"]
 
   function duration(seconds) {
@@ -89,6 +90,22 @@ Item {
   }
 
   Process {
+    id: rebootCheck
+    command: ["reboot-needed"]
+    stdout: StdioCollector {
+      onStreamFinished: root.reboot = String(text).trim()
+    }
+  }
+
+  Timer {
+    interval: 60 * 1000
+    running: true
+    repeat: true
+    triggeredOnStart: true
+    onTriggered: rebootCheck.running = true
+  }
+
+  Process {
     id: check
     command: ["test", "-e", root.flag]
     running: true
@@ -118,6 +135,12 @@ Item {
       height: Theme.barHeight
       visible: Sound.muted
       text: "󰝟"
+    }
+    BarIcon {
+      height: Theme.barHeight
+      visible: root.reboot !== ""
+      text: "󰜉"
+      color: Theme.attention
     }
     BarIcon {
       height: Theme.barHeight
@@ -218,6 +241,14 @@ Item {
       strong: root.charge[1] !== "auto"
       note: root.charge[1] === "full" ? "100%" : (held ? "automatic (80%)" : "automatic (100%)")
       onClicked: Quickshell.execDetached(["charge-limit", "cycle"])
+    }
+    PanelRow {
+      visible: root.reboot !== ""
+      icon: "󰜉"
+      label: "Restart to finish the update"
+      note: root.reboot
+      strong: true
+      onClicked: Quickshell.execDetached(["session-end", "reboot"])
     }
     PanelRow {
       readonly property var names: ["Power saver", "Balanced", "Performance"]

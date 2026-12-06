@@ -1,0 +1,15 @@
+#!/bin/sh
+if [ -e /run/booted-system ] && [ -e /run/current-system ]; then
+  for f in kernel initrd kernel-modules; do
+    if [ "$(readlink /run/booted-system/$f)" != "$(readlink /run/current-system/$f)" ]; then
+      echo "a new kernel is installed"
+      exit 0
+    fi
+  done
+  exit 1
+fi
+if [ ! -d "/usr/lib/modules/$(uname -r)" ]; then
+  echo "a new kernel is installed"
+  exit 0
+fi
+exit 1
