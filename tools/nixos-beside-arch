@@ -27,7 +27,7 @@ chmod 600 $root/etc/nixos-secrets/$user.hash
 cp -a /etc/ssh/ssh_host_* $root/etc/ssh/
 cp -a /etc/machine-id $root/etc/machine-id
 cp -a /etc/NetworkManager/system-connections/. $root/etc/NetworkManager/system-connections/
-for d in tailscale bluetooth; do
+for d in tailscale bluetooth fprint; do
   [ -d /var/lib/$d ] && cp -a /var/lib/$d $root/var/lib/
 done
 
