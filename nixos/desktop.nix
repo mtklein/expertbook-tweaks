@@ -120,6 +120,7 @@ in
         (lib.filter (lib.hasSuffix ".patch") (lib.attrNames (builtins.readDir (repo + "/hyprland-patched")))));
     });
   };
+  services.hypridle.enable = true;
   xdg.portal = {
     enable = true;
     extraPortals = [ pkgs.xdg-desktop-portal-gtk ];
