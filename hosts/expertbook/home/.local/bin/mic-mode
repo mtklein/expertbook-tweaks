@@ -15,6 +15,11 @@ COMPRESSOR = "name='Microphone Capture DRC switch'"
 CHOICE = os.path.expanduser("~/.local/state/mic-choice")
 
 
+def native(name):
+    nix = "/etc/expertbook/bin/" + name
+    return nix if os.path.exists(nix) else os.path.expanduser("~/.local/bin/" + name)
+
+
 def listed(kind):
     out = subprocess.run(["pactl", "-f", "json", "list", kind], capture_output=True, text=True).stdout
     try:
@@ -82,7 +87,7 @@ def wire():
             tags.add(tag)
             if systemctl("is-active", f"clock-bridge-{tag}.service").stdout.strip() != "active":
                 subprocess.run(["systemd-run", "--user", "--quiet", "--collect", f"--unit=clock-bridge-{tag}",
-                                os.path.expanduser("~/.local/bin/clock-bridge"), sink["name"], f"bridge.{tag}", warm], capture_output=True)
+                                native("clock-bridge"), sink["name"], f"bridge.{tag}", warm], capture_output=True)
                 for _ in range(20):
                     if ports("-o", f"bridge.{tag}:output_"):
                         break
@@ -174,7 +179,8 @@ def main():
         subprocess.run(["qs", "ipc", "call", "mic", "refresh"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     elif len(args) == 2 and args[0] == "run" and args[1] in INSTANCES.values():
         compressor(not args[1].startswith("echo"))
-        os.environ["SPA_PLUGIN_DIR"] = "/usr/lib/spa-0.2:" + os.path.expanduser("~/.local/lib/spa-0.2")
+        os.environ["SPA_PLUGIN_DIR"] = "/etc/expertbook/spa-0.2" if os.path.isdir("/etc/expertbook/spa-0.2") \
+            else "/usr/lib/spa-0.2:" + os.path.expanduser("~/.local/lib/spa-0.2")
         os.execv("/usr/bin/pipewire", ["pipewire", "-c", f"mic-{args[1]}.conf"])
     elif len(args) == 2 and args[0] == "use":
         use(args[1])

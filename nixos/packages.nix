@@ -24,6 +24,95 @@ in
     installPhase = "install -Dm755 deep-wallpaper $out/bin/deep-wallpaper";
   };
 
+  clock-bridge = pkgs.stdenv.mkDerivation {
+    pname = "clock-bridge";
+    version = "1";
+    src = repo + "/bridge";
+    nativeBuildInputs = [ pkgs.pkg-config ];
+    buildInputs = [ pkgs.pipewire ];
+    buildPhase = "$CC -O2 -Wall -o clock-bridge clock-bridge.c $(pkg-config --cflags --libs libpipewire-0.3) -lm";
+    installPhase = "install -Dm755 clock-bridge $out/bin/clock-bridge";
+  };
+
+  white-point-ctm = pkgs.stdenv.mkDerivation {
+    pname = "white-point-ctm";
+    version = "1";
+    src = repo + "/ctm";
+    nativeBuildInputs = with pkgs; [ pkg-config wayland-scanner ];
+    buildInputs = with pkgs; [ wayland hyprland-protocols ];
+    buildPhase = ''
+      sed 's/<description>/<description summary="see text">/' \
+        $(pkg-config --variable=pkgdatadir hyprland-protocols)/protocols/hyprland-ctm-control-v1.xml > ctm.xml
+      wayland-scanner client-header ctm.xml hyprland-ctm-control-v1-client-protocol.h
+      wayland-scanner private-code ctm.xml hyprland-ctm-control-v1-protocol.c
+      $CC -O2 -Wall -o white-point-ctm white-point-ctm.c hyprland-ctm-control-v1-protocol.c $(pkg-config --cflags --libs wayland-client)
+    '';
+    installPhase = "install -Dm755 white-point-ctm $out/bin/white-point-ctm";
+  };
+
+  aec-longtail = pkgs.stdenv.mkDerivation {
+    pname = "aec-longtail";
+    version = "1";
+    src = repo + "/echo";
+    nativeBuildInputs = [ pkgs.pkg-config ];
+    buildInputs = with pkgs; [ pipewire webrtc-audio-processing_1 speexdsp ];
+    buildPhase = "$CXX -O2 -Wall -std=c++17 -shared -fPIC -o libspa-aec-longtail.so aec-longtail.cpp $(pkg-config --cflags --libs libspa-0.2 webrtc-audio-processing-1 speexdsp)";
+    installPhase = "install -Dm755 libspa-aec-longtail.so $out/lib/spa-0.2/aec/libspa-aec-longtail.so";
+  };
+
+  touchpad-bpf = pkgs.stdenv.mkDerivation {
+    pname = "touchpad-bpf";
+    version = "1";
+    src = repo + "/touchpad-bpf";
+    nativeBuildInputs = with pkgs; [ llvmPackages.clang-unwrapped bpftools ];
+    buildPhase = ''
+      bpftool btf dump file ${pkgs.linuxPackages_latest.kernel.dev}/vmlinux format c > vmlinux.h
+      clang -O2 -g -Wall -Wno-missing-declarations -target bpf -D__TARGET_ARCH_x86 -I. -I${pkgs.libbpf}/include \
+        -c 0010-expertbook__touchpad-stray-taps.bpf.c -o 0010-expertbook__touchpad-stray-taps.bpf.o
+    '';
+    installPhase = "install -Dm644 0010-expertbook__touchpad-stray-taps.bpf.o $out/lib/firmware/hid/bpf/0010-expertbook__touchpad-stray-taps.bpf.o";
+  };
+
+  fprintd-prompts = pkgs.runCommand "fprintd-prompts" { nativeBuildInputs = [ pkgs.gettext ]; } ''
+    mkdir -p $out/share/locale/en/LC_MESSAGES
+    msgfmt -o $out/share/locale/en/LC_MESSAGES/fprintd.mo ${repo + "/fingerprint-prompts.po"}
+  '';
+
+  udev-hid-bpf = pkgs.rustPlatform.buildRustPackage rec {
+    pname = "udev-hid-bpf";
+    version = "2.3.0-20260703";
+    src = pkgs.fetchFromGitLab {
+      domain = "gitlab.freedesktop.org";
+      owner = "libevdev";
+      repo = "udev-hid-bpf";
+      rev = version;
+      hash = "sha256-MfAiOCOE2UeS0MGyWgwJ2GW3qO2fo6TPrB9W1MT0NWQ=";
+    };
+    cargoHash = "sha256-Jje8326ESCBI/vnyv6HIKu7R2hfG7uE0d/orx15yQ/Q=";
+    nativeBuildInputs = with pkgs; [ pkg-config llvmPackages.clang-unwrapped bpftools ];
+    buildInputs = with pkgs; [ libbpf elfutils zlib udev ];
+    doCheck = false;
+  };
+
+  ish-firmware = pkgs.stdenv.mkDerivation {
+    pname = "asus-b9406-ish-firmware";
+    version = "5.8.1.7783";
+    src = pkgs.fetchurl {
+      url = "https://dlcdnets.asus.com/pub/ASUS/Commercial_NB/Image/Driver/Chipset/48695/SensorHub_CC_Intel_Z_V5.8.62.0_48695.exe";
+      sha256 = "ae21b72de686cb29c9f184cfe60680ff52728bacfaeb1e2ead3fbffd792224b3";
+    };
+    nativeBuildInputs = [ pkgs._7zz ];
+    dontUnpack = true;
+    buildPhase = ''
+      dd if=$src of=payload.7z iflag=skip_bytes,count_bytes skip=4283536 count=1059104 status=none
+      7zz x -y -oextracted payload.7z >/dev/null
+      image=$(find extracted -type f -name AsusSign_ishS_SI_B9406CAA_5.8.1.7783.bin -print -quit)
+      echo "3f5c273dd625eaff9ef2fba95600563e14c1d7d357fa10b7de8c2dc5de3b7e51  $image" | sha256sum -c
+      cp "$image" image.bin
+    '';
+    installPhase = "install -Dm644 image.bin $out/lib/firmware/intel/ish/ish_ptl_59b8d9f2_6f5619d0.bin";
+  };
+
   system-files = pkgs.runCommand "expertbook-system-files" { } ''
     for root in ${repo + "/common/system"} ${repo + "/hosts/${host}/system"}; do
       [ -d "$root" ] || continue

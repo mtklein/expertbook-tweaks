@@ -16,6 +16,7 @@ Scope {
   property double fingerStarted: 0
   property string pending: ""
   property bool dark: false
+  property string pamDir: "pam"
 
   readonly property string flag: Quickshell.env("XDG_RUNTIME_DIR") + "/shell-locked"
 
@@ -69,17 +70,22 @@ Scope {
   }
 
   Process {
+    id: wasLocked
     command: ["test", "-e", root.flag]
-    running: true
     onExited: function(code) { if (code === 0) root.lock() }
   }
 
   Process {
-    command: ["test", "-e", "/usr/lib/security/pam_fprintd.so"]
+    command: ["sh", "-c", "if [ -d /etc/expertbook/pam ]; then echo /etc/expertbook/pam; [ -e /etc/expertbook/pam/fingerprint ] && echo reader; else echo pam; [ -e /usr/lib/security/pam_fprintd.so ] && echo reader; fi; true"]
     running: true
-    onExited: function(code) {
-      root.hasReader = code === 0
-      root.startFinger()
+    stdout: StdioCollector {
+      onStreamFinished: {
+        var lines = text.trim().split("\n")
+        root.pamDir = lines[0]
+        root.hasReader = lines.indexOf("reader") > 0
+        wasLocked.running = true
+        root.startFinger()
+      }
     }
   }
 
@@ -102,7 +108,7 @@ Scope {
 
   PamContext {
     id: password
-    configDirectory: "pam"
+    configDirectory: root.pamDir
     config: "password"
     onResponseRequiredChanged: {
       if (responseRequired) {
@@ -129,7 +135,7 @@ Scope {
 
   PamContext {
     id: finger
-    configDirectory: "pam"
+    configDirectory: root.pamDir
     config: "fingerprint"
     onPamMessage: if (!messageIsError) root.readerLive = true
     onCompleted: function(result) {

@@ -11,6 +11,7 @@ let
     "systemd/system/"
     "systemd/user/"
     "udev/"
+    "pam.d/"
   ];
   executable = [ "NetworkManager/dispatcher.d/" ];
   filesUnder = dir:
@@ -97,6 +98,16 @@ in
   };
 
   environment.etc = etcFrom (repo + "/common/system") // etcFrom (repo + "/hosts/${host}/system") // {
+    "expertbook/pam/password".text = ''
+      auth required ${pkgs.linux-pam}/lib/security/pam_unix.so nullok
+      account required ${pkgs.linux-pam}/lib/security/pam_unix.so
+    '';
+    "expertbook/pam/fingerprint" = lib.mkIf config.services.fprintd.enable {
+      text = ''
+        auth required ${config.services.fprintd.package}/lib/security/pam_fprintd.so
+        account required ${pkgs.linux-pam}/lib/security/pam_unix.so
+      '';
+    };
     "expertbook/piper-venv".source = pkgs.python3.withPackages (p: [ (p.toPythonModule pkgs.piper-tts) ]);
     "expertbook/bin".source = "${pkgs.symlinkJoin {
       name = "expertbook-bin";

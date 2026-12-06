@@ -94,7 +94,9 @@ DARK_AFTER = 15.0        # seconds of "can't measure" readings before dark
 LIT_AFTER = 3.0          # seconds of real readings before lit
 RESEND = 30.0            # repeat the white point this often, in case the helper was restarted
 HOLD_MIRED = 12          # a move starts only once the target is this far from the screen
-CTM = Path.home() / ".local/bin/white-point-ctm"   # the helper that holds Hyprland's colour matrix (ctm/)
+CTM = Path("/etc/expertbook/bin/white-point-ctm")
+if not CTM.exists():
+    CTM = Path.home() / ".local/bin/white-point-ctm"   # the helper that holds Hyprland's colour matrix (ctm/)
 # White point learning: evidence like brightness's (dwell, recency, kind above).
 WHITE_BANDWIDTH = 0.3    # decades of log lux a white point choice informs
 PHASE_SIGMA = 0.35       # nightness (0 day .. 1 night) a choice informs

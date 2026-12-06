@@ -1,5 +1,21 @@
 {
   "nodes": {
+    "asus": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1793296684,
+        "narHash": "sha256-UWglmhXwSzIXofpeiviiwIJ5+kHEBIy6Q53Vs3mwgcM=",
+        "owner": "burakgon",
+        "repo": "asus-expertbook-linux",
+        "rev": "76da2b90641b06023e28b411ec6ddd364f3070e7",
+        "type": "github"
+      },
+      "original": {
+        "owner": "burakgon",
+        "repo": "asus-expertbook-linux",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1796288735,
@@ -18,6 +34,7 @@
     },
     "root": {
       "inputs": {
+        "asus": "asus",
         "nixpkgs": "nixpkgs"
       }
     }
