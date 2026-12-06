@@ -96,7 +96,6 @@ Kept from Omarchy's settings package under our own file names (MIT, see `LICENSE
 | `home/.local/bin/update` | The way to update: lists what is pending, takes a snapshot, runs `pacman -Syu`, rebuilds and reinstalls Hyprland with our patches if the update replaced it, checks the Hyprland config against a new Hyprland, restarts the shell on a new Quickshell, and ends with a summary of anything needing attention (failed rebuild, config files to merge, reboot or re-login). `update --check` only reports. On NixOS it runs `nixos-upgrade.service` now and lists what changed; `--check` says how the last run went and when the next one is. |
 | `etc/pacman.d/hooks/expertbook-patched.hook`, `usr/local/share/expertbook-tweaks/patched-check` | After any update that installs Hyprland, says in pacman's output if it is now the stock build (ours ends in `.1`) and which build script to run. |
 | `etc/pacman.d/hooks/expertbook-limine-deploy.hook` | Copies a new Limine bootloader to the boot partition when the `limine` package updates. |
-| `etc/pacman.d/hooks/expertbook-ollama-restart.hook` | Restarts the Ollama service, if it is running, when its package is upgraded, so the server is never left on the old version. |
 | `etc/plymouth/plymouthd.conf`, `usr/share/plymouth/themes/expertbook/` | The boot screen: black, with a dark box and one dot per character while the disk password is being typed. No logo, spinner or text. Rebuild the boot image after changing it (`limine-mkinitcpio`). |
 | `etc/systemd/logind.conf.d/expertbook.conf` | The power key and the lid suspend, locking first, and hibernate from sleep if the battery falls to about 5% (`suspend-then-hibernate`; the idle timer and the menu's Sleep do the same; the image goes to `/swap/swapfile`); the firmware ignores taps shorter than about a second; 15 s for the lock to draw before sleep. |
 | `etc/systemd/system.conf.d/`, `user.conf.d/`, `system/user@.service.d/` | 5 s stop timeouts; high open-file limits (games). |
@@ -134,7 +133,6 @@ Kept from Omarchy's settings package under our own file names (MIT, see `LICENSE
 | `system/usr/local/bin/rapl-sync` + service | Copies the firmware's MMIO PL1/PL2 onto the MSR limits; without it every profile sustains 15 W. |
 | `system/etc/modules-load.d/uinput.conf` | Steam Input needs `uinput` loaded to make virtual controllers. |
 | `system/etc/udev/hwdb.d/70-pocketpad.hwdb` | Button names for the Retroid Pocket Nova as a Bluetooth gamepad (PocketPad). |
-| `system/etc/systemd/system/ollama.service.d/override.conf` | Ollama on the iGPU. |
 | `.local/share/fp-shim/fp-storage.py` | Lists or clears fingerprint templates on the FocalTech reader's chip. Enrol with `fprintd-enroll`. |
 | `system/etc/pam.d/login`, `system/usr/local/share/expertbook-tweaks/lid-closed` | Fingerprint at a console login, skipped while the lid is closed (`lid-closed`, which `install.sh --system` also puts into the sudo and polkit files). The stock file is kept beside it as `login.before-fingerprint`. |
 
@@ -193,7 +191,7 @@ Packages come from the Arch mirrors in `system/etc/pacman.d/mirrorlist`, not Oma
 
 ## Packages added to Omarchy
 
-`libfprint-git` `fprintd` · `ollama` `ollama-vulkan` · `hypridle` · `socat` · `mangohud` · `ttf-dejavu` `ttf-dejavu-nerd` · `cmake` `glaze` `hyprland-protocols` `hyprwayland-scanner` (to build Hyprland).
+`libfprint-git` `fprintd` · `hypridle` · `socat` · `mangohud` · `ttf-dejavu` `ttf-dejavu-nerd` · `cmake` `glaze` `hyprland-protocols` `hyprwayland-scanner` (to build Hyprland).
 
 Removed from Omarchy: `herdr`, the titlebar plugin, the input-method framework (`fcitx5`), the video wallpaper engine (`owe`), Omarchy's Neovim setup and Neovim, Docker, printing, Moonlight, the capture tools (screen recorder, colour picker, OCR, QR), the virtual-webcam module, and the command-line extras its shell setup used (`eza`, `bat`, `zoxide`, `fzf`, `starship`, `tmux`, `lazygit`, `tldr`, `yt-dlp`, `fastfetch`). `SUPER + CTRL + RETURN` no longer does anything.
 
