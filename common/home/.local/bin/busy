@@ -1,11 +1,19 @@
 #!/bin/sh
 dir="${XDG_RUNTIME_DIR:-/tmp}/busy"
 mkdir -p "$dir"
+hold() {
+  : >"$dir/$1"
+  systemctl --user stop "busy-hold-$1.service" 2>/dev/null
+  systemd-run --user --quiet --collect --unit "busy-hold-$1" \
+    systemd-inhibit --what=idle --who="$1" --why="busy: $1" sleep "$2"
+}
 case "${1:-}" in
-  on) : >"$dir/$2" ;;
-  off) rm -f "$dir/$2" ;;
+  on) hold "$2" infinity ;;
+  off)
+    rm -f "$dir/$2"
+    systemctl --user stop "busy-hold-$2.service" 2>/dev/null ;;
   for)
-    : >"$dir/$2"
+    hold "$2" "$3"
     systemctl --user stop "busy-$2.timer" 2>/dev/null
     systemd-run --user --quiet --collect --unit "busy-$2" --on-active="$3" "$0" off "$2" ;;
   list) ls "$dir" ;;
