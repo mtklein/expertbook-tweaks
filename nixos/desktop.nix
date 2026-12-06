@@ -49,14 +49,12 @@ in
   };
   boot.loader.efi.canTouchEfiVariables = true;
   boot.loader.timeout = 2;
-  boot.initrd.systemd.enable = true;
   boot.plymouth = {
     enable = true;
     theme = "expertbook";
     themePackages = [ ours.system-files ];
   };
   boot.consoleLogLevel = 0;
-  boot.initrd.verbose = false;
   boot.kernelParams = [ "quiet" "splash" "loglevel=0" "rd.udev.log_level=0" "systemd.show_status=false" "vt.global_cursor_default=0" "zswap.enabled=0" ];
   boot.kernelModules = [ "uinput" ];
   hardware.enableRedistributableFirmware = true;
