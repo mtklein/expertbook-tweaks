@@ -45,6 +45,7 @@ Item {
   property real cpuWatts: -1
   property real gpuWatts: -1
   property real allWatts: 0
+  property bool onlyWhole: false
 
   Process {
     id: energy
@@ -52,6 +53,8 @@ Item {
     stdout: StdioCollector {
       onStreamFinished: {
         var parts = String(text).trim().split("\n")
+        root.onlyWhole = parts.length === 1 && Number(parts[0]) > 0
+        if (root.onlyWhole) root.allWatts = Number(parts[0]) / 1e6
         if (parts.length < 2) return
         root.allWatts = parts.length > 2 ? Number(parts[2]) / 1e6 : 0
         var now = { at: Date.now(), cpu: Number(parts[0]), gpu: Number(parts[1]) }
@@ -226,10 +229,10 @@ Item {
     PanelRow {
       readonly property real rest: root.allWatts - root.cpuWatts - root.gpuWatts
       readonly property bool whole: root.discharging && rest > 0
-      visible: root.cpuWatts >= 0
+      visible: root.cpuWatts >= 0 || (root.onlyWhole && root.discharging)
       clickable: false
-      icon: whole ? "󰌢" : "󰍛"
-      label: whole
+      icon: whole || root.onlyWhole ? "󰌢" : "󰍛"
+      label: root.onlyWhole ? root.allWatts.toFixed(1) + " W" : whole
         ? root.allWatts.toFixed(1) + " W  =  󰍛 " + root.cpuWatts.toFixed(1) + "  +  󰢮 " + root.gpuWatts.toFixed(1) + "  +  " + rest.toFixed(1) + " other"
         : root.cpuWatts.toFixed(1) + " W     󰢮  " + root.gpuWatts.toFixed(1) + " W"
     }
