@@ -1,15 +1,18 @@
 #!/bin/sh
-if [ -e /run/booted-system ] && [ -e /run/current-system ]; then
-  for f in kernel initrd kernel-modules; do
-    if [ "$(readlink /run/booted-system/$f)" != "$(readlink /run/current-system/$f)" ]; then
-      echo "a new kernel is installed"
-      exit 0
-    fi
-  done
+old=${BOOTED_SYSTEM:-/run/booted-system}
+new=${CURRENT_SYSTEM:-/run/current-system}
+differs() { [ "$(readlink -f "$old/$1")" != "$(readlink -f "$new/$1")" ]; }
+version() { basename "$(echo "$1"/kernel-modules/lib/modules/*)"; }
+because() { echo "$1"; exit 0; }
+
+if [ -e "$old" ] && [ -e "$new" ]; then
+  was=$(version "$old") now=$(version "$new")
+  [ "$was" = "$now" ] || because "kernel $now is installed, $was is running"
+  differs kernel && because "kernel $now was rebuilt"
+  differs kernel-modules && because "kernel drivers changed"
+  cmp -s "$old/kernel-params" "$new/kernel-params" || because "kernel options changed"
+  differs initrd && because "the startup image changed"
   exit 1
 fi
-if [ ! -d "/usr/lib/modules/$(uname -r)" ]; then
-  echo "a new kernel is installed"
-  exit 0
-fi
+[ -d "/usr/lib/modules/$(uname -r)" ] || because "a new kernel is installed"
 exit 1
