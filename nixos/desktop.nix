@@ -55,6 +55,9 @@ in
     flags = [ "--override-input" "nixpkgs" "github:NixOS/nixpkgs/nixos-26.11" "--no-write-lock-file" ];
   };
   systemd.services.nixos-upgrade = {
+    preStart = ''
+      until ${pkgs.getent}/bin/getent hosts api.github.com >/dev/null; do ${pkgs.coreutils}/bin/sleep 5; done
+    '';
     startLimitBurst = 3;
     startLimitIntervalSec = 6 * 60 * 60;
     serviceConfig = {
