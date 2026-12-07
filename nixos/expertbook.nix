@@ -31,9 +31,25 @@ in
     "resume_offset=102009626"
   ];
   boot.extraModprobeConfig = ''
-    options iwlwifi disable_11be=Y
     options hid_apple fnmode=2
   '';
+  systemd.services.wifi-link-log = {
+    description = "Log the Wi-Fi link's band, signal and rates";
+    startAt = "*:0/5";
+    path = [ pkgs.iw pkgs.gawk ];
+    serviceConfig.Type = "oneshot";
+    serviceConfig.LogLevelMax = "notice";
+    serviceConfig.SyslogLevel = "notice";
+    script = ''
+      iw dev wlo1 link | awk '
+        /freq:/ { f = $2 }
+        /RX:/ { b = $2 }
+        /signal:/ { s = $2 }
+        /rx bitrate:/ { sub(/.*rx bitrate: /, ""); r = $0 }
+        /tx bitrate:/ { sub(/.*tx bitrate: /, ""); t = $0 }
+        END { if (f) print f " MHz, " s " dBm, received " b " bytes, rx " r ", tx " t; else print "not connected" }'
+    '';
+  };
   hardware.cpu.intel.updateMicrocode = true;
   nixpkgs.overlays = [
     (final: prev: {
