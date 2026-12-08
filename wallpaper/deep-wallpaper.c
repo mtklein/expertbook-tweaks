@@ -1,16 +1,13 @@
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <GLES3/gl3.h>
-#include <fcntl.h>
 #include <math.h>
 #include <poll.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
 #include <sys/socket.h>
-#include <sys/stat.h>
 #include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
@@ -20,17 +17,13 @@
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
 #include "sky.h"
 
-struct image {
-    uint32_t width, height;
-    const void *pixels;
-    float shade[6];
-};
-
 struct output {
     struct wl_output *wl;
     uint32_t name;
     char label[64];
-    struct image image;
+    int32_t width, height;
+    int32_t mode[2];
+    int turned;
     struct wl_surface *surface;
     struct zwlr_layer_surface_v1 *layer;
     struct wp_viewport *viewport;
@@ -38,7 +31,6 @@ struct output {
     EGLSurface egl;
     int drawn;
     int dimmed;
-    GLuint texture;
     struct output *next;
 };
 
@@ -51,7 +43,6 @@ static EGLDisplay egl;
 static EGLConfig config;
 static EGLContext context;
 static GLuint program;
-static const char *folder;
 static float dim = 0.6f;
 static float sky[ROWS][3];
 static float cover, side, fringe, lit[3], high[3], shadow[3];
@@ -171,84 +162,15 @@ static int look_up(void) {
     return changed | (preview << 1);
 }
 
-static float half(uint16_t h) {
-    int power = h >> 10 & 31;
-    float v = power ? ldexpf((float)(1024 + (h & 1023)), power - 25) : ldexpf((float)(h & 1023), -24);
-    return h & 32768 ? -v : v;
-}
-
-static void fit_shade(struct image *image) {
-    double m[6][7] = {{0}};
-    for (uint32_t y = 4; y < image->height; y += 8) {
-        for (uint32_t x = 4; x < image->width; x += 8) {
-            const uint16_t *p = (const uint16_t *)image->pixels + ((size_t)y * image->width + x) * 3;
-            float c[3];
-            for (int i = 0; i < 3; i++) {
-                float v = fmaxf(0, fminf(1, half(p[i])));
-                c[i] = v <= 0.04045f ? v / 12.92f : powf((v + 0.055f) / 1.055f, 2.4f);
-            }
-            float l = 0.2104542553f * cbrtf(0.4122214708f * c[0] + 0.5363325363f * c[1] + 0.0514459929f * c[2]) +
-                      0.7936177850f * cbrtf(0.2119034982f * c[0] + 0.6806995451f * c[1] + 0.1073969566f * c[2]) -
-                      0.0040720468f * cbrtf(0.0883024619f * c[0] + 0.2817188376f * c[1] + 0.6299787005f * c[2]);
-            double u = 2.0 * (x + 0.5) / image->width - 1, v = 2.0 * (y + 0.5) / image->height - 1;
-            double row[7] = {1, u, v, u * u, u * v, v * v, l};
-            for (int i = 0; i < 6; i++) for (int j = 0; j < 7; j++) m[i][j] += row[i] * row[j];
-        }
-    }
-    for (int i = 0; i < 6; i++) {
-        for (int r = 0; r < 6; r++) {
-            if (r == i) continue;
-            double f = m[r][i] / m[i][i];
-            for (int j = i; j < 7; j++) m[r][j] -= f * m[i][j];
-        }
-    }
-    for (int i = 0; i < 6; i++) image->shade[i] = (float)(m[i][6] / m[i][i]);
-}
-
-static int load(const char *file, struct image *image) {
-    char path[512];
-    snprintf(path, sizeof path, "%s/%s", folder, file);
-    int fd = open(path, O_RDONLY | O_CLOEXEC);
-    if (fd < 0) return 0;
-    struct stat st;
-    uint32_t head[3];
-    if (fstat(fd, &st) < 0 || read(fd, head, sizeof head) != sizeof head || memcmp(head, "F16\n", 4)) {
-        close(fd);
-        return 0;
-    }
-    size_t need = sizeof head + (size_t)head[1] * head[2] * 6;
-    if ((size_t)st.st_size < need) {
-        close(fd);
-        return 0;
-    }
-    void *map = mmap(NULL, need, PROT_READ, MAP_PRIVATE, fd, 0);
-    close(fd);
-    if (map == MAP_FAILED) return 0;
-    image->width = head[1];
-    image->height = head[2];
-    image->pixels = (const char *)map + sizeof head;
-    fit_shade(image);
-    return 1;
-}
-
 static void draw(struct output *o) {
     if (!eglMakeCurrent(egl, o->egl, o->egl, context)) return;
     eglSwapInterval(egl, 0);
-    if (!o->texture) {
-        glGenTextures(1, &o->texture);
-        glBindTexture(GL_TEXTURE_2D, o->texture);
-        glPixelStorei(GL_UNPACK_ALIGNMENT, 2);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB16F, (GLsizei)o->image.width, (GLsizei)o->image.height, 0, GL_RGB, GL_HALF_FLOAT, o->image.pixels);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    }
-    glBindTexture(GL_TEXTURE_2D, o->texture);
-    glViewport(0, 0, (GLsizei)o->image.width, (GLsizei)o->image.height);
+    glViewport(0, 0, o->width, o->height);
     glUseProgram(program);
-    glUniform1i(glGetUniformLocation(program, "height"), (GLint)o->image.height);
+    glUniform1i(glGetUniformLocation(program, "height"), o->height);
+    glUniform2f(glGetUniformLocation(program, "size"), (float)o->width, (float)o->height);
     glUniform1f(glGetUniformLocation(program, "grain"), o->dimmed ? 1.0f / (1.0f - dim) : 1.0f);
     glUniform3fv(glGetUniformLocation(program, "sky"), ROWS, sky[0]);
-    glUniform1fv(glGetUniformLocation(program, "shade"), 6, o->image.shade);
     glUniform1f(glGetUniformLocation(program, "cover"), cover);
     glUniform1f(glGetUniformLocation(program, "side"), side);
     glUniform1f(glGetUniformLocation(program, "fringe"), fringe);
@@ -267,7 +189,7 @@ static void configure(void *data, struct zwlr_layer_surface_v1 *layer, uint32_t 
     if (!width || !height) return;
     wp_viewport_set_destination(o->viewport, (int32_t)width, (int32_t)height);
     if (!o->window) {
-        o->window = wl_egl_window_create(o->surface, (int)o->image.width, (int)o->image.height);
+        o->window = wl_egl_window_create(o->surface, o->width, o->height);
         o->egl = eglCreatePlatformWindowSurface(egl, config, o->window, NULL);
     }
     if (o->egl != EGL_NO_SURFACE && !o->drawn) draw(o);
@@ -280,8 +202,7 @@ static void closed(void *data, struct zwlr_layer_surface_v1 *layer) {
 static const struct zwlr_layer_surface_v1_listener layer_listener = {.configure = configure, .closed = closed};
 
 static void start(struct output *o) {
-    if (o->surface || !compositor || !shell || !viewporter || !o->label[0]) return;
-    if (!load(strncmp(o->label, "eDP", 3) ? "wallpaper-second.f16" : "wallpaper.f16", &o->image)) return;
+    if (o->surface || !compositor || !shell || !viewporter || !o->label[0] || !o->width) return;
     o->surface = wl_compositor_create_surface(compositor);
     struct wl_region *all = wl_compositor_create_region(compositor);
     wl_region_add(all, 0, 0, INT32_MAX, INT32_MAX);
@@ -300,14 +221,26 @@ static void start(struct output *o) {
 
 static void geometry(void *data, struct wl_output *wl, int32_t x, int32_t y, int32_t w, int32_t h, int32_t subpixel,
                      const char *make, const char *model, int32_t transform) {
-    (void)data; (void)wl; (void)x; (void)y; (void)w; (void)h; (void)subpixel; (void)make; (void)model; (void)transform;
+    (void)wl; (void)x; (void)y; (void)w; (void)h; (void)subpixel; (void)make; (void)model;
+    ((struct output *)data)->turned = transform & 1;
 }
 static void mode(void *data, struct wl_output *wl, uint32_t flags, int32_t w, int32_t h, int32_t refresh) {
-    (void)data; (void)wl; (void)flags; (void)w; (void)h; (void)refresh;
+    (void)wl; (void)refresh;
+    struct output *o = data;
+    if (!(flags & WL_OUTPUT_MODE_CURRENT)) return;
+    o->mode[0] = w;
+    o->mode[1] = h;
 }
 static void done(void *data, struct wl_output *wl) {
     (void)wl;
-    start(data);
+    struct output *o = data;
+    int32_t width = o->mode[o->turned], height = o->mode[!o->turned];
+    int resized = o->window && (width != o->width || height != o->height);
+    o->width = width;
+    o->height = height;
+    if (resized) wl_egl_window_resize(o->window, width, height, 0, 0);
+    if (resized && o->egl != EGL_NO_SURFACE) draw(o);
+    start(o);
 }
 static void scale(void *data, struct wl_output *wl, int32_t factor) {
     (void)data; (void)wl; (void)factor;
@@ -351,7 +284,6 @@ static void global_remove(void *data, struct wl_registry *registry, uint32_t nam
         *p = o->next;
         if (o->egl != EGL_NO_SURFACE) {
             eglMakeCurrent(egl, EGL_NO_SURFACE, EGL_NO_SURFACE, context);
-            glDeleteTextures(1, &o->texture);
             eglDestroySurface(egl, o->egl);
         }
         if (o->window) wl_egl_window_destroy(o->window);
@@ -394,26 +326,19 @@ static int graphics(void) {
     glAttachShader(program, compile(GL_FRAGMENT_SHADER,
         "#version 300 es\n"
         "precision highp float;\n"
-        "uniform highp sampler2D picture;\n"
         "uniform int height;\n"
         "uniform float grain;\n"
         "uniform vec3 sky[16];\n"
-        "uniform float shade[6];\n"
         "uniform float cover, side, fringe;\n"
-        "uniform vec2 shift;\n"
+        "uniform vec2 shift, size;\n"
         "uniform vec3 lit, high, shadow;\n"
         "out vec4 colour;\n"
         "const float white = 150.0 / 10000.0;\n"
-        "vec3 linear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }\n"
         "vec3 encoded(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }\n"
         "vec3 signal(vec3 y) { vec3 p = pow(y, vec3(0.1593017578125)); return pow((0.8359375 + 18.8515625 * p) / (1.0 + 18.6875 * p), vec3(78.84375)); }\n"
         "vec3 light(vec3 e) { vec3 p = pow(e, vec3(1.0 / 78.84375)); return pow(max(p - 0.8359375, 0.0) / (18.8515625 - 18.6875 * p), vec3(1.0 / 0.1593017578125)); }\n"
         "float hash(uvec3 v) { v = v * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u;\n"
         "  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; return float(v.x >> 8u) / 16777216.0; }\n"
-        "vec3 oklab(vec3 c) {\n"
-        "  vec3 lms = mat3(0.4122214708, 0.2119034982, 0.0883024619, 0.5363325363, 0.6806995451, 0.2817188376, 0.0514459929, 0.1073969566, 0.6299787005) * c;\n"
-        "  lms = pow(max(lms, 0.0), vec3(1.0 / 3.0));\n"
-        "  return mat3(0.2104542553, 1.9779984951, 0.0259040371, 0.7936177850, -2.4285922050, 0.7827717662, -0.0040720468, 0.4505937099, -0.8086757660) * lms; }\n"
         "vec3 from_oklab(vec3 l) {\n"
         "  vec3 lms = mat3(1.0, 1.0, 1.0, 0.3963377774, -0.1055613458, -0.0894841775, 0.2158037573, -0.0638541728, -1.2914855480) * l;\n"
         "  lms = lms * lms * lms;\n"
@@ -449,15 +374,12 @@ static int graphics(void) {
         "  under = mix(under, vec3(0.80, 0.080, 0.025), low);\n"
         "  base = mix(base, vec3(0.68, 0.055, -0.010), 0.6 * low);\n"
         "  return mix(above, mix(base, under, glow), thick); }\n"
-        "vec3 toned(vec3 c, vec2 at) {\n"
-        "  float arcs = oklab(c).x - (shade[0] + shade[1] * at.x + shade[2] * at.y + shade[3] * at.x * at.x + shade[4] * at.x * at.y + shade[5] * at.y * at.y);\n"
-        "  return max(from_oklab(clouded(above(0.5 - 0.5 * at.y), at.x, 0.5 - 0.5 * at.y) * (1.0 + arcs)), 0.0); }\n"
         "void main() {\n"
         "  ivec2 at = ivec2(int(gl_FragCoord.x), height - 1 - int(gl_FragCoord.y));\n"
-        "  vec3 c = clamp(texelFetch(picture, at, 0).rgb, 0.0, 1.0);\n"
+        "  float x = 2.0 * gl_FragCoord.x / size.x - 1.0, y = gl_FragCoord.y / size.y;\n"
         "  vec3 noise;\n"
         "  for (int i = 0; i < 3; i++) noise[i] = hash(uvec3(at, i)) - hash(uvec3(at, i + 3));\n"
-        "  vec3 out_signal = signal(toned(linear(c), 2.0 * (vec2(at) + 0.5) / vec2(textureSize(picture, 0)) - 1.0) * white) + noise * grain / 1023.0;\n"
+        "  vec3 out_signal = signal(max(from_oklab(clouded(above(y), x, y)), 0.0) * white) + noise * grain / 1023.0;\n"
         "  colour = vec4(encoded(light(max(out_signal, 0.0)) / white), 1.0);\n"
         "}\n"));
     glLinkProgram(program);
@@ -474,7 +396,6 @@ static int graphics(void) {
 }
 
 int main(int argc, char **argv) {
-    folder = argc > 1 ? argv[1] : "/usr/local/share/expertbook-tweaks";
     display = wl_display_connect(NULL);
     if (!display) { fprintf(stderr, "no Wayland display\n"); return 1; }
     struct wl_registry *registry = wl_display_get_registry(display);
@@ -482,7 +403,7 @@ int main(int argc, char **argv) {
     wl_display_roundtrip(display);
     if (!compositor || !shell || !viewporter) { fprintf(stderr, "compositor lacks layer shell or viewporter\n"); return 1; }
     if (!graphics()) { fprintf(stderr, "no floating-point EGL surface available\n"); return 1; }
-    if (argc > 2) dim = strtof(argv[2], NULL);
+    if (argc > 1) dim = strtof(argv[1], NULL);
     int previewing = look_up() >> 1;
     for (struct output *o = outputs; o; o = o->next) start(o);
     wl_display_roundtrip(display);
