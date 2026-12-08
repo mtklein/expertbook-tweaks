@@ -1,7 +1,17 @@
 #!/bin/sh
 file=${XDG_RUNTIME_DIR:-/tmp}/wallpaper-weather
 case $#:${1:-} in
-  3:[0-9]*) echo "$1 $2 $3" >"$file" ;;
-  1:off) rm -f "$file" ;;
-  *) echo "usage: wallpaper-weather CLOUD-PERCENT WIND-MPH WIND-FROM-DEGREES | off" >&2; exit 2 ;;
+  1:clear) set -- 0 ;;
+  1:streaks) set -- 45 ;;
+  1:puffy) set -- 50 5 270 100 ;;
+  1:overcast) set -- 100 ;;
+  1:rain) set -- 100 10 270 0 60 ;;
+  1:downpour) set -- 100 15 270 0 100 ;;
+  1:showers) set -- 65 10 270 100 80 ;;
+  1:snow) set -- 100 5 270 0 30 100 ;;
+  1:off) rm -f "$file"; exit ;;
+  [1-6]:[0-9]*) ;;
+  *) echo "usage: wallpaper-weather clear | streaks | puffy | overcast | rain | downpour | showers | snow | off
+       wallpaper-weather CLOUD% [WIND-MPH [WIND-FROM-DEGREES [PUFFY% [RAIN% [SNOW%]]]]]" >&2; exit 2 ;;
 esac
+echo "$1 ${2:-5} ${3:-270} ${4:-0} ${5:-0} ${6:-0}" >"$file.new" && mv "$file.new" "$file"

@@ -45,7 +45,7 @@ static EGLContext context;
 static GLuint program;
 static float dim = 0.6f;
 static float sky[ROWS][3];
-static float cover, side, fringe, lit[3], high[3], shadow[3];
+static float cover, puff, wet, snow, side, fringe, lit[3], high[3], shadow[3];
 static double shift[2];
 static int rest = 20000;
 
@@ -85,7 +85,7 @@ static void clouds(float sun) {
     }
     fringe = fmaxf(0, fminf(1, fminf((sun + 1.9f) / 1.1f, (1.5f - sun) / 1.5f)));
     side = fmaxf(-1, fminf(1, (sun - 5) / 5));
-    float percent = 0, mph = 0, from = 0;
+    float percent = 0, mph = 0, from = 0, heaped = 0, rain = 0, flakes = 0;
     char path[512];
     const char *home = getenv("HOME"), *runtime = getenv("XDG_RUNTIME_DIR");
     snprintf(path, sizeof path, "%s/wallpaper-weather", runtime ? runtime : "/tmp");
@@ -95,10 +95,13 @@ static void clouds(float sun) {
         f = fopen(path, "r");
     }
     if (f) {
-        if (fscanf(f, "%f %f %f", &percent, &mph, &from) != 3) percent = mph = from = 0;
+        if (fscanf(f, "%f %f %f %f %f %f", &percent, &mph, &from, &heaped, &rain, &flakes) < 3) percent = mph = from = 0;
         fclose(f);
     }
     cover = fmaxf(0, fminf(1, percent / 100));
+    puff = fmaxf(0, fminf(1, heaped / 100));
+    wet = fmaxf(0, fminf(1, rain / 100));
+    snow = fmaxf(0, fminf(1, flakes / 100));
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
     double passed = last.tv_sec ? (double)(t.tv_sec - last.tv_sec) + (double)(t.tv_nsec - last.tv_nsec) / 1e9 : 0;
@@ -146,9 +149,9 @@ static int look_up(void) {
     }
     float sun = sun_height((float)now, (float)dawn, (float)rise, (float)set, (float)dusk);
     double was[2] = {shift[0], shift[1]};
-    float before = cover;
+    float before[] = {cover, puff, wet, snow};
     clouds(sun);
-    int i = 0, changed = cover != before || (cover > 0 && (was[0] != shift[0] || was[1] != shift[1]));
+    int i = 0, changed = cover != before[0] || puff != before[1] || wet != before[2] || snow != before[3] || (cover > 0 && (was[0] != shift[0] || was[1] != shift[1]));
     while (i < SUNS - 2 && sun > sun_at[i + 1]) i++;
     float k = fmaxf(0, fminf(1, (sun - sun_at[i]) / (sun_at[i + 1] - sun_at[i])));
     float next[ROWS][3];
@@ -172,6 +175,9 @@ static void draw(struct output *o) {
     glUniform1f(glGetUniformLocation(program, "grain"), o->dimmed ? 1.0f / (1.0f - dim) : 1.0f);
     glUniform3fv(glGetUniformLocation(program, "sky"), ROWS, sky[0]);
     glUniform1f(glGetUniformLocation(program, "cover"), cover);
+    glUniform1f(glGetUniformLocation(program, "puff"), puff);
+    glUniform1f(glGetUniformLocation(program, "wet"), wet);
+    glUniform1f(glGetUniformLocation(program, "snow"), snow);
     glUniform1f(glGetUniformLocation(program, "side"), side);
     glUniform1f(glGetUniformLocation(program, "fringe"), fringe);
     glUniform2f(glGetUniformLocation(program, "shift"), (float)shift[0], (float)shift[1]);
@@ -329,7 +335,7 @@ static int graphics(void) {
         "uniform int height;\n"
         "uniform float grain;\n"
         "uniform vec3 sky[16];\n"
-        "uniform float cover, side, fringe;\n"
+        "uniform float cover, puff, wet, snow, side, fringe;\n"
         "uniform vec2 shift, size;\n"
         "uniform vec3 lit, high, shadow;\n"
         "out vec4 colour;\n"
@@ -351,17 +357,75 @@ static int graphics(void) {
         "  vec2 f = floor(p), t = p - f; ivec2 i = ivec2(f); t = t * t * t * (t * (t * 6.0 - 15.0) + 10.0);\n"
         "  float a = hash(uvec3(i, 7)), b = hash(uvec3(i + ivec2(1, 0), 7)), c = hash(uvec3(i + ivec2(0, 1), 7)), d = hash(uvec3(i + 1, 7));\n"
         "  return mix(mix(a, b, t.x), mix(c, d, t.x), t.y); }\n"
-        "float cloud(vec2 p, float y) {\n"
+        "float cloud_sum(vec2 p) {\n"
         "  p += 0.7 * vec2(lump(p * 0.6 + 31.0), lump(p * 0.6 + 77.0));\n"
         "  float sum = 0.0, size = 0.5;\n"
         "  for (int i = 0; i < 5; i++) { sum += size * lump(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 17.0; size *= 0.5; }\n"
+        "  return sum; }\n"
+        "float cloud(vec2 p, float y) {\n"
+        "  float sum = cloud_sum(p);\n"
         "  float edge = mix(0.72, 0.18, sqrt(cover)) + 0.16 * (1.0 - cover) * (y - 0.3);\n"
         "  return smoothstep(edge, edge + 0.30, sum); }\n"
         "vec2 overhead(float x, float y) {\n"
         "  float far = 1.0 / tan(radians(7.0 + 43.0 * pow(clamp(y, 0.0, 1.0), 1.4)));\n"
         "  return vec2(x * (0.6 + 0.4 * far) * 1.3, far * 1.5) + shift; }\n"
+        "float round_lumps(vec2 p) {\n"
+        "  vec2 f = floor(p), t = p - f; float least = 1.0;\n"
+        "  for (int j = -1; j < 2; j++) for (int i = -1; i < 2; i++) {\n"
+        "    ivec2 at = ivec2(f) + ivec2(i, j);\n"
+        "    vec2 d = vec2(i, j) + 0.15 + 0.7 * vec2(hash(uvec3(at, 11)), hash(uvec3(at, 12))) - t;\n"
+        "    least = min(least, dot(d, d)); }\n"
+        "  return 1.0 - least; }\n"
+        "float billow(vec2 p) {\n"
+        "  p += 0.35 * vec2(lump(p * 1.1 + 5.0), lump(p * 1.1 + 60.0));\n"
+        "  return 0.58 * round_lumps(p) + 0.27 * round_lumps(p * 2.3 + 7.0) + 0.15 * round_lumps(p * 5.1 + 19.0); }\n"
+        "vec3 heaps(vec3 c, float x, float y) {\n"
+        "  vec3 gloom = vec3(shadow.x * mix(1.03, 0.70, wet), mix(shadow.yz, vec2(-0.004, -0.022), wet));\n"
+        "  vec3 haze = above(0.10);\n"
+        "  c = mix(c, vec3(c.x * 0.93, c.yz * 0.6), wet * 0.7);\n"
+        "  for (int i = 0; i < 6; i++) {\n"
+        "    float near = float(i) / 5.0, wide = mix(6.5, 1.25, pow(near, 0.75));\n"
+        "    float base = mix(0.09, 0.60, near * near * 0.5 + near * 0.5), tall = mix(0.07, 0.30, near) * mix(1.0, 1.35, wet);\n"
+        "    float u = x * wide + float(i) * 13.7 + shift.x * 2.0;\n"
+        "    base += mix(0.02, 0.13, near) * (lump(vec2(u * 0.35, float(i) * 9.0 + 3.0)) - 0.5);\n"
+        "    float v = (y - base) / tall;\n"
+        "    float some = lump(vec2(u * 0.75, float(i) * 5.3)) * 0.75 + lump(vec2(u * 1.9, float(i) * 3.1 + 40.0)) * 0.25;\n"
+        "    float rise = clamp((some - 0.78 + 0.70 * cover) / 0.42, 0.0, 1.3), dome = sqrt(rise);\n"
+        "    vec2 p = vec2(u, (y - base) * wide * 1.3) * 2.6;\n"
+        "    float lumps = billow(p), toward = billow(p + vec2(0.16, 0.24));\n"
+        "    float body = dome - max(v, 0.0) - 0.45 + (lumps - 0.62) * 1.0;\n"
+        "    float foot = smoothstep(-0.12, 0.10, v + (lumps - 0.7) * 0.25);\n"
+        "    float thick = rise > 0.0 ? smoothstep(0.0, 0.20, body) * foot : 0.0;\n"
+        "    float glow = clamp(0.18 + 0.75 * smoothstep(-0.05, 0.65, v) + 1.3 * (lumps - toward), 0.0, 1.0);\n"
+        "    float far = 0.55 * (1.0 - near);\n"
+        "    vec3 shade = mix(gloom, haze, far), bright = mix(lit, haze, far * 0.6);\n"
+        "    float slant = x + 0.35 * (y - base), fall = smoothstep(0.45, 1.1, lump(vec2(slant * wide * 0.75 + float(i) * 13.7 + shift.x * 2.0, float(i) * 5.3)) + 0.35 * cover);\n"
+        "    float veil = wet * fall * smoothstep(0.02, -0.25, v) * smoothstep(-0.02, base, y + 0.05) * (0.75 + 0.25 * lump(vec2(slant * wide * 7.0, float(i))));\n"
+        "    c = mix(c, vec3(mix(gloom.x, haze.x, 0.3), gloom.yz), 0.85 * veil);\n"
+        "    c = mix(c, mix(shade, bright, glow), 0.97 * thick); }\n"
+        "  if (wet > 0.0) {\n"
+        "    float roof = smoothstep(0.30, 0.62, cloud_sum(overhead(x, y) * 0.8 + 3.0) + 0.55 * (y - 0.62)) * smoothstep(0.45, 0.80, y);\n"
+        "    float worn = cloud_sum(overhead(x, y) * 2.0 + 30.0);\n"
+        "    c = mix(c, vec3(gloom.x * (0.82 + 0.40 * worn), gloom.yz), wet * roof); }\n"
+        "  return c; }\n"
+        "vec3 blanket(float x, float y) {\n"
+        "  vec2 p = overhead(x, y);\n"
+        "  float day = lit.x, broad = cloud_sum(p * 0.45), fine = cloud_sum(p * 1.3 + 50.0);\n"
+        "  float level = day * mix(mix(0.86, 0.60, wet), 0.87, snow);\n"
+        "  float rough = mix(mix(0.34, 0.16, smoothstep(0.0, 0.4, wet)), 0.07, snow);\n"
+        "  float l = level * (1.0 + rough * ((broad - 0.48) * 1.3 + (fine - 0.48) * 0.5));\n"
+        "  l *= mix(1.0, 0.90, wet * (1.0 - snow) * smoothstep(0.2, 1.0, y));\n"
+        "  float scud = wet * (1.0 - snow) * smoothstep(0.50, 0.72, cloud_sum(vec2(x * 2.2 + shift.x * 3.0, y * 6.0) + 20.0)) * smoothstep(0.12, 0.3, y) * smoothstep(0.85, 0.5, y);\n"
+        "  l *= 1.0 - 0.14 * scud;\n"
+        "  float mist = smoothstep(mix(0.22, 0.5, max(wet, snow)), 0.0, y);\n"
+        "  l = mix(l, level * mix(1.10, 1.06, snow), mist * 0.85);\n"
+        "  vec2 tint = mix(vec2(-0.002, -0.012), vec2(-0.003, -0.018), wet) * mix(1.0, 0.5, snow) + 0.25 * lit.yz + 0.15 * shadow.yz;\n"
+        "  return vec3(l, tint); }\n"
         "vec3 clouded(vec3 above, float x, float y) {\n"
         "  if (cover <= 0.0) return above;\n"
+        "  if (puff > 0.5) return heaps(above, x, y);\n"
+        "  float full = smoothstep(0.80, 0.97, cover);\n"
+        "  if (full >= 1.0) return blanket(x, y);\n"
         "  float sheet = smoothstep(0.55, 1.0, cover);\n"
         "  above = mix(above, vec3(mix(above.x, shadow.x, 0.5), above.yz * 0.3), 0.8 * sheet);\n"
         "  float here = cloud(overhead(x, y), y), below = cloud(overhead(x, y - 0.035), y), over = cloud(overhead(x, y + 0.035), y);\n"
@@ -373,7 +437,8 @@ static int graphics(void) {
         "  float low = fringe * (1.0 - smoothstep(0.08, 0.22, y));\n"
         "  under = mix(under, vec3(0.80, 0.080, 0.025), low);\n"
         "  base = mix(base, vec3(0.68, 0.055, -0.010), 0.6 * low);\n"
-        "  return mix(above, mix(base, under, glow), thick); }\n"
+        "  vec3 broken = mix(above, mix(base, under, glow), thick);\n"
+        "  return full > 0.0 ? mix(broken, blanket(x, y), full) : broken; }\n"
         "void main() {\n"
         "  ivec2 at = ivec2(int(gl_FragCoord.x), height - 1 - int(gl_FragCoord.y));\n"
         "  float x = 2.0 * gl_FragCoord.x / size.x - 1.0, y = gl_FragCoord.y / size.y;\n"
