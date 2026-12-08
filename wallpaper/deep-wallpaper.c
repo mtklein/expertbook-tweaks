@@ -440,6 +440,7 @@ static int graphics(void) {
         "  above = mix(above, vec3(mix(above.x, shadow.x, 0.5), above.yz * 0.3), 0.8 * sheet);\n"
         "  float here = cloud(overhead(x, y), y), below = cloud(overhead(x, y - 0.035), y), over = cloud(overhead(x, y + 0.035), y);\n"
         "  float glow = clamp(0.5 + 1.6 * mix(here - below, here - over, 0.5 + 0.5 * side), 0.0, 1.0);\n"
+        "  glow *= 1.0 - 0.75 * smoothstep(0.55, 1.0, here) * smoothstep(-1.0, -0.2, side) * (1.0 - 0.5 * max(side, 0.0));\n"
         "  glow = mix(glow, 0.35, 0.8 * sheet);\n"
         "  float thick = here * mix(0.72, 0.6, sheet) * smoothstep(-0.02, 0.16, y);\n"
         "  vec3 under = mix(lit, high, smoothstep(0.3, 0.75, y)), base = shadow;\n"

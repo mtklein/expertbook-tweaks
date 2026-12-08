@@ -1,5 +1,12 @@
 #!/bin/sh
 out=$HOME/.local/state/sky-weather
 now=$(curl -fsS --max-time 15 "https://wttr.in/?format=j1" |
-  jq -er '.current_condition[0] | [.cloudcover, .windspeedMiles, .winddirDegree] | map(tonumber) | join(" ")') || exit 1
+  jq -er --arg today "$(date +%F)" --argjson clock "$(date +'[%-H, %-M]')" '
+    ($clock[0] + $clock[1] / 60) as $hour
+    | [.weather[] | (if .date == $today then 0 elif .date > $today then 24 else -24 end) as $day | .hourly[]
+      | {at: ($day + (.time | tonumber) / 100), cover: (.cloudcover | tonumber), wind: (.windspeedMiles | tonumber), from: (.winddirDegree | tonumber)}]
+    | (map(select(.at <= $hour)) | max_by(.at)) as $a | (map(select(.at > $hour)) | min_by(.at)) as $b
+    | (($hour - $a.at) / ($b.at - $a.at)) as $k
+    | [$a.cover + ($b.cover - $a.cover) * $k, $a.wind + ($b.wind - $a.wind) * $k, (if $k < 0.5 then $a.from else $b.from end)]
+    | map(round) | join(" ")') || exit 1
 printf '%s\n' "$now" >"$out.new" && mv "$out.new" "$out"
