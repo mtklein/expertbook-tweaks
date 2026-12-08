@@ -1,0 +1,5 @@
+#!/bin/sh
+out=$HOME/.local/state/sky-weather
+now=$(curl -fsS --max-time 15 "https://wttr.in/?format=j1" |
+  jq -er '.current_condition[0] | [.cloudcover, .windspeedMiles, .winddirDegree] | map(tonumber) | join(" ")') || exit 1
+printf '%s\n' "$now" >"$out.new" && mv "$out.new" "$out"

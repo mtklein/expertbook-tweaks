@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+import sys
+import numpy as np
+
+WAVE = np.arange(390, 731, 20.0)
+GROUND, TOP = 6371.0, 6471.0
+SUNS = [-18, -15, -12, -10, -9, -8, -7, -6, -5.5, -5, -4.5, -4, -3.5, -3, -2, -1.5, -1, -0.5, 0, 1, 2, 3, 4, 6, 8, 11, 15, 20, 30, 45, 60, 90]
+ROWS = 16
+LOWEST, HIGHEST = 1.5, 50.0
+
+def lobe(x, mid, left, right):
+    return np.exp(-0.5 * ((x - mid) * np.where(x < mid, left, right)) ** 2)
+
+XYZ = np.stack([
+    1.056 * lobe(WAVE, 599.8, 0.0264, 0.0323) + 0.362 * lobe(WAVE, 442.0, 0.0624, 0.0374) - 0.065 * lobe(WAVE, 501.1, 0.0490, 0.0382),
+    0.821 * lobe(WAVE, 568.8, 0.0213, 0.0247) + 0.286 * lobe(WAVE, 530.9, 0.0613, 0.0322),
+    1.217 * lobe(WAVE, 437.0, 0.0845, 0.0278) + 0.681 * lobe(WAVE, 459.0, 0.0385, 0.0725)])
+SUNLIGHT = WAVE ** -5.0 / (np.exp(1.4388e7 / (WAVE * 5778)) - 1)
+SUNLIGHT /= SUNLIGHT.mean()
+RAYLEIGH = 1.16e-2 * (550 / WAVE) ** 4.08
+HAZE = 4.0e-3 * (550 / WAVE) ** 1.2
+OZONE = 8.07e18 / 15.0 * 1e-21 * np.interp(WAVE, np.arange(400, 781, 20), [
+    0.01, 0.04, 0.13, 0.36, 0.7, 1.2, 1.8, 2.9, 3.9, 4.6, 5.1, 3.9, 2.9, 2.1, 1.4, 0.9, 0.6, 0.4, 0.3, 0.2])
+
+def medium(h):
+    h = np.maximum(h, 0)[..., None]
+    air = RAYLEIGH * np.exp(-h / 8.0)
+    haze = HAZE * np.exp(-h / 1.2)
+    ozone = OZONE * np.maximum(0, 1 - np.abs(h - 25) / 15)
+    return air, haze, air + haze / 0.9 + ozone
+
+def reach(r, mu):
+    ground = r * r * (mu * mu - 1) + GROUND ** 2
+    hits = (mu < 0) & (ground >= 0)
+    top = -r * mu + np.sqrt(np.maximum(0, r * r * (mu * mu - 1) + TOP ** 2))
+    return np.where(hits, -r * mu - np.sqrt(np.maximum(0, ground)), top), hits
+
+HS = 100 * np.linspace(0, 1, 64) ** 2
+MS = np.sign(np.linspace(-1, 1, 257)) * np.abs(np.linspace(-1, 1, 257)) ** 2
+
+def sunlit_table():
+    r, mu = np.meshgrid(GROUND + HS, MS, indexing="ij")
+    far, hits = reach(r, mu)
+    total = np.zeros(r.shape + (len(WAVE),))
+    n = 200
+    for i in range(n):
+        t = far * (i + 0.5) / n
+        total += medium(np.sqrt(r * r + t * t + 2 * r * mu * t) - GROUND)[2] * (far / n)[..., None]
+    return np.where(hits[..., None], 0, np.exp(-total))
+
+def look(table, h, mu):
+    x = np.clip(np.sqrt(np.clip(h, 0, 100) / 100) * 63, 0, 62.999)
+    y = np.clip((np.sign(mu) * np.sqrt(np.abs(mu)) + 1) * 128, 0, 255.999)
+    i, j = x.astype(int), y.astype(int)
+    u, v = (x - i)[..., None], (y - j)[..., None]
+    return (1 - u) * ((1 - v) * table[i, j] + v * table[i, j + 1]) + u * ((1 - v) * table[i + 1, j] + v * table[i + 1, j + 1])
+
+def march(h0, d, sun, light, extra, n, phased=True, power=1.0):
+    r0 = GROUND + h0
+    mu = d[..., 2]
+    far, hits = reach(r0, mu)
+    cosine = (d * sun).sum(-1)
+    p_air = 3 / (16 * np.pi) * (1 + cosine ** 2) if phased else np.full_like(cosine, 1 / (4 * np.pi))
+    g = 0.76
+    p_haze = (1 - g * g) / (4 * np.pi * (1 + g * g - 2 * g * cosine) ** 1.5) if phased else p_air
+    through = np.ones(d.shape[:-1] + (len(WAVE),))
+    seen, kept = np.zeros_like(through), np.zeros_like(through)
+    for i in range(n):
+        a, b = (i / n) ** power, ((i + 1) / n) ** power
+        t, step = far * (a + b) / 2, far * (b - a)
+        r = np.sqrt(r0 * r0 + t * t + 2 * r0 * mu * t)
+        up = (t * cosine + r0 * np.broadcast_to(sun, d.shape)[..., 2]) / r
+        air, haze, loss = medium(r - GROUND)
+        lit = look(light, r - GROUND, up)
+        source = lit * (air * p_air[..., None] + haze * p_haze[..., None])
+        if extra is not None:
+            source = source + look(extra, r - GROUND, up) * (air + haze)
+        part = np.exp(-loss * step[..., None])
+        gain = through * (1 - part) / np.maximum(loss, 1e-12)
+        seen += gain * source
+        kept += gain * (air + haze)
+        through = through * part
+    return seen, kept, through, hits
+
+def echoes(light):
+    k = np.arange(64) + 0.5
+    z = 1 - 2 * k / 64
+    a = np.pi * (1 + 5 ** 0.5) * k
+    s = np.sqrt(1 - z * z)
+    around = np.stack([s * np.cos(a), s * np.sin(a), z], -1)
+    table = np.zeros((64, 257, len(WAVE)))
+    suns = np.stack([np.sqrt(1 - MS ** 2), 0 * MS, MS], -1)[:, None, :]
+    for i, h in enumerate(HS):
+        d = np.broadcast_to(around, (257, 64, 3))
+        seen, kept, through, hits = march(min(h, 99.9) + 0.01, d, suns, light, None, 24, phased=False)
+        bounce = 0.2 / np.pi * look(light, np.zeros(257), MS) * np.maximum(MS, 0)[:, None]
+        seen = seen + through * hits[..., None] * bounce[:, None, :]
+        table[i] = seen.mean(1) / np.maximum(1 - kept.mean(1), 0.02)
+    return table
+
+def sky():
+    light = sunlit_table()
+    extra = echoes(light)
+    rows = np.radians(LOWEST + (HIGHEST - LOWEST) * np.linspace(0, 1, ROWS) ** 1.7)
+    side = np.radians(25)
+    d = np.stack([np.cos(rows) * np.cos(side), np.cos(rows) * np.sin(side), np.sin(rows)], -1)
+    out = []
+    for elevation in SUNS:
+        e = np.radians(elevation)
+        seen = march(0.2, d, np.array([np.cos(e), 0, np.sin(e)]), light, extra, 160, power=2.0)[0]
+        out.append((seen * SUNLIGHT) @ XYZ.T / XYZ[1].sum())
+    return np.array(out)
+
+RGB = np.array([[3.2406, -1.5372, -0.4986], [-0.9689, 1.8758, 0.0415], [0.0557, -0.2040, 1.0570]])
+LMS = np.array([[0.4122214708, 0.5363325363, 0.0514459929], [0.2119034982, 0.6806995451, 0.1073969566], [0.0883024619, 0.2817188376, 0.6299787005]])
+LAB = np.array([[0.2104542553, 0.7936177850, -0.0040720468], [1.9779984951, -2.4285922050, 0.4505937099], [0.0259040371, 0.7827717662, -0.8086757660]])
+INDIGO = np.array([0.004, -0.085])
+
+def screen(xyz):
+    out = []
+    for sun, row in zip(SUNS, xyz):
+        bright = row[:, 1]
+        lab = np.cbrt(row / bright[:, None] @ RGB.T @ LMS.T) @ LAB.T
+        ab = lab[:, 1:] / lab[:, :1]
+        hue, size = np.arctan2(ab[:, 1], ab[:, 0]), np.hypot(ab[:, 0], ab[:, 1])
+        blue = np.clip(np.cos(hue - np.radians(265)), 0, 1)
+        rich = np.interp(sun, [-5.5, -4.7, -3.9, -1.9, -0.6, 4, 10], [2.1, 1.7, 0.75, 0.75, 1.3, 1.35, 1.35])
+        pale = np.interp(sun, [-5.5, -4.7, -3.9, -1.9, -0.6, 4, 10], [1.0, 0.88, 0.62, 0.62, 0.62, 0.75, 0.9])
+        size = 0.30 * np.tanh(size * pale * (1 + blue * (rich / pale - 1)) / 0.30)
+        hue = hue + np.radians(np.interp(sun, [-5.5, -4.7, -3.9, -1.9, -0.6, 4, 10], [10, -6, -42, -42, -22, -12, 0])) * blue
+        middle = np.interp(sun, [-18, -12, -8, -6, -5.5, -4.7, -3.9, -2, 0, 4, 10], [0.21, 0.25, 0.32, 0.38, 0.41, 0.52, 0.74, 0.80, 0.81, 0.79, 0.74])
+        reach = np.interp(sun, [-18, -12, -6, -5.5, -3.9, 6, 20], [0.04, 0.05, 0.085, 0.085, 0.045, 0.05, 0.06])
+        stops = np.log2(bright) - np.log2(bright).mean()
+        light = middle + 0.24 * np.tanh(stops * reach / 0.24)
+        light = 0.215 + 0.03 * np.logaddexp(0, (light - 0.215) / 0.03)
+        colour = np.stack([size * np.cos(hue), size * np.sin(hue)], -1) * light[:, None]
+        green = np.interp(sun, [-3.9, -0.6, 4, 10], [0, 1, 0.6, 0]) * np.exp(-(np.hypot(*colour.T) / 0.03) ** 2)
+        colour = colour + green[:, None] * np.array([-0.015, 0.007])
+        deep = np.clip((0.42 - light) / 0.16, 0, 1)[:, None] * blue[:, None]
+        colour = colour * (1 - deep) + INDIGO * deep
+        night = np.interp(sun, [-17, -9], [1, 0])
+        night = night * night * (3 - 2 * night)
+        colour = colour * (1 - night) + INDIGO * night
+        light = light * (1 - night) + night * (0.21 + 0.035 * np.linspace(1, 0, ROWS))
+        out.append(np.concatenate([light[:, None], colour], -1))
+    return np.array(out)
+
+if __name__ == "__main__":
+    table = screen(sky())
+    if len(sys.argv) > 1:
+        np.save(sys.argv[1], table)
+    print(f"enum {{ SUNS = {len(SUNS)}, ROWS = {ROWS} }};")
+    print("static const float sun_at[SUNS] = {" + ", ".join(str(s) for s in SUNS) + "};")
+    print("static const float sky_at[SUNS][ROWS][3] = {")
+    for rows in table:
+        print("    {" + ", ".join("{%.4ff, %.4ff, %.4ff}" % tuple(r) for r in rows) + "},")
+    print("};")

@@ -1,0 +1,7 @@
+#!/bin/sh
+file=${XDG_RUNTIME_DIR:-/tmp}/wallpaper-weather
+case $#:${1:-} in
+  3:[0-9]*) echo "$1 $2 $3" >"$file" ;;
+  1:off) rm -f "$file" ;;
+  *) echo "usage: wallpaper-weather CLOUD-PERCENT WIND-MPH WIND-FROM-DEGREES | off" >&2; exit 2 ;;
+esac

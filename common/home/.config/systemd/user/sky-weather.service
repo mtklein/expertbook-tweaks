@@ -1,0 +1,7 @@
+[Unit]
+Description=Fetch cloud cover and wind for the wallpaper
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/sky-weather
