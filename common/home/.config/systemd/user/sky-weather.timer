@@ -1,9 +1,0 @@
-[Unit]
-Description=Fetch cloud cover and wind every half hour
-
-[Timer]
-OnStartupSec=1min
-OnUnitInactiveSec=30min
-
-[Install]
-WantedBy=timers.target

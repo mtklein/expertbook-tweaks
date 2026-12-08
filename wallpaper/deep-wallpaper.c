@@ -141,6 +141,7 @@ static int look_up(void) {
     }
     time_t t = time(NULL);
     struct tm local;
+    tzset();
     localtime_r(&t, &local);
     int now = local.tm_hour * 3600 + local.tm_min * 60 + local.tm_sec, preview = 0;
     snprintf(path, sizeof path, "%s/wallpaper-clock", runtime ? runtime : "/tmp");

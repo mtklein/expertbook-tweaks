@@ -38,7 +38,7 @@ Row {
         if (parts.length === 3 && /^[+-]?\d+°/.test(parts[0])) {
           root.temperature = parts[0].replace(/^\+/, "").replace(/°.*/, "°")
           root.condition = parts[1]
-          Quickshell.execDetached(["sync-timezone", parts[2]])
+          Quickshell.execDetached(["sh", "-c", "sync-timezone \"$1\"; exec systemctl --user start --no-block sun-times.service sky-weather.service", "sh", parts[2]])
           root.attempts = 0
         } else if (root.attempts < 5) {
           root.attempts += 1
