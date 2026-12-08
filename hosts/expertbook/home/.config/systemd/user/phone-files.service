@@ -1,0 +1,12 @@
+[Unit]
+Description=Files sent over Tailscale arrive in ~/from-phone
+StartLimitIntervalSec=0
+
+[Service]
+ExecStartPre=/usr/bin/env mkdir -p %h/from-phone
+ExecStart=/usr/bin/env tailscale file get --loop --verbose --conflict=rename %h/from-phone
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target
