@@ -13,6 +13,7 @@ Scope {
     return words.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
   }
   property bool listening: false
+  property bool hearing: false
 
   FileView {
     path: Quickshell.env("XDG_RUNTIME_DIR") + "/listen-caption"
@@ -22,12 +23,15 @@ Scope {
     onLoaded: {
       var all = text()
       root.listening = all.length > 0
-      var parts = all.replace(/^\n/, "").split("\t")
+      var lines = all.split("\n")
+      root.hearing = lines[0] === "listening"
+      var parts = lines.slice(1).join("\n").split("\t")
       root.locked = parts[0].trim()
       root.pending = parts.length > 1 ? parts[1].trim() : ""
     }
     onLoadFailed: {
       root.listening = false
+      root.hearing = false
       root.locked = ""
       root.pending = ""
     }
@@ -67,7 +71,7 @@ Scope {
         width: 8
         height: 8
         radius: 4
-        color: Theme.active
+        color: root.hearing ? Theme.active : Theme.dimText
         anchors.left: parent.left
         anchors.leftMargin: Theme.pad
         anchors.top: parent.top
@@ -82,7 +86,7 @@ Scope {
         anchors.topMargin: Theme.pad
         width: Math.min(implicitWidth, box.parent.width - 2 * Theme.pad - 18)
         textFormat: Text.StyledText
-        text: root.locked === "" && root.pending === "" ? "Listening…"
+        text: root.locked === "" && root.pending === "" ? (root.hearing ? "Listening…" : "Starting the microphone…")
           : root.plain(root.locked) + (root.locked !== "" && root.pending !== "" ? " " : "")
             + "<font color=\"" + Theme.dimText + "\">" + root.plain(root.pending) + "</font>"
         color: root.locked === "" && root.pending === "" ? Theme.dimText : Theme.barText
