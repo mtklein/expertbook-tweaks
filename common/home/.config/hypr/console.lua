@@ -264,6 +264,8 @@ local PLAIN = {
   ["/"] = "slash", ["`"] = "grave",
 }
 
+local SEND_AFTER_TYPING_MS = 250
+
 function console_type(text, window)
   window = window or console_window()
   if not window then return false end
@@ -281,7 +283,9 @@ function console_type(text, window)
     end
     if key then hl.dispatch(hl.dsp.send_shortcut({ mods = mods, key = key, window = window })) end
   end
-  hl.dispatch(hl.dsp.send_shortcut({ mods = "", key = "Return", window = window }))
+  hl.timer(function()
+    hl.dispatch(hl.dsp.send_shortcut({ mods = "", key = "Return", window = window }))
+  end, { timeout = SEND_AFTER_TYPING_MS, type = "oneshot" })
   return true
 end
 

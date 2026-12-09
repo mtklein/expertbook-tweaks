@@ -61,7 +61,7 @@ Scope {
       id: box
       anchors.horizontalCenter: parent.horizontalCenter
       width: Math.min(parent.width, words.implicitWidth + 2 * Theme.pad + 22)
-      height: words.implicitHeight + 2 * Theme.pad
+      height: window.height + 2 * Theme.pad
       radius: Theme.radius * 2
       color: Theme.panelBackground
       opacity: 0.94
@@ -78,22 +78,32 @@ Scope {
         anchors.topMargin: Theme.pad + 5
       }
 
-      Text {
-        id: words
+      Item {
+        id: window
         anchors.left: dot.right
         anchors.leftMargin: 10
         anchors.top: parent.top
         anchors.topMargin: Theme.pad
-        width: Math.min(implicitWidth, box.parent.width - 2 * Theme.pad - 18)
-        textFormat: Text.StyledText
-        text: root.locked === "" && root.pending === "" ? (root.hearing ? "Listening…" : "Starting the microphone…")
-          : root.plain(root.locked) + (root.locked !== "" && root.pending !== "" ? " " : "")
-            + "<font color=\"" + Theme.dimText + "\">" + root.plain(root.pending) + "</font>"
-        color: root.locked === "" && root.pending === "" ? Theme.dimText : Theme.barText
-        font.family: Theme.textFont
-        font.pixelSize: 15
-        wrapMode: Text.Wrap
-        maximumLineCount: 4
+        width: words.width
+        height: Math.min(words.implicitHeight, 4 * words.lineHeightPixels)
+        clip: true
+
+        Text {
+          id: words
+          readonly property real lineHeightPixels: fontInfo.pixelSize * 1.35
+          anchors.bottom: parent.bottom
+          width: Math.min(implicitWidth, box.parent.width - 2 * Theme.pad - 18)
+          textFormat: Text.StyledText
+          text: root.locked === "" && root.pending === "" ? (root.hearing ? "Listening…" : "Starting the microphone…")
+            : root.plain(root.locked) + (root.locked !== "" && root.pending !== "" ? " " : "")
+              + "<font color=\"" + Theme.dimText + "\">" + root.plain(root.pending) + "</font>"
+          color: root.locked === "" && root.pending === "" ? Theme.dimText : Theme.barText
+          font.family: Theme.textFont
+          font.pixelSize: 15
+          lineHeight: 1.35
+          lineHeightMode: Text.ProportionalHeight
+          wrapMode: Text.Wrap
+        }
       }
     }
   }
