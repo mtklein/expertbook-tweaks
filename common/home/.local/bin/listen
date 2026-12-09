@@ -15,11 +15,23 @@ PARAKEET = MODELS / "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8"
 RATE = 16000
 CHUNK = 512
 SILENCE_TO_SEND = 3.0
+CAPTION = RUNTIME / "listen-caption"
+LIVE_EVERY = 0.4
+LIVE_WINDOW = 30
 LONGEST = 600
 
 
 def log(*words):
     print(f"{time.time():.3f}", *words, file=sys.stderr, flush=True)
+
+
+def caption(text):
+    if text is None:
+        CAPTION.unlink(missing_ok=True)
+        return
+    fresh = CAPTION.with_suffix(".new")
+    fresh.write_text("\n" + text)
+    fresh.replace(CAPTION)
 
 
 def tell(command):
@@ -70,8 +82,28 @@ class Listener:
             self.session.set()
         return "stopping"
 
+    def transcribe(self, audio):
+        stream = self.recognizer.create_stream()
+        stream.accept_waveform(RATE, audio)
+        self.recognizer.decode_stream(stream)
+        return stream.result.text.strip()
+
+    def live(self, pieces, heard, done):
+        shown = 0
+        while not done.wait(LIVE_EVERY):
+            count = len(pieces)
+            if not heard.is_set() or count - shown < 0.3 * RATE / CHUNK:
+                continue
+            shown = count
+            keep = int(LIVE_WINDOW * RATE / CHUNK)
+            text = self.transcribe(self.np.concatenate(pieces[max(0, count - keep):count]))
+            if done.is_set():
+                break
+            caption(("… " if count > keep else "") + text)
+
     def run(self, stop, target):
         began = time.time()
+        caption("")
         source = ["--target", FROM_SINK, "-P", "{ stream.capture.sink = true }"] if FROM_SINK else []
         recorder = subprocess.Popen(
             ["pw-record", "--raw", *source, "--rate", str(RATE), "--channels", "1", "--format", "s16", "-"],
@@ -79,6 +111,9 @@ class Listener:
         )
         vad = self.sherpa.VoiceActivityDetector(self.vad_config, buffer_size_in_seconds=LONGEST)
         pieces, heard, last_voice, first = [], False, None, True
+        speaking, done = threading.Event(), threading.Event()
+        watcher = threading.Thread(target=self.live, args=(pieces, speaking, done), daemon=True)
+        watcher.start()
         reason = "tap"
         try:
             while not stop.is_set():
@@ -95,6 +130,7 @@ class Listener:
                 now = time.time()
                 if vad.is_speech_detected():
                     heard, last_voice = True, now
+                    speaking.set()
                 if heard and now - last_voice >= SILENCE_TO_SEND:
                     reason = "silence"
                     break
@@ -104,15 +140,14 @@ class Listener:
         finally:
             recorder.terminate()
             recorder.wait()
+            done.set()
+            watcher.join()
         log(f"stopped by {reason} after {time.time() - began:.1f} s")
         text = ""
         if heard and pieces:
             audio = self.np.concatenate(pieces)
             t = time.time()
-            stream = self.recognizer.create_stream()
-            stream.accept_waveform(RATE, audio)
-            self.recognizer.decode_stream(stream)
-            text = stream.result.text.strip()
+            text = self.transcribe(audio)
             log(f"transcribed {len(audio) / RATE:.1f} s in {time.time() - t:.3f} s: {text!r}")
         with self.lock:
             self.session = None
@@ -120,9 +155,11 @@ class Listener:
 
     def deliver(self, text, target):
         if text:
+            caption(text)
             subprocess.run(["wtype", "--", text])
             if target == "console":
                 subprocess.run(["wtype", "-k", "Return"])
+        caption(None)
         subprocess.run(["hyprctl", "eval", f"listen_done({'true' if text else 'false'}, '{target}')"], capture_output=True)
 
 

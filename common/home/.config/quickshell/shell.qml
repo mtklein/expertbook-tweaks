@@ -10,4 +10,5 @@ ShellRoot {
   Displays {}
   Polkit {}
   Lock {}
+  Caption {}
 }

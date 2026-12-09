@@ -1,0 +1,85 @@
+import QtQuick
+import Quickshell
+import Quickshell.Hyprland
+import Quickshell.Io
+import Quickshell.Wayland
+
+Scope {
+  id: root
+  property string text: ""
+  property bool listening: false
+
+  FileView {
+    path: Quickshell.env("XDG_RUNTIME_DIR") + "/listen-caption"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: {
+      var all = text()
+      root.listening = all.length > 0
+      root.text = all.replace(/^\n/, "").trim()
+    }
+    onLoadFailed: {
+      root.listening = false
+      root.text = ""
+    }
+  }
+
+  PanelWindow {
+    Swallow {}
+    visible: root.listening
+    screen: {
+      var monitor = Hyprland.focusedMonitor
+      var screens = Quickshell.screens
+      for (var i = 0; i < screens.length; i++) if (monitor && screens[i].name === monitor.name) return screens[i]
+      return screens.length > 0 ? screens[0] : null
+    }
+    color: "transparent"
+    exclusionMode: ExclusionMode.Ignore
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.namespace: "shell-caption"
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    anchors.bottom: true
+    margins.bottom: 40
+    implicitWidth: Math.min(900, (screen ? screen.width : 1200) - 80)
+    implicitHeight: box.height
+    mask: Region {}
+
+    Rectangle {
+      id: box
+      anchors.horizontalCenter: parent.horizontalCenter
+      width: Math.min(parent.width, words.implicitWidth + 2 * Theme.pad + 22)
+      height: words.implicitHeight + 2 * Theme.pad
+      radius: Theme.radius * 2
+      color: Theme.panelBackground
+      opacity: 0.94
+
+      Rectangle {
+        id: dot
+        width: 8
+        height: 8
+        radius: 4
+        color: Theme.active
+        anchors.left: parent.left
+        anchors.leftMargin: Theme.pad
+        anchors.top: parent.top
+        anchors.topMargin: Theme.pad + 5
+      }
+
+      Text {
+        id: words
+        anchors.left: dot.right
+        anchors.leftMargin: 10
+        anchors.top: parent.top
+        anchors.topMargin: Theme.pad
+        width: Math.min(implicitWidth, box.parent.width - 2 * Theme.pad - 18)
+        text: root.text !== "" ? root.text : "Listening…"
+        color: root.text !== "" ? Theme.barText : Theme.dimText
+        font.family: Theme.textFont
+        font.pixelSize: 15
+        wrapMode: Text.Wrap
+        maximumLineCount: 4
+      }
+    }
+  }
+}
