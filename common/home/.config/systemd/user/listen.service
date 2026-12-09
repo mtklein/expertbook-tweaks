@@ -1,5 +1,5 @@
 [Unit]
-Description=On-device dictation (Parakeet): listen start|stop|toggle [console|window]
+Description=On-device dictation (Parakeet): listen start [hold] [hidden] | show | send | cancel
 PartOf=graphical-session.target
 After=graphical-session.target
 ConditionEnvironment=WAYLAND_DISPLAY
