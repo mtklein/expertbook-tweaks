@@ -11,7 +11,7 @@ case "${1:-}" in
   on) hold "$2" infinity ;;
   off)
     rm -f "$dir/$2"
-    systemctl --user stop "busy-hold-$2.service" 2>/dev/null ;;
+    systemctl --user stop "busy-hold-$2.service" 2>/dev/null || true ;;
   for)
     hold "$2" "$3"
     systemctl --user stop "busy-$2.timer" 2>/dev/null
