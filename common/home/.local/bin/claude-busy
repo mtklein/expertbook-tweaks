@@ -1,2 +1,25 @@
 #!/bin/sh
-exec busy "$1" claude
+background() {
+  for child in $(ps -o pid= --ppid "$1"); do
+    case "$(tr '\0' ' ' <"/proc/$child/cmdline" 2>/dev/null)" in
+      *shell-snapshots*) return 0 ;;
+    esac
+  done
+  return 1
+}
+case "${1:-}" in
+  on)
+    systemctl --user stop 'claude-busy-watch-*.service' 2>/dev/null
+    exec busy on claude ;;
+  off)
+    p=$PPID
+    while [ "${p:-1}" -gt 1 ] && [ "$(ps -o comm= -p "$p")" != claude ]; do p=$(ps -o ppid= -p "$p" | tr -d ' '); done
+    [ "${p:-1}" -gt 1 ] || exec busy off claude
+    systemctl --user stop "claude-busy-watch-$p.service" 2>/dev/null
+    exec systemd-run --user --quiet --collect --unit "claude-busy-watch-$p" "$0" watch "$p" ;;
+  watch)
+    sleep 5
+    while [ -d "/proc/$2" ] && background "$2"; do sleep 15; done
+    exec busy off claude ;;
+  *) echo "usage: claude-busy on | off | watch PID" >&2; exit 2 ;;
+esac

@@ -1,0 +1,6 @@
+#!/bin/sh
+[ $# -ge 2 ] || { echo "usage: claude-job NAME COMMAND..." >&2; exit 2; }
+name=$1
+shift
+exec systemd-run --user --quiet --collect --unit "$name" \
+  -p ExecStartPre="$HOME/.local/bin/busy on $name" -p ExecStopPost="$HOME/.local/bin/busy off $name" "$@"
