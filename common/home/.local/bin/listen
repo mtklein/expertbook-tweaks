@@ -115,7 +115,6 @@ class Listener:
 
     def run(self, stop, target):
         began = time.time()
-        caption("")
         source = ["--target", FROM_SINK, "-P", "{ stream.capture.sink = true }"] if FROM_SINK else []
         recorder = subprocess.Popen(
             ["pw-record", "--raw", *source, "--rate", str(RATE), "--channels", "1", "--format", "s16", "-"],
@@ -140,10 +139,11 @@ class Listener:
                 if not raw:
                     reason = "recorder ended"
                     break
-                if first:
-                    log(f"first audio after {time.time() - began:.3f} s")
-                    first = False
                 samples = self.np.frombuffer(raw, self.np.int16).astype(self.np.float32) / 32768
+                if first:
+                    caption("")
+                    log(f"first audio after {time.time() - began:.3f} s, peak {float(abs(samples).max()):.4f}")
+                    first = False
                 pieces.append(samples)
                 vad.accept_waveform(samples)
                 finished_phrases()
