@@ -172,12 +172,11 @@ class Listener:
         self.deliver(text, target)
 
     def deliver(self, text, target):
+        caption(None)
         if text:
-            caption(text)
             subprocess.run(["wtype", "--", text])
             if target == "console":
                 subprocess.run(["wtype", "-k", "Return"])
-        caption(None)
         subprocess.run(["hyprctl", "eval", f"listen_done({'true' if text else 'false'}, '{target}')"], capture_output=True)
 
 
