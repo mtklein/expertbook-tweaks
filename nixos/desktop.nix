@@ -112,6 +112,7 @@ in
       '';
     };
     "expertbook/piper-venv".source = pkgs.python3.withPackages (p: [ (p.toPythonModule pkgs.piper-tts) ]);
+    "expertbook/listen-env".source = pkgs.python3.withPackages (p: [ p.sherpa-onnx p.numpy ]);
     "expertbook/bin".source = "${pkgs.symlinkJoin {
       name = "expertbook-bin";
       paths = [ ours.deep-wallpaper ];

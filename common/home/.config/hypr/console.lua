@@ -325,7 +325,44 @@ function console_talk_toggle()
   end
 end
 
-o.bind("code:192", "Talk to the console: tap to start, tap again to send", console_talk_toggle)
+local LISTEN = "echo %s | socat -t 2 - UNIX-CONNECT:\"$XDG_RUNTIME_DIR/listen.sock\" >/dev/null"
+local listening, listen_opened = false, false
+
+function listen_toggle(target)
+  if listening then
+    hl.exec_cmd(string.format(LISTEN, "stop"))
+    return
+  end
+  listening = true
+  hl.exec_cmd(string.format(LISTEN, "start " .. target))
+  hl.exec_cmd("dictation-key hush")
+  if target ~= "console" then return end
+  hl.exec_cmd("speak-replies dictating")
+  listen_opened = not console_shown()
+  if listen_opened then toggle_console() end
+  hl.timer(function()
+    local window = console_window()
+    local shown = hl.get_workspace(SPECIAL)
+    if pulled_down() and shown and shown.monitor then
+      hl.dispatch(hl.dsp.focus({ monitor = shown.monitor.name }))
+    end
+    if window and console_shown() then hl.dispatch(hl.dsp.focus({ window = window })) end
+  end, { timeout = listen_opened and 60 or 1, type = "oneshot" })
+end
+
+function listen_done(sent, target)
+  listening = false
+  hl.exec_cmd("dictation-key unhush")
+  if target == "console" and listen_opened then
+    listen_opened = false
+    hl.timer(function()
+      if console_shown() then toggle_console() end
+    end, { timeout = sent and HIDE_AFTER_TALK_MS or 1, type = "oneshot" })
+  end
+end
+
+o.bind("code:192", "Dictate to the console: tap to start; a pause or a second tap sends", function() listen_toggle("console") end)
+o.bind("SHIFT + code:192", "Dictate into the focused window: tap to start; a pause or a second tap ends", function() listen_toggle("window") end)
 
 hl.on("input.keyboard.key", function(code, _, state)
   if code ~= RIGHT_ALT then

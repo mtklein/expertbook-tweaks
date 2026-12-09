@@ -1,0 +1,13 @@
+[Unit]
+Description=On-device dictation (Parakeet): listen start|stop|toggle [console|window]
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+
+[Service]
+ExecStart=/etc/expertbook/listen-env/bin/python %h/.local/bin/listen serve
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+import os
+import socket
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp"))
+SOCKET = Path(os.environ.get("LISTEN_SOCKET", RUNTIME / "listen.sock"))
+FROM_SINK = os.environ.get("LISTEN_FROM_SINK")
+MODELS = Path.home() / "listen/models"
+PARAKEET = MODELS / "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8"
+RATE = 16000
+CHUNK = 512
+SILENCE_TO_SEND = 3.0
+LONGEST = 600
+
+
+def log(*words):
+    print(f"{time.time():.3f}", *words, file=sys.stderr, flush=True)
+
+
+def tell(command):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.connect(str(SOCKET))
+        s.sendall(command.encode() + b"\n")
+        s.shutdown(socket.SHUT_WR)
+        sys.stdout.write(s.recv(4096).decode())
+
+
+class Listener:
+    def __init__(self):
+        import numpy
+        import sherpa_onnx
+
+        self.np = numpy
+        self.recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(
+            encoder=str(PARAKEET / "encoder.int8.onnx"),
+            decoder=str(PARAKEET / "decoder.int8.onnx"),
+            joiner=str(PARAKEET / "joiner.int8.onnx"),
+            tokens=str(PARAKEET / "tokens.txt"),
+            model_type="nemo_transducer",
+            num_threads=4,
+        )
+        config = sherpa_onnx.VadModelConfig()
+        config.silero_vad.model = str(MODELS / "silero_vad.onnx")
+        config.silero_vad.min_silence_duration = 0.25
+        config.silero_vad.window_size = CHUNK
+        config.sample_rate = RATE
+        self.vad_config = config
+        self.sherpa = sherpa_onnx
+        self.lock = threading.Lock()
+        self.session = None
+
+    def start(self, target):
+        with self.lock:
+            if self.session:
+                return "busy"
+            stop = threading.Event()
+            self.session = stop
+        threading.Thread(target=self.run, args=(stop, target), daemon=True).start()
+        return "started"
+
+    def stop(self):
+        with self.lock:
+            if not self.session:
+                return "idle"
+            self.session.set()
+        return "stopping"
+
+    def run(self, stop, target):
+        began = time.time()
+        source = ["--target", FROM_SINK, "-P", "{ stream.capture.sink = true }"] if FROM_SINK else []
+        recorder = subprocess.Popen(
+            ["pw-record", "--raw", *source, "--rate", str(RATE), "--channels", "1", "--format", "s16", "-"],
+            stdout=subprocess.PIPE,
+        )
+        vad = self.sherpa.VoiceActivityDetector(self.vad_config, buffer_size_in_seconds=LONGEST)
+        pieces, heard, last_voice, first = [], False, None, True
+        reason = "tap"
+        try:
+            while not stop.is_set():
+                raw = recorder.stdout.read(CHUNK * 2)
+                if not raw:
+                    reason = "recorder ended"
+                    break
+                if first:
+                    log(f"first audio after {time.time() - began:.3f} s")
+                    first = False
+                samples = self.np.frombuffer(raw, self.np.int16).astype(self.np.float32) / 32768
+                pieces.append(samples)
+                vad.accept_waveform(samples)
+                now = time.time()
+                if vad.is_speech_detected():
+                    heard, last_voice = True, now
+                if heard and now - last_voice >= SILENCE_TO_SEND:
+                    reason = "silence"
+                    break
+                if now - began >= LONGEST:
+                    reason = "too long"
+                    break
+        finally:
+            recorder.terminate()
+            recorder.wait()
+        log(f"stopped by {reason} after {time.time() - began:.1f} s")
+        text = ""
+        if heard and pieces:
+            audio = self.np.concatenate(pieces)
+            t = time.time()
+            stream = self.recognizer.create_stream()
+            stream.accept_waveform(RATE, audio)
+            self.recognizer.decode_stream(stream)
+            text = stream.result.text.strip()
+            log(f"transcribed {len(audio) / RATE:.1f} s in {time.time() - t:.3f} s: {text!r}")
+        with self.lock:
+            self.session = None
+        self.deliver(text, target)
+
+    def deliver(self, text, target):
+        if text:
+            subprocess.run(["wtype", "--", text])
+            if target == "console":
+                subprocess.run(["wtype", "-k", "Return"])
+        subprocess.run(["hyprctl", "eval", f"listen_done({'true' if text else 'false'}, '{target}')"], capture_output=True)
+
+
+def serve():
+    listener = Listener()
+    SOCKET.unlink(missing_ok=True)
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    server.bind(str(SOCKET))
+    server.listen()
+    log("ready")
+    while True:
+        conn, _ = server.accept()
+        with conn:
+            words = conn.makefile().readline().split()
+            verb = words[0] if words else ""
+            target = words[1] if len(words) > 1 else "window"
+            if verb == "start":
+                answer = listener.start(target)
+            elif verb == "stop":
+                answer = listener.stop()
+            elif verb == "toggle":
+                answer = listener.stop() if listener.session else listener.start(target)
+            else:
+                answer = "usage: start|stop|toggle [console|window]"
+            conn.sendall(answer.encode() + b"\n")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["serve"]:
+        serve()
+    elif sys.argv[1:2] in (["start"], ["stop"], ["toggle"]):
+        tell(" ".join(sys.argv[1:]))
+    else:
+        print("usage: listen serve | start|stop|toggle [console|window]", file=sys.stderr)
+        sys.exit(2)
