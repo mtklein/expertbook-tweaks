@@ -277,6 +277,17 @@ local RIGHT_ALT = 108
 local TALK_AFTER_MS = 200
 local alt_held, alt_chord, alt_press, talking = false, false, 0, false
 
+local function stop_talking()
+  talking = false
+  hl.timer(function() hl.exec_cmd("dictation-key stop") end, { timeout = 150, type = "oneshot" })
+  if opened_to_talk then
+    opened_to_talk = false
+    hl.timer(function()
+      if console_shown() then toggle_console() end
+    end, { timeout = HIDE_AFTER_TALK_MS, type = "oneshot" })
+  end
+end
+
 local function talk_key(down)
   if down then
     if alt_held and talking then
@@ -298,20 +309,23 @@ local function talk_key(down)
   alt_held = false
   alt_press = alt_press + 1
   if talking then
-    talking = false
-    hl.timer(function() hl.exec_cmd("dictation-key stop") end, { timeout = 150, type = "oneshot" })
-    if opened_to_talk then
-      opened_to_talk = false
-      hl.timer(function()
-        if console_shown() then toggle_console() end
-      end, { timeout = HIDE_AFTER_TALK_MS, type = "oneshot" })
-    end
+    stop_talking()
   elseif not alt_chord then
     hl.timer(function()
       toggle_console()
     end, { timeout = AFTER_RELEASE_MS, type = "oneshot" })
   end
 end
+
+function console_talk_toggle()
+  if talking then
+    stop_talking()
+  else
+    talking = console_dictate()
+  end
+end
+
+o.bind("code:192", "Talk to the console: tap to start, tap again to send", console_talk_toggle)
 
 hl.on("input.keyboard.key", function(code, _, state)
   if code ~= RIGHT_ALT then
