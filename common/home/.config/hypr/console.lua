@@ -240,103 +240,16 @@ local function console_window()
   end
 end
 
-function console_voice_key()
-  local target = console_window()
-  if target then hl.dispatch(hl.dsp.send_shortcut({ mods = "ALT", key = "K", window = target })) end
-end
-
-local opened_to_talk = false
 local HIDE_AFTER_TALK_MS = 400
-
-function console_dictate()
-  hl.exec_cmd("speak-replies dictating")
-  local existed = TILED and find_console() ~= nil or hl.get_workspace(SPECIAL) ~= nil
-  opened_to_talk = not console_shown()
-  if opened_to_talk then
-    toggle_console()
-  end
-  local target = existed and console_window()
-  if not target then return false end
-  local function start()
-    local shown = hl.get_workspace(SPECIAL)
-    if pulled_down() and shown.monitor then
-      hl.dispatch(hl.dsp.focus({ monitor = shown.monitor.name }))
-    end
-    if console_shown() then hl.dispatch(hl.dsp.focus({ window = target })) end
-    hl.exec_cmd("dictation-key start")
-  end
-  if opened_to_talk then
-    hl.timer(start, { timeout = 60, type = "oneshot" })
-  else
-    start()
-  end
-  return true
-end
-
-local RIGHT_ALT = 108
-local TALK_AFTER_MS = 200
-local alt_held, alt_chord, alt_press, talking = false, false, 0, false
-
-local function stop_talking()
-  talking = false
-  hl.timer(function() hl.exec_cmd("dictation-key stop") end, { timeout = 150, type = "oneshot" })
-  if opened_to_talk then
-    opened_to_talk = false
-    hl.timer(function()
-      if console_shown() then toggle_console() end
-    end, { timeout = HIDE_AFTER_TALK_MS, type = "oneshot" })
-  end
-end
-
-local function talk_key(down)
-  if down then
-    if alt_held and talking then
-      talking = false
-      hl.exec_cmd("dictation-key stop")
-      return
-    end
-    if alt_held then return end
-    hl.exec_cmd("logger -t dictation \"key $(date +%s.%N)\"")
-    alt_held, alt_chord = true, false
-    alt_press = alt_press + 1
-    local mine = alt_press
-    hl.timer(function()
-      if mine == alt_press and alt_held and not alt_chord then talking = console_dictate() end
-    end, { timeout = TALK_AFTER_MS, type = "oneshot" })
-    return
-  end
-  if not alt_held then return end
-  alt_held = false
-  alt_press = alt_press + 1
-  if talking then
-    stop_talking()
-  elseif not alt_chord then
-    hl.timer(function()
-      toggle_console()
-    end, { timeout = AFTER_RELEASE_MS, type = "oneshot" })
-  end
-end
-
-function console_talk_toggle()
-  if talking then
-    stop_talking()
-  else
-    talking = console_dictate()
-  end
-end
-
 local LISTEN = "echo %s | socat -t 2 - UNIX-CONNECT:\"$XDG_RUNTIME_DIR/listen.sock\" >/dev/null"
 local listening, listen_opened = false, false
 
-function listen_toggle(target)
-  if listening then
-    hl.exec_cmd(string.format(LISTEN, "stop"))
-    return
-  end
-  listening = true
-  hl.exec_cmd(string.format(LISTEN, "start " .. target))
+local function listen(words)
+  hl.exec_cmd(string.format(LISTEN, words))
+end
+
+local function bring_console()
   hl.exec_cmd("dictation-key hush")
-  if target ~= "console" then return end
   hl.exec_cmd("speak-replies dictating")
   listen_opened = not console_shown()
   if listen_opened then toggle_console() end
@@ -350,11 +263,22 @@ function listen_toggle(target)
   end, { timeout = listen_opened and 60 or 1, type = "oneshot" })
 end
 
-function listen_done(sent, target)
+function listen_tap()
+  if listening then
+    listen("cancel")
+    return
+  end
+  listening = true
+  listen("start")
+  bring_console()
+end
+
+function listen_done(sent, shown)
   listening = false
+  if not shown then return end
   hl.exec_cmd("dictation-key unhush")
   if not sent then hl.exec_cmd("rm -f \"$XDG_RUNTIME_DIR/speak-replies.dictated\"") end
-  if target == "console" and listen_opened then
+  if listen_opened then
     listen_opened = false
     hl.timer(function()
       if console_shown() then toggle_console() end
@@ -362,18 +286,65 @@ function listen_done(sent, target)
   end
 end
 
-o.bind("code:192", "Dictate to the console: tap to start; a pause sends, a second tap cancels", function() listen_toggle("console") end)
-o.bind("SHIFT + code:192", "Dictate into the focused window: tap to start; a pause types it, a second tap cancels", function() listen_toggle("window") end)
+o.bind("code:192", "Talk to the console: tap to start; a pause sends, a second tap cancels", listen_tap)
+
+local RIGHT_ALT = 108
+local TALK_AFTER_MS = 200
+local alt_held, alt_chord, alt_press, alt_listening, alt_talking = false, false, 0, false, false
+
+local function alt_key(down)
+  if down then
+    if alt_held then return end
+    alt_held, alt_chord = true, false
+    alt_press = alt_press + 1
+    local mine = alt_press
+    if not listening then
+      listening, alt_listening = true, true
+      listen("start hold hidden")
+    end
+    hl.timer(function()
+      if mine == alt_press and alt_held and not alt_chord and alt_listening then
+        alt_talking = true
+        listen("show")
+        bring_console()
+      end
+    end, { timeout = TALK_AFTER_MS, type = "oneshot" })
+    return
+  end
+  if not alt_held then return end
+  alt_held = false
+  alt_press = alt_press + 1
+  if alt_talking then
+    alt_talking, alt_listening = false, false
+    listen("send")
+    return
+  end
+  if alt_listening then
+    alt_listening = false
+    listen("cancel")
+  end
+  if not alt_chord then
+    hl.timer(function()
+      toggle_console()
+    end, { timeout = AFTER_RELEASE_MS, type = "oneshot" })
+  end
+end
 
 hl.on("input.keyboard.key", function(code, _, state)
   if code ~= RIGHT_ALT then
-    if state == 1 and alt_held then alt_chord = true end
+    if state == 1 and alt_held and not alt_chord then
+      alt_chord = true
+      if alt_listening and not alt_talking then
+        alt_listening = false
+        listen("cancel")
+      end
+    end
     return
   end
   if state == 1 then
-    talk_key(true)
+    alt_key(true)
   elseif state == 0 then
-    talk_key(false)
+    alt_key(false)
   end
 end)
 

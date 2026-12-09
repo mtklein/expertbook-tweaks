@@ -43,6 +43,26 @@ def tell(command):
         sys.stdout.write(s.recv(4096).decode())
 
 
+class Session:
+    def __init__(self, hold, visible):
+        self.hold = hold
+        self.visible = visible
+        self.end = threading.Event()
+        self.send = False
+        self.shown = ("starting", "")
+        if visible:
+            caption("", "starting")
+
+    def caption(self, text, state="listening"):
+        self.shown = (state, text)
+        if self.visible:
+            caption(text, state)
+
+    def reveal(self):
+        self.visible = True
+        caption(self.shown[1], self.shown[0])
+
+
 class Listener:
     def __init__(self):
         import numpy
@@ -67,21 +87,29 @@ class Listener:
         self.lock = threading.Lock()
         self.session = None
 
-    def start(self, target):
+    def start(self, hold, hidden):
         with self.lock:
             if self.session:
                 return "busy"
-            stop = threading.Event()
-            self.session = stop
-        threading.Thread(target=self.run, args=(stop, target), daemon=True).start()
+            self.session = Session(hold, not hidden)
+            session = self.session
+        threading.Thread(target=self.run, args=(session,), daemon=True).start()
         return "started"
 
-    def stop(self):
+    def finish(self, send):
         with self.lock:
             if not self.session:
                 return "idle"
-            self.session.set()
-        return "stopping"
+            self.session.send = send
+            self.session.end.set()
+        return "sending" if send else "cancelled"
+
+    def show(self):
+        with self.lock:
+            if not self.session:
+                return "idle"
+            self.session.reveal()
+        return "shown"
 
     def transcribe(self, audio):
         stream = self.recognizer.create_stream()
@@ -89,7 +117,7 @@ class Listener:
         self.recognizer.decode_stream(stream)
         return stream.result.text.strip()
 
-    def live(self, pieces, phrases, speaking, done, said):
+    def live(self, session, pieces, phrases, speaking, done, said):
         shown, tail_from = 0, 0
         while True:
             finished = done.wait(LIVE_EVERY)
@@ -111,11 +139,10 @@ class Listener:
                     tail = self.transcribe(audio[-LIVE_WINDOW * RATE:])
                 changed = True
             if changed and not done.is_set():
-                caption(" ".join(said) + "\t" + tail)
+                session.caption(" ".join(said) + "\t" + tail)
 
-    def run(self, stop, target):
+    def run(self, session):
         began = time.time()
-        caption("", "starting")
         source = ["--target", FROM_SINK, "-P", "{ stream.capture.sink = true }"] if FROM_SINK else []
         recorder = subprocess.Popen(
             ["pw-record", "--raw", *source, "--rate", str(RATE), "--channels", "1", "--format", "s16", "-"],
@@ -124,7 +151,7 @@ class Listener:
         vad = self.sherpa.VoiceActivityDetector(self.vad_config, buffer_size_in_seconds=LONGEST)
         pieces, said, heard, last_voice, first = [], [], False, None, True
         phrases, speaking, done = queue.Queue(), threading.Event(), threading.Event()
-        watcher = threading.Thread(target=self.live, args=(pieces, phrases, speaking, done, said), daemon=True)
+        watcher = threading.Thread(target=self.live, args=(session, pieces, phrases, speaking, done, said), daemon=True)
         watcher.start()
 
         def finished_phrases():
@@ -133,16 +160,16 @@ class Listener:
                 phrases.put((self.np.array(segment.samples, dtype=self.np.float32), segment.start + len(segment.samples)))
                 vad.pop()
 
-        reason = "tap"
+        reason = "key"
         try:
-            while not stop.is_set():
+            while not session.end.is_set():
                 raw = recorder.stdout.read(CHUNK * 2)
                 if not raw:
                     reason = "recorder ended"
                     break
                 samples = self.np.frombuffer(raw, self.np.int16).astype(self.np.float32) / 32768
                 if first:
-                    caption("")
+                    session.caption("")
                     log(f"first audio after {time.time() - began:.3f} s, peak {float(abs(samples).max()):.4f}")
                     first = False
                 pieces.append(samples)
@@ -152,7 +179,7 @@ class Listener:
                 if vad.is_speech_detected():
                     heard, last_voice = True, now
                     speaking.set()
-                if heard and now - last_voice >= SILENCE_TO_SEND:
+                if not session.hold and heard and now - last_voice >= SILENCE_TO_SEND:
                     reason = "silence"
                     break
                 if now - began >= LONGEST:
@@ -166,19 +193,24 @@ class Listener:
             finished_phrases()
             done.set()
             watcher.join()
-        text = "" if reason == "tap" else " ".join(said)
+        if reason != "key":
+            session.send = True
+        text = " ".join(said) if session.send else ""
         log(f"stopped by {reason} after {time.time() - began:.1f} s, text ready {time.time() - t:.3f} s later: {text!r}")
         with self.lock:
             self.session = None
-        self.deliver(text, target)
+        self.deliver(text, session.visible)
 
-    def deliver(self, text, target):
+    def deliver(self, text, visible):
         caption(None)
         if text:
             subprocess.run(["wtype", "--", text])
-            if target == "console":
-                subprocess.run(["wtype", "-k", "Return"])
-        subprocess.run(["hyprctl", "eval", f"listen_done({'true' if text else 'false'}, '{target}')"], capture_output=True)
+            subprocess.run(["wtype", "-k", "Return"])
+        sent, shown = ("true" if text else "false"), ("true" if visible else "false")
+        subprocess.run(["hyprctl", "eval", f"listen_done({sent}, {shown})"], capture_output=True)
+
+
+USAGE = "usage: listen serve | start [hold] [hidden] | show | send | cancel"
 
 
 def serve():
@@ -192,24 +224,23 @@ def serve():
         conn, _ = server.accept()
         with conn:
             words = conn.makefile().readline().split()
-            verb = words[0] if words else ""
-            target = words[1] if len(words) > 1 else "window"
+            verb, options = (words[0] if words else ""), set(words[1:])
             if verb == "start":
-                answer = listener.start(target)
-            elif verb == "stop":
-                answer = listener.stop()
-            elif verb == "toggle":
-                answer = listener.stop() if listener.session else listener.start(target)
+                answer = listener.start("hold" in options, "hidden" in options)
+            elif verb == "show":
+                answer = listener.show()
+            elif verb in ("send", "cancel"):
+                answer = listener.finish(verb == "send")
             else:
-                answer = "usage: start|stop|toggle [console|window]"
+                answer = USAGE
             conn.sendall(answer.encode() + b"\n")
 
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["serve"]:
         serve()
-    elif sys.argv[1:2] in (["start"], ["stop"], ["toggle"]):
+    elif sys.argv[1:2] in (["start"], ["show"], ["send"], ["cancel"]):
         tell(" ".join(sys.argv[1:]))
     else:
-        print("usage: listen serve | start|stop|toggle [console|window]", file=sys.stderr)
+        print(USAGE, file=sys.stderr)
         sys.exit(2)
