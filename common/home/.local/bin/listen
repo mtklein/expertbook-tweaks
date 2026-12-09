@@ -26,13 +26,17 @@ def log(*words):
     print(f"{time.time():.3f}", *words, file=sys.stderr, flush=True)
 
 
+CAPTION_LOCK = threading.Lock()
+
+
 def caption(text, state="listening"):
-    if text is None:
-        CAPTION.unlink(missing_ok=True)
-        return
-    fresh = CAPTION.with_suffix(".new")
-    fresh.write_text(state + "\n" + text)
-    fresh.replace(CAPTION)
+    with CAPTION_LOCK:
+        if text is None:
+            CAPTION.unlink(missing_ok=True)
+            return
+        fresh = CAPTION.with_suffix(".new")
+        fresh.write_text(state + "\n" + text)
+        fresh.replace(CAPTION)
 
 
 def tell(command):
