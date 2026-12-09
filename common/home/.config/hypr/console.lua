@@ -257,14 +257,19 @@ function console_dictate()
   end
   local target = existed and console_window()
   if not target then return false end
-  hl.timer(function()
+  local function start()
     local shown = hl.get_workspace(SPECIAL)
     if pulled_down() and shown.monitor then
       hl.dispatch(hl.dsp.focus({ monitor = shown.monitor.name }))
     end
     if console_shown() then hl.dispatch(hl.dsp.focus({ window = target })) end
     hl.exec_cmd("dictation-key start")
-  end, { timeout = 60, type = "oneshot" })
+  end
+  if opened_to_talk then
+    hl.timer(start, { timeout = 60, type = "oneshot" })
+  else
+    start()
+  end
   return true
 end
 
@@ -280,6 +285,7 @@ local function talk_key(down)
       return
     end
     if alt_held then return end
+    hl.exec_cmd("logger -t dictation \"key $(date +%s.%N)\"")
     alt_held, alt_chord = true, false
     alt_press = alt_press + 1
     local mine = alt_press

@@ -24,9 +24,13 @@ unhush() {
 case "$1" in
   recording) recording ;;
   start)
-    hush
     recording || press
+    logger -t dictation "pressed $(date +%s.%N)"
+    hush
     (
+      n=0
+      until recording || [ $n -ge 150 ]; do sleep 0.02; n=$((n + 1)); done
+      logger -t dictation "recording $(date +%s.%N)"
       sleep 1.5
       while recording; do sleep 0.3; done
       unhush
