@@ -5,7 +5,7 @@ BIN := ../common/home/.local/bin/deep-wallpaper
 GENERATED := viewporter-client-protocol.h viewporter-protocol.c wlr-layer-shell-unstable-v1-client-protocol.h \
 	wlr-layer-shell-unstable-v1-protocol.c xdg-shell-protocol.c
 
-$(BIN): deep-wallpaper.c sky.h $(GENERATED)
+$(BIN): deep-wallpaper.c sky.h stars.h heavens.h $(GENERATED)
 	$(CC) $(CFLAGS) -o $@ deep-wallpaper.c viewporter-protocol.c wlr-layer-shell-unstable-v1-protocol.c xdg-shell-protocol.c \
 		$(shell pkg-config --cflags --libs wayland-client wayland-egl egl glesv2) -lm
 

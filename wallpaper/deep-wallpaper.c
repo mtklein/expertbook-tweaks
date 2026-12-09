@@ -16,6 +16,7 @@
 #include "viewporter-client-protocol.h"
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
 #include "sky.h"
+#include "heavens.h"
 
 struct output {
     struct wl_output *wl;
@@ -42,7 +43,7 @@ static struct output *outputs;
 static EGLDisplay egl;
 static EGLConfig config;
 static EGLContext context;
-static GLuint program;
+static GLuint program, dots, disc;
 static float dim = 0.6f;
 static float sky[ROWS][3];
 static float cover, puff, wet, snow, side, fringe, lit[3], high[3], shadow[3];
@@ -84,6 +85,11 @@ static void clouds(float sun) {
         }
     }
     fringe = fmaxf(0, fminf(1, fminf((sun + 1.9f) / 1.1f, (1.5f - sun) / 1.5f)));
+    lit[0] += 0.13f * moon.light;
+    high[0] += 0.13f * moon.light;
+    shadow[0] += 0.03f * moon.light;
+    lit[2] += 0.02f * moon.light;
+    high[2] += 0.02f * moon.light;
     side = fmaxf(-1, fminf(1, (sun - 5) / 5));
     float percent = 0, mph = 0, from = 0, heaped = 0, rain = 0, flakes = 0;
     char path[512];
@@ -141,17 +147,45 @@ static int look_up(void) {
     snprintf(path, sizeof path, "%s/wallpaper-clock", runtime ? runtime : "/tmp");
     f = fopen(path, "r");
     if (f) {
-        if (fscanf(f, "%15s", a) == 1 && clock_seconds(a) >= 0) {
+        int year, month, date, given = fscanf(f, "%15s %d-%d-%d", a, &year, &month, &date);
+        if (given >= 1 && clock_seconds(a) >= 0) {
             now = clock_seconds(a);
             preview = 1;
+            struct tm then = local;
+            if (given == 4) {
+                then.tm_year = year - 1900;
+                then.tm_mon = month - 1;
+                then.tm_mday = date;
+            }
+            then.tm_hour = now / 3600;
+            then.tm_min = now / 60 % 60;
+            then.tm_sec = now % 60;
+            then.tm_isdst = -1;
+            t = mktime(&then);
         }
         fclose(f);
     }
     float sun = sun_height((float)now, (float)dawn, (float)rise, (float)set, (float)dusk);
+    static time_t placed;
+    int moved = 0;
+    if (placed != t && (labs((long)(t - placed)) >= 20 || !placed)) {
+        double lat, lon;
+        int before = shown || moon.strength > 0;
+        shown = 0;
+        moon.strength = moon.light = 0;
+        snprintf(path, sizeof path, "%s/.local/state/sky-place", home ? home : "");
+        f = fopen(path, "r");
+        if (f) {
+            if (fscanf(f, "%lf %lf", &lat, &lon) == 2) heavens((double)t, lat, lon, sun, 1.6f);
+            fclose(f);
+        }
+        moved = before || shown || moon.strength > 0;
+        placed = t;
+    }
     double was[2] = {shift[0], shift[1]};
     float before[] = {cover, puff, wet, snow};
     clouds(sun);
-    int i = 0, changed = cover != before[0] || puff != before[1] || wet != before[2] || snow != before[3] || (cover > 0 && (was[0] != shift[0] || was[1] != shift[1]));
+    int i = 0, changed = moved || cover != before[0] || puff != before[1] || wet != before[2] || snow != before[3] || (cover > 0 && (was[0] != shift[0] || was[1] != shift[1]));
     while (i < SUNS - 2 && sun > sun_at[i + 1]) i++;
     float k = fmaxf(0, fminf(1, (sun - sun_at[i]) / (sun_at[i + 1] - sun_at[i])));
     float next[ROWS][3];
@@ -185,6 +219,35 @@ static void draw(struct output *o) {
     glUniform3fv(glGetUniformLocation(program, "high"), 1, high);
     glUniform3fv(glGetUniformLocation(program, "shadow"), 1, shadow);
     glDrawArrays(GL_TRIANGLES, 0, 3);
+    if (shown || moon.strength > 0) {
+        float unit = (float)o->height / 1800, squash = 1.6f * (float)o->height / (float)o->width;
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_DST_ALPHA, GL_ONE);
+        glColorMask(1, 1, 1, 0);
+        if (shown) {
+            glUseProgram(dots);
+            glUniform1f(glGetUniformLocation(dots, "unit"), unit);
+            glUniform1f(glGetUniformLocation(dots, "squash"), squash);
+            glEnableVertexAttribArray(0);
+            glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, 0, points);
+            glDrawArrays(GL_POINTS, 0, shown);
+            glDisableVertexAttribArray(0);
+        }
+        if (moon.strength > 0) {
+            glUseProgram(disc);
+            glUniform1f(glGetUniformLocation(disc, "unit"), unit);
+            glUniform2f(glGetUniformLocation(disc, "at"), moon.x * squash, moon.y);
+            glUniform3fv(glGetUniformLocation(disc, "sun"), 1, moon.sun);
+            glUniform2fv(glGetUniformLocation(disc, "north"), 1, moon.north);
+            glUniform2f(glGetUniformLocation(disc, "strength"), moon.strength, moon.light);
+            glDrawArrays(GL_POINTS, 0, 1);
+        }
+        glDisable(GL_BLEND);
+    }
+    glColorMask(0, 0, 0, 1);
+    glClearColor(0, 0, 0, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glColorMask(1, 1, 1, 1);
     eglSwapBuffers(egl, o->egl);
     o->drawn = 1;
 }
@@ -317,7 +380,7 @@ static int graphics(void) {
     const EGLint wanted[] = {
         EGL_SURFACE_TYPE, EGL_WINDOW_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT,
         EGL_COLOR_COMPONENT_TYPE_EXT, EGL_COLOR_COMPONENT_TYPE_FLOAT_EXT,
-        EGL_RED_SIZE, 16, EGL_GREEN_SIZE, 16, EGL_BLUE_SIZE, 16, EGL_NONE,
+        EGL_RED_SIZE, 16, EGL_GREEN_SIZE, 16, EGL_BLUE_SIZE, 16, EGL_ALPHA_SIZE, 16, EGL_NONE,
     };
     EGLint count = 0;
     if (!eglChooseConfig(egl, wanted, &config, 1, &count) || count < 1) return 0;
@@ -339,6 +402,7 @@ static int graphics(void) {
         "uniform vec2 shift, size;\n"
         "uniform vec3 lit, high, shadow;\n"
         "out vec4 colour;\n"
+        "float open = 1.0;\n"
         "const float white = 150.0 / 10000.0;\n"
         "vec3 encoded(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }\n"
         "vec3 signal(vec3 y) { vec3 p = pow(y, vec3(0.1593017578125)); return pow((0.8359375 + 18.8515625 * p) / (1.0 + 18.6875 * p), vec3(78.84375)); }\n"
@@ -401,12 +465,12 @@ static int graphics(void) {
         "    vec3 shade = mix(gloom, haze, far), bright = mix(lit, haze, far * 0.6);\n"
         "    float slant = x + 0.35 * (y - base), fall = smoothstep(0.45, 1.1, lump(vec2(slant * wide * 0.75 + float(i) * 13.7 + shift.x * 2.0, float(i) * 5.3)) + 0.35 * cover);\n"
         "    float veil = wet * fall * smoothstep(0.02, -0.25, v) * smoothstep(-0.02, base, y + 0.05) * (0.75 + 0.25 * lump(vec2(slant * wide * 7.0, float(i))));\n"
-        "    c = mix(c, vec3(mix(gloom.x, haze.x, 0.3), gloom.yz), 0.85 * veil);\n"
+        "    c = mix(c, vec3(mix(gloom.x, haze.x, 0.3), gloom.yz), 0.85 * veil); open *= (1.0 - 0.85 * veil) * (1.0 - thick);\n"
         "    c = mix(c, mix(shade, bright, glow), 0.97 * thick); }\n"
         "  if (wet > 0.0) {\n"
         "    float roof = smoothstep(0.30, 0.62, cloud_sum(overhead(x, y) * 0.8 + 3.0) + 0.55 * (y - 0.62)) * smoothstep(0.45, 0.80, y);\n"
         "    float worn = cloud_sum(overhead(x, y) * 2.0 + 30.0);\n"
-        "    c = mix(c, vec3(gloom.x * (0.82 + 0.40 * worn), gloom.yz), wet * roof); }\n"
+        "    c = mix(c, vec3(gloom.x * (0.82 + 0.40 * worn), gloom.yz), wet * roof); open *= pow(1.0 - roof, 2.0); }\n"
         "  return c; }\n"
         "vec3 blanket(float x, float y) {\n"
         "  vec2 p = overhead(x, y);\n"
@@ -425,6 +489,7 @@ static int graphics(void) {
         "  if (cover <= 0.0) return above;\n"
         "  if (puff > 0.5) return heaps(above, x, y);\n"
         "  float full = smoothstep(0.80, 0.97, cover);\n"
+        "  open = 1.0 - full;\n"
         "  if (full >= 1.0) return blanket(x, y);\n"
         "  float sheet = smoothstep(0.55, 1.0, cover);\n"
         "  above = mix(above, vec3(mix(above.x, shadow.x, 0.5), above.yz * 0.3), 0.8 * sheet);\n"
@@ -442,6 +507,7 @@ static int graphics(void) {
         "    base = vec3(base.x * (1.0 - 0.22 * heavy), mix(base.yz, vec2(-0.004, -0.026), heavy));\n"
         "    under = mix(under, vec3(base.x * 1.08, base.yz), 0.75 * heavy);\n"
         "    thick = mix(thick, here * 0.92, heavy); }\n"
+        "  open *= pow(1.0 - here, 2.0);\n"
         "  vec3 broken = mix(above, mix(base, under, glow), thick);\n"
         "  return full > 0.0 ? mix(broken, blanket(x, y), full) : broken; }\n"
         "void main() {\n"
@@ -450,17 +516,66 @@ static int graphics(void) {
         "  vec3 noise;\n"
         "  for (int i = 0; i < 3; i++) noise[i] = hash(uvec3(at, i)) - hash(uvec3(at, i + 3));\n"
         "  vec3 out_signal = signal(max(from_oklab(clouded(above(y), x, y)), 0.0) * white) + noise * grain / 1023.0;\n"
-        "  colour = vec4(encoded(light(max(out_signal, 0.0)) / white), 1.0);\n"
+        "  colour = vec4(encoded(light(max(out_signal, 0.0)) / white), open);\n"
         "}\n"));
-    glLinkProgram(program);
-    GLint linked = 0;
-    glGetProgramiv(program, GL_LINK_STATUS, &linked);
-    if (!linked) {
-        char log[2048];
+    dots = glCreateProgram();
+    glAttachShader(dots, compile(GL_VERTEX_SHADER,
+        "#version 300 es\n"
+        "layout(location = 0) in vec4 star;\n"
+        "uniform float unit, squash;\n"
+        "out vec3 tint;\n"
+        "out float wide;\n"
+        "void main() {\n"
+        "  gl_Position = vec4(star.x * squash, star.y, 0.0, 1.0); gl_PointSize = 14.0 * unit;\n"
+        "  float peak = min(1.0, star.z) * (0.26 + 0.17 * star.z); wide = 2.2 + 0.55 * star.z;\n"
+        "  vec3 warm = mix(vec3(1.0, 0.98, 0.95), vec3(1.0, 0.78, 0.56), clamp((star.w - 0.4) / 1.2, 0.0, 1.0));\n"
+        "  tint = peak * mix(vec3(0.74, 0.85, 1.0), warm, clamp((star.w + 0.2) / 0.6, 0.0, 1.0)); }\n"));
+    glAttachShader(dots, compile(GL_FRAGMENT_SHADER,
+        "#version 300 es\n"
+        "precision highp float;\n"
+        "in vec3 tint;\n"
+        "in float wide;\n"
+        "out vec4 colour;\n"
+        "void main() { vec2 p = (gl_PointCoord - 0.5) * 14.0; colour = vec4(min(tint, 1.3) * exp(-dot(p, p) / wide), 1.0); }\n"));
+    disc = glCreateProgram();
+    glAttachShader(disc, compile(GL_VERTEX_SHADER,
+        "#version 300 es\n"
+        "uniform float unit;\n"
+        "uniform vec2 at;\n"
+        "void main() { gl_Position = vec4(at, 0.0, 1.0); gl_PointSize = 240.0 * unit; }\n"));
+    glAttachShader(disc, compile(GL_FRAGMENT_SHADER,
+        "#version 300 es\n"
+        "precision highp float;\n"
+        "uniform float unit;\n"
+        "uniform vec3 sun;\n"
+        "uniform vec2 north, strength;\n"
+        "out vec4 colour;\n"
+        "float sea(vec2 p, float x, float y, float r) { return smoothstep(r * 1.25, r * 0.6, length(p - vec2(x, y))); }\n"
+        "void main() {\n"
+        "  vec2 p = vec2(gl_PointCoord.x - 0.5, 0.5 - gl_PointCoord.y) * 10.0;\n"
+        "  float r = length(p), edge = 0.04 / unit;\n"
+        "  vec3 n = vec3(p, sqrt(max(0.0, 1.0 - r * r)));\n"
+        "  vec2 q = vec2(dot(p, vec2(north.y, -north.x)), dot(p, north));\n"
+        "  float seas = max(max(max(sea(q, -0.25, 0.50, 0.32), sea(q, 0.28, 0.45, 0.20)), max(sea(q, 0.45, 0.13, 0.24), sea(q, 0.80, 0.28, 0.10))),\n"
+        "    max(max(sea(q, 0.70, -0.10, 0.16), sea(q, 0.50, -0.26, 0.10)), max(max(sea(q, -0.60, 0.18, 0.34), sea(q, -0.58, -0.40, 0.11)), sea(q, -0.25, -0.33, 0.22))));\n"
+        "  float day = smoothstep(-0.02, 0.16, dot(n, sun)) * smoothstep(1.0 + edge, 1.0 - edge, r);\n"
+        "  float glow = strength.y * 0.10 * exp(-max(r - 1.0, 0.0) * 1.1) * smoothstep(5.0, 3.0, r);\n"
+        "  colour = vec4(vec3(1.0, 0.95, 0.80) * strength.x * day * (1.0 - 0.28 * seas) + vec3(0.85, 0.92, 1.0) * glow, 1.0); }\n"));
+    GLint linked = 1;
+    const GLuint all[] = {program, dots, disc};
+    for (int i = 0; i < 3; i++) {
+        GLint good = 0;
+        glLinkProgram(all[i]);
+        glGetProgramiv(all[i], GL_LINK_STATUS, &good);
+        if (good) continue;
+        linked = 0;
         GLuint parts[2];
-        glGetAttachedShaders(program, 2, NULL, parts);
-        glGetShaderInfoLog(parts[1], sizeof log, NULL, log);
-        fprintf(stderr, "shader: %s\n", log);
+        glGetAttachedShaders(all[i], 2, NULL, parts);
+        for (int j = 0; j < 2; j++) {
+            char log[2048] = "";
+            glGetShaderInfoLog(parts[j], sizeof log, NULL, log);
+            if (log[0]) fprintf(stderr, "shader: %s\n", log);
+        }
     }
     return linked;
 }
