@@ -111,7 +111,7 @@ class Listener:
                     tail = self.transcribe(audio[-LIVE_WINDOW * RATE:])
                 changed = True
             if changed and not done.is_set():
-                caption(" ".join(said + ([tail] if tail else [])))
+                caption(" ".join(said) + "\t" + tail)
 
     def run(self, stop, target):
         began = time.time()

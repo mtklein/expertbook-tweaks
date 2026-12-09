@@ -6,7 +6,12 @@ import Quickshell.Wayland
 
 Scope {
   id: root
-  property string text: ""
+  property string locked: ""
+  property string pending: ""
+
+  function plain(words) {
+    return words.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+  }
   property bool listening: false
 
   FileView {
@@ -17,11 +22,14 @@ Scope {
     onLoaded: {
       var all = text()
       root.listening = all.length > 0
-      root.text = all.replace(/^\n/, "").trim()
+      var parts = all.replace(/^\n/, "").split("\t")
+      root.locked = parts[0].trim()
+      root.pending = parts.length > 1 ? parts[1].trim() : ""
     }
     onLoadFailed: {
       root.listening = false
-      root.text = ""
+      root.locked = ""
+      root.pending = ""
     }
   }
 
@@ -73,8 +81,11 @@ Scope {
         anchors.top: parent.top
         anchors.topMargin: Theme.pad
         width: Math.min(implicitWidth, box.parent.width - 2 * Theme.pad - 18)
-        text: root.text !== "" ? root.text : "Listening…"
-        color: root.text !== "" ? Theme.barText : Theme.dimText
+        textFormat: Text.StyledText
+        text: root.locked === "" && root.pending === "" ? "Listening…"
+          : root.plain(root.locked) + (root.locked !== "" && root.pending !== "" ? " " : "")
+            + "<font color=\"" + Theme.dimText + "\">" + root.plain(root.pending) + "</font>"
+        color: root.locked === "" && root.pending === "" ? Theme.dimText : Theme.barText
         font.family: Theme.textFont
         font.pixelSize: 15
         wrapMode: Text.Wrap
