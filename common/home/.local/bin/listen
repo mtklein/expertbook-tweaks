@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import os
+import queue
 import socket
 import subprocess
 import sys
@@ -58,7 +59,7 @@ class Listener:
         )
         config = sherpa_onnx.VadModelConfig()
         config.silero_vad.model = str(MODELS / "silero_vad.onnx")
-        config.silero_vad.min_silence_duration = 0.25
+        config.silero_vad.min_silence_duration = 0.5
         config.silero_vad.window_size = CHUNK
         config.sample_rate = RATE
         self.vad_config = config
@@ -88,18 +89,29 @@ class Listener:
         self.recognizer.decode_stream(stream)
         return stream.result.text.strip()
 
-    def live(self, pieces, heard, done):
-        shown = 0
-        while not done.wait(LIVE_EVERY):
+    def live(self, pieces, phrases, speaking, done, said):
+        shown, tail_from = 0, 0
+        while True:
+            finished = done.wait(LIVE_EVERY)
+            changed = False
+            while not phrases.empty():
+                audio, end = phrases.get()
+                text = self.transcribe(audio)
+                if text:
+                    said.append(text)
+                tail_from, changed = end, True
+            if finished:
+                return
             count = len(pieces)
-            if not heard.is_set() or count - shown < 0.3 * RATE / CHUNK:
-                continue
-            shown = count
-            keep = int(LIVE_WINDOW * RATE / CHUNK)
-            text = self.transcribe(self.np.concatenate(pieces[max(0, count - keep):count]))
-            if done.is_set():
-                break
-            caption(("… " if count > keep else "") + text)
+            tail = ""
+            if speaking.is_set() and count - shown >= 0.3 * RATE / CHUNK:
+                shown = count
+                audio = self.np.concatenate(pieces)[tail_from:]
+                if len(audio) >= 0.3 * RATE:
+                    tail = self.transcribe(audio[-LIVE_WINDOW * RATE:])
+                changed = True
+            if changed and not done.is_set():
+                caption(" ".join(said + ([tail] if tail else [])))
 
     def run(self, stop, target):
         began = time.time()
@@ -110,10 +122,17 @@ class Listener:
             stdout=subprocess.PIPE,
         )
         vad = self.sherpa.VoiceActivityDetector(self.vad_config, buffer_size_in_seconds=LONGEST)
-        pieces, heard, last_voice, first = [], False, None, True
-        speaking, done = threading.Event(), threading.Event()
-        watcher = threading.Thread(target=self.live, args=(pieces, speaking, done), daemon=True)
+        pieces, said, heard, last_voice, first = [], [], False, None, True
+        phrases, speaking, done = queue.Queue(), threading.Event(), threading.Event()
+        watcher = threading.Thread(target=self.live, args=(pieces, phrases, speaking, done, said), daemon=True)
         watcher.start()
+
+        def finished_phrases():
+            while not vad.empty():
+                segment = vad.front
+                phrases.put((self.np.array(segment.samples, dtype=self.np.float32), segment.start + len(segment.samples)))
+                vad.pop()
+
         reason = "tap"
         try:
             while not stop.is_set():
@@ -127,6 +146,7 @@ class Listener:
                 samples = self.np.frombuffer(raw, self.np.int16).astype(self.np.float32) / 32768
                 pieces.append(samples)
                 vad.accept_waveform(samples)
+                finished_phrases()
                 now = time.time()
                 if vad.is_speech_detected():
                     heard, last_voice = True, now
@@ -140,15 +160,13 @@ class Listener:
         finally:
             recorder.terminate()
             recorder.wait()
+            t = time.time()
+            vad.flush()
+            finished_phrases()
             done.set()
             watcher.join()
-        log(f"stopped by {reason} after {time.time() - began:.1f} s")
-        text = ""
-        if heard and pieces:
-            audio = self.np.concatenate(pieces)
-            t = time.time()
-            text = self.transcribe(audio)
-            log(f"transcribed {len(audio) / RATE:.1f} s in {time.time() - t:.3f} s: {text!r}")
+        text = " ".join(said)
+        log(f"stopped by {reason} after {time.time() - began:.1f} s, text ready {time.time() - t:.3f} s later: {text!r}")
         with self.lock:
             self.session = None
         self.deliver(text, target)
