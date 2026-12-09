@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Hyprland
+import Quickshell.Io
 
 Variants {
   id: bars
@@ -46,10 +47,24 @@ Variants {
     readonly property int corner: 10
     readonly property bool leftShown: bars.superHeld || near.hovered || linger.running
     readonly property bool strip: rightPart.width > 0 || middlePart.width > 0 || (leftShown && leftPart.width > 0)
-    onStripChanged: Quickshell.execDetached(["hyprctl", "eval", "bar_strip('" + modelData.name + "', " + (strip ? "true" : "false") + ")"])
-    Component.onCompleted: Quickshell.execDetached(["hyprctl", "eval", "bar_strip('" + modelData.name + "', " + (strip ? "true" : "false") + ")"])
     readonly property int reach: Math.ceil(rightPart.width)
-    onReachChanged: Quickshell.execDetached(["hyprctl", "eval", "bar_reach('" + modelData.name + "', " + reach + ")"])
+    property bool fitPending: false
+    function fit() {
+      if (fitter.running) {
+        fitPending = true
+        return
+      }
+      fitPending = false
+      fitter.command = ["hyprctl", "eval", "bar_strip('" + modelData.name + "', " + (strip ? "true" : "false") + "); bar_reach('" + modelData.name + "', " + reach + ")"]
+      fitter.running = true
+    }
+    onStripChanged: fit()
+    onReachChanged: fit()
+    Component.onCompleted: fit()
+    Process {
+      id: fitter
+      onExited: if (bar.fitPending) bar.fit()
+    }
     mask: Region {
       item: leftZone
       Region { item: rightPart }
