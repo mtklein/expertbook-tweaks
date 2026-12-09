@@ -240,27 +240,49 @@ local function console_window()
   end
 end
 
-local HIDE_AFTER_TALK_MS = 400
 local LISTEN = "echo %s | socat -t 2 - UNIX-CONNECT:\"$XDG_RUNTIME_DIR/listen.sock\" >/dev/null"
-local listening, listen_opened = false, false
+local listening = false
 
 local function listen(words)
   hl.exec_cmd(string.format(LISTEN, words))
 end
 
-local function bring_console()
+local function quiet_room()
   hl.exec_cmd("dictation-key hush")
   hl.exec_cmd("speak-replies dictating")
-  listen_opened = not console_shown()
-  if listen_opened then toggle_console() end
-  hl.timer(function()
-    local window = console_window()
-    local shown = hl.get_workspace(SPECIAL)
-    if pulled_down() and shown and shown.monitor then
-      hl.dispatch(hl.dsp.focus({ monitor = shown.monitor.name }))
+end
+
+local SHIFTED = {
+  ["!"] = "1", ["@"] = "2", ["#"] = "3", ["$"] = "4", ["%"] = "5", ["^"] = "6", ["&"] = "7", ["*"] = "8",
+  ["("] = "9", [")"] = "0", ["_"] = "minus", ["+"] = "equal", ["{"] = "bracketleft", ["}"] = "bracketright",
+  ["|"] = "backslash", [":"] = "semicolon", ['"'] = "apostrophe", ["<"] = "comma", [">"] = "period",
+  ["?"] = "slash", ["~"] = "grave",
+}
+local PLAIN = {
+  [" "] = "space", ["-"] = "minus", ["="] = "equal", ["["] = "bracketleft", ["]"] = "bracketright",
+  ["\\"] = "backslash", [";"] = "semicolon", ["'"] = "apostrophe", [","] = "comma", ["."] = "period",
+  ["/"] = "slash", ["`"] = "grave",
+}
+
+function console_type(text, window)
+  window = window or console_window()
+  if not window then return false end
+  for _, code in utf8.codes(text) do
+    local c = utf8.char(code)
+    local mods, key = "", nil
+    if c:match("^%l$") or c:match("^%d$") then
+      key = c
+    elseif c:match("^%u$") then
+      mods, key = "SHIFT", c:lower()
+    elseif PLAIN[c] then
+      key = PLAIN[c]
+    elseif SHIFTED[c] then
+      mods, key = "SHIFT", SHIFTED[c]
     end
-    if window and console_shown() then hl.dispatch(hl.dsp.focus({ window = window })) end
-  end, { timeout = listen_opened and 60 or 1, type = "oneshot" })
+    if key then hl.dispatch(hl.dsp.send_shortcut({ mods = mods, key = key, window = window })) end
+  end
+  hl.dispatch(hl.dsp.send_shortcut({ mods = "", key = "Return", window = window }))
+  return true
 end
 
 function listen_tap()
@@ -270,7 +292,7 @@ function listen_tap()
   end
   listening = true
   listen("start")
-  bring_console()
+  quiet_room()
 end
 
 function listen_done(sent, shown)
@@ -278,12 +300,6 @@ function listen_done(sent, shown)
   if not shown then return end
   hl.exec_cmd("dictation-key unhush")
   if not sent then hl.exec_cmd("rm -f \"$XDG_RUNTIME_DIR/speak-replies.dictated\"") end
-  if listen_opened then
-    listen_opened = false
-    hl.timer(function()
-      if console_shown() then toggle_console() end
-    end, { timeout = sent and HIDE_AFTER_TALK_MS or 1, type = "oneshot" })
-  end
 end
 
 o.bind("code:192", "Talk to the console: tap to start; a pause sends, a second tap cancels", listen_tap)
@@ -306,7 +322,7 @@ local function alt_key(down)
       if mine == alt_press and alt_held and not alt_chord and alt_listening then
         alt_talking = true
         listen("show")
-        bring_console()
+        quiet_room()
       end
     end, { timeout = TALK_AFTER_MS, type = "oneshot" })
     return

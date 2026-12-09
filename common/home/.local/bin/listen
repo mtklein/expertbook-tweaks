@@ -208,8 +208,8 @@ class Listener:
     def deliver(self, text, visible):
         caption(None)
         if text:
-            subprocess.run(["wtype", "--", text])
-            subprocess.run(["wtype", "-k", "Return"])
+            text = text.replace("]==]", "] ==]")
+            subprocess.run(["hyprctl", "eval", f"console_type([==[{text}]==])"], capture_output=True)
         sent, shown = ("true" if text else "false"), ("true" if visible else "false")
         subprocess.run(["hyprctl", "eval", f"listen_done({sent}, {shown})"], capture_output=True)
 
