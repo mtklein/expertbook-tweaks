@@ -90,6 +90,7 @@ static void heavens(double when, double lat, double lon, float sun, float aspect
     double ra, dec, m[3], s[3], n[3];
     equator(sun_lon, 0, &ra, &dec);
     horizon(&f, ra, dec, s);
+    sun_bearing = (float)(atan2(s[0], s[1]) / turn);
     equator(moon_lon, moon_lat, &ra, &dec);
     horizon(&f, ra, dec, m);
     horizon(&f, ra, dec + 0.01, n);

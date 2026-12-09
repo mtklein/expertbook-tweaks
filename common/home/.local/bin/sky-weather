@@ -26,4 +26,8 @@ now=$(printf '%s' "$sky" | jq -er --arg today "$(date +%F)" --argjson clock "$(d
        else {cover: $cover, puffy: 0, wet: 0, snow: 0} end) as $sky
     | [$sky.cover, $a.wind + ($b.wind - $a.wind) * $k, $near.from, $sky.puffy, $sky.wet, $sky.snow]
     | map(round) | join(" ")') || exit 1
-printf '%s\n' "$now" >"$out.new" && mv "$out.new" "$out"
+haze=$(read -r lat lon <"$place" && curl -fsS --max-time 15 "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=$(printf %.1f "$lat")&longitude=$(printf %.1f "$lon")&hourly=aerosol_optical_depth&forecast_days=2&timezone=auto" |
+    jq -er --arg hour "$(date +%FT%H:00)" --argjson minute "$(date +%-M)" '
+        .hourly | (.time | index($hour)) as $i | .aerosol_optical_depth[$i:$i + 2]
+        | if length == 2 and all(. != null) then (.[0] + (.[1] - .[0]) * $minute / 60) * 1000 | round else error end')
+printf '%s%s\n' "$now" "${haze:+ $haze}" >"$out.new" && mv "$out.new" "$out"

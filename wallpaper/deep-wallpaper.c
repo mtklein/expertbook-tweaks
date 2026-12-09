@@ -16,7 +16,9 @@
 #include "viewporter-client-protocol.h"
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
 #include "sky.h"
+static float haze = 0.1f, sun_bearing = 180, cloud_light[4][3];
 #include "heavens.h"
+#include "appearance.h"
 
 struct output {
     struct wl_output *wl;
@@ -46,7 +48,8 @@ static EGLContext context;
 static GLuint program, dots, disc;
 static float dim = 0.6f;
 static float sky[ROWS][3];
-static float cover, puff, wet, snow, side, fringe, lit[3], high[3], shadow[3];
+static const float WINDOW = 45;
+static float cover, puff, wet, snow, side, fringe, lit[3], high[3], shadow[3], cast[3];
 static double shift[2];
 static int rest = 20000;
 
@@ -65,33 +68,58 @@ static float sun_height(float now, float dawn, float rise, float set, float dusk
     return asinf(fmaxf(-1, fminf(1, height))) / degrees;
 }
 
-static void clouds(float sun) {
-    static const float at[] = {-12, -7, -4, -3.4f, -2.9f, -2.5f, -1.9f, -0.8f, 1.2f, 4, 10};
-    static const float bright[][3] = {{0.27f, 0.008f, -0.07f}, {0.37f, 0.010f, -0.055f}, {0.62f, 0.012f, -0.035f}, {0.70f, 0.035f, -0.015f},
-                                      {0.78f, 0.095f, 0.035f}, {0.80f, 0.080f, 0.035f}, {0.82f, 0.026f, 0.018f}, {0.71f, 0.016f, -0.022f}, {0.88f, 0.032f, 0.068f},
-                                      {0.92f, 0.004f, 0.024f}, {0.94f, 0, 0.005f}};
-    static const float dark[][3] = {{0.20f, 0.004f, -0.07f}, {0.28f, 0.004f, -0.06f}, {0.52f, 0.002f, -0.045f}, {0.58f, 0.002f, -0.042f},
-                                    {0.61f, 0.004f, -0.042f}, {0.63f, 0.006f, -0.040f}, {0.67f, 0.006f, -0.034f}, {0.57f, 0.020f, -0.046f}, {0.71f, 0.012f, -0.012f},
-                                    {0.73f, 0, -0.020f}, {0.74f, -0.002f, -0.018f}};
-    static struct timespec last;
-    for (int late = 0; late < 2; late++) {
-        float seen = late ? sun - 0.7f * fmaxf(0, fminf(1, fminf((sun + 4) / 1.4f, (-0.8f - sun) / 1.1f))) : sun;
-        int i = 0;
-        while (i < 9 && seen > at[i + 1]) i++;
-        float k = fmaxf(0, fminf(1, (seen - at[i]) / (at[i + 1] - at[i])));
-        for (int c = 0; c < 3; c++) {
-            (late ? high : lit)[c] = bright[i][c] + (bright[i + 1][c] - bright[i][c]) * k;
-            if (!late) shadow[c] = dark[i][c] + (dark[i + 1][c] - dark[i][c]) * k;
+
+static void place(const float *at, int count, float x, int *i, float *k) {
+    *i = 0;
+    while (*i < count - 2 && x > at[*i + 1]) (*i)++;
+    *k = fmaxf(0, fminf(1, (x - at[*i]) / (at[*i + 1] - at[*i])));
+}
+
+static int room_light(float *lux, float *x, float *y) {
+    char path[256], name[32];
+    for (int d = 0; d < 8; d++) {
+        snprintf(path, sizeof path, "/sys/bus/iio/devices/iio:device%d/name", d);
+        FILE *f = fopen(path, "r");
+        if (!f) continue;
+        int als = fscanf(f, "%31s", name) == 1 && !strcmp(name, "als");
+        fclose(f);
+        if (!als) continue;
+        static const char *parts[] = {"in_illuminance", "in_chromaticity_x", "in_chromaticity_y"};
+        float *into[] = {lux, x, y};
+        for (int i = 0; i < 3; i++) {
+            float raw = 0, scale = 1;
+            snprintf(path, sizeof path, "/sys/bus/iio/devices/iio:device%d/%s_raw", d, parts[i]);
+            f = fopen(path, "r");
+            if (!f || fscanf(f, "%f", &raw) != 1) { if (f) fclose(f); return 0; }
+            fclose(f);
+            snprintf(path, sizeof path, "/sys/bus/iio/devices/iio:device%d/%s_scale", d, parts[i]);
+            f = fopen(path, "r");
+            if (f) { if (fscanf(f, "%f", &scale) != 1) scale = 1; fclose(f); }
+            *into[i] = raw * scale;
         }
+        return *x > 0.2f && *x < 0.6f && *y > 0.2f && *y < 0.6f;
     }
-    fringe = fmaxf(0, fminf(1, fminf((sun + 1.9f) / 1.1f, (1.5f - sun) / 1.5f)));
-    lit[0] += 0.13f * moon.light;
-    high[0] += 0.13f * moon.light;
-    shadow[0] += 0.03f * moon.light;
-    lit[2] += 0.02f * moon.light;
-    high[2] += 0.02f * moon.light;
+    return 0;
+}
+
+static void clouds(float sun) {
+    static struct timespec last;
+    float hazes[HAZES];
+    for (int j = 0; j < HAZES; j++) hazes[j] = logf(haze_at[j]);
+    int h, i;
+    float hk, k;
+    place(hazes, HAZES, logf(fmaxf(haze, 0.001f)), &h, &hk);
+    place(sun_at, SUNS, sun, &i, &k);
+    static const float moonlit[3] = {0.0283f, 0.0287f, 0.0262f};
+    for (int w = 0; w < 4; w++)
+        for (int c = 0; c < 3; c++) {
+            float a = cloud_at[h][i][w][c] + (cloud_at[h][i + 1][w][c] - cloud_at[h][i][w][c]) * k;
+            float b = cloud_at[h + 1][i][w][c] + (cloud_at[h + 1][i + 1][w][c] - cloud_at[h + 1][i][w][c]) * k;
+            cloud_light[w][c] = powf(10, a + (b - a) * hk) + moonlit[c] * moon.light * (w < 2 ? 1.0f : w == 2 ? 0.1f : 0.3f);
+        }
+    fringe = 0;
     side = fmaxf(-1, fminf(1, (sun - 5) / 5));
-    float percent = 0, mph = 0, from = 0, heaped = 0, rain = 0, flakes = 0;
+    float percent = 0, mph = 0, from = 0, heaped = 0, rain = 0, flakes = 0, dust = 100;
     char path[512];
     const char *home = getenv("HOME"), *runtime = getenv("XDG_RUNTIME_DIR");
     snprintf(path, sizeof path, "%s/wallpaper-weather", runtime ? runtime : "/tmp");
@@ -101,13 +129,14 @@ static void clouds(float sun) {
         f = fopen(path, "r");
     }
     if (f) {
-        if (fscanf(f, "%f %f %f %f %f %f", &percent, &mph, &from, &heaped, &rain, &flakes) < 3) percent = mph = from = 0;
+        if (fscanf(f, "%f %f %f %f %f %f %f", &percent, &mph, &from, &heaped, &rain, &flakes, &dust) < 3) percent = mph = from = 0;
         fclose(f);
     }
     cover = fmaxf(0, fminf(1, percent / 100));
     puff = fmaxf(0, fminf(1, heaped / 100));
     wet = fmaxf(0, fminf(1, rain / 100));
     snow = fmaxf(0, fminf(1, flakes / 100));
+    haze = fmaxf(0.001f, dust / 1000);
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
     double passed = last.tv_sec ? (double)(t.tv_sec - last.tv_sec) + (double)(t.tv_nsec - last.tv_nsec) / 1e9 : 0;
@@ -185,17 +214,46 @@ static int look_up(void) {
     double was[2] = {shift[0], shift[1]};
     float before[] = {cover, puff, wet, snow};
     clouds(sun);
-    int i = 0, changed = moved || cover != before[0] || puff != before[1] || wet != before[2] || snow != before[3] || (cover > 0 && (was[0] != shift[0] || was[1] != shift[1]));
-    while (i < SUNS - 2 && sun > sun_at[i + 1]) i++;
-    float k = fmaxf(0, fminf(1, (sun - sun_at[i]) / (sun_at[i + 1] - sun_at[i])));
+    int changed = moved || cover != before[0] || puff != before[1] || wet != before[2] || snow != before[3] || (cover > 0 && (was[0] != shift[0] || was[1] != shift[1]));
+    float hazes[HAZES], sides[SIDES], apart = fabsf(remainderf(sun_bearing - WINDOW, 360));
+    for (int j = 0; j < HAZES; j++) hazes[j] = logf(haze_at[j]);
+    for (int j = 0; j < SIDES; j++) sides[j] = 180.0f * j / (SIDES - 1);
+    int h, i, w;
+    float hk, k, wk;
+    place(hazes, HAZES, logf(haze), &h, &hk);
+    place(sun_at, SUNS, sun, &i, &k);
+    place(sides, SIDES, apart, &w, &wk);
     float next[ROWS][3];
-    for (int r = 0; r < ROWS; r++) {
+    for (int r = 0; r < ROWS; r++)
         for (int c = 0; c < 3; c++) {
-            next[r][c] = sky_at[i][r][c] + (sky_at[i + 1][r][c] - sky_at[i][r][c]) * k;
-            changed |= fabsf(next[r][c] - sky[r][c]) > 0.001f;
+            float v = 0;
+            for (int a = 0; a < 8; a++) {
+                int dh = a & 1, di = a >> 1 & 1, dw = a >> 2;
+                v += (dh ? hk : 1 - hk) * (di ? k : 1 - k) * (dw ? wk : 1 - wk) * sky_at[h + dh][i + di][w + dw][r][c];
+            }
+            next[r][c] = powf(10, v);
         }
+    static float lux = 50, rx = 0.437f, ry = 0.404f;
+    float now_lux, now_x, now_y;
+    if (room_light(&now_lux, &now_x, &now_y) &&
+        (fabsf(logf(fmaxf(now_lux, 0.1f) / fmaxf(lux, 0.1f))) > 0.15f || fabsf(now_x - rx) > 0.004f || fabsf(now_y - ry) > 0.004f)) {
+        lux = now_lux;
+        rx = now_x;
+        ry = now_y;
     }
-    if (changed) memcpy(sky, next, sizeof sky);
+    float shown_sky[ROWS][3], lights[3][3], sheet[1][3];
+    appear((const float (*)[3])next, ROWS, (const float (*)[3])next, ROWS, lux, rx, ry, shown_sky);
+    appear((const float (*)[3])cloud_light, 3, (const float (*)[3])next, ROWS, lux, rx, ry, lights);
+    appear(&cloud_light[3], 1, &cloud_light[3], 1, lux, rx, ry, sheet);
+    for (int r = 0; r < ROWS; r++)
+        for (int c = 0; c < 3; c++) changed |= fabsf(shown_sky[r][c] - sky[r][c]) > 0.001f;
+    for (int c = 0; c < 3; c++)
+        changed |= fabsf(lights[0][c] - lit[c]) > 0.001f || fabsf(lights[2][c] - shadow[c]) > 0.001f || fabsf(sheet[0][c] - cast[c]) > 0.001f;
+    memcpy(lit, lights[0], sizeof lit);
+    memcpy(high, lights[1], sizeof high);
+    memcpy(shadow, lights[2], sizeof shadow);
+    memcpy(cast, sheet[0], sizeof cast);
+    if (changed) memcpy(sky, shown_sky, sizeof sky);
     return changed | (preview << 1);
 }
 
@@ -218,6 +276,7 @@ static void draw(struct output *o) {
     glUniform3fv(glGetUniformLocation(program, "lit"), 1, lit);
     glUniform3fv(glGetUniformLocation(program, "high"), 1, high);
     glUniform3fv(glGetUniformLocation(program, "shadow"), 1, shadow);
+    glUniform3fv(glGetUniformLocation(program, "sheet_light"), 1, cast);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     if (shown || moon.strength > 0) {
         float unit = (float)o->height / 1800, squash = 1.6f * (float)o->height / (float)o->width;
@@ -400,7 +459,7 @@ static int graphics(void) {
         "uniform vec3 sky[16];\n"
         "uniform float cover, puff, wet, snow, side, fringe;\n"
         "uniform vec2 shift, size;\n"
-        "uniform vec3 lit, high, shadow;\n"
+        "uniform vec3 lit, high, shadow, sheet_light;\n"
         "out vec4 colour;\n"
         "float open = 1.0;\n"
         "const float white = 150.0 / 10000.0;\n"
@@ -474,8 +533,8 @@ static int graphics(void) {
         "  return c; }\n"
         "vec3 blanket(float x, float y) {\n"
         "  vec2 p = overhead(x, y);\n"
-        "  float day = lit.x, broad = cloud_sum(p * 0.45), fine = cloud_sum(p * 1.3 + 50.0);\n"
-        "  float level = day * mix(mix(0.86, 0.60, wet), 0.87, snow);\n"
+        "  float broad = cloud_sum(p * 0.45), fine = cloud_sum(p * 1.3 + 50.0);\n"
+        "  float level = sheet_light.x * mix(mix(1.0, 0.70, wet), 1.01, snow);\n"
         "  float rough = mix(mix(0.34, 0.16, smoothstep(0.0, 0.4, wet)), 0.07, snow);\n"
         "  float l = level * (1.0 + rough * ((broad - 0.48) * 1.3 + (fine - 0.48) * 0.5));\n"
         "  l *= mix(1.0, 0.90, wet * (1.0 - snow) * smoothstep(0.2, 1.0, y));\n"
@@ -483,7 +542,7 @@ static int graphics(void) {
         "  l *= 1.0 - 0.14 * scud;\n"
         "  float mist = smoothstep(mix(0.22, 0.5, max(wet, snow)), 0.0, y);\n"
         "  l = mix(l, level * mix(1.10, 1.06, snow), mist * 0.85);\n"
-        "  vec2 tint = mix(vec2(-0.010, -0.024), vec2(-0.011, -0.028), wet) * mix(1.0, 0.5, snow) * min(1.0, day / 0.6) + 0.08 * lit.yz + 0.10 * shadow.yz;\n"
+        "  vec2 tint = sheet_light.yz * mix(1.0, 0.5, snow);\n"
         "  return vec3(l, tint); }\n"
         "vec3 clouded(vec3 above, float x, float y) {\n"
         "  if (cover <= 0.0) return above;\n"

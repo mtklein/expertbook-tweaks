@@ -1,0 +1,49 @@
+--- a/src/render/Renderer.cpp	2026-12-09 08:51:21.561646394 -0600
++++ b/src/render/Renderer.cpp	2026-12-09 08:52:21.659098952 -0600
+@@ -2154,6 +2154,16 @@
+     return m && m->m_imageDescription && m->useFP16() && m->m_imageDescription->value().transferFunction == NColorManagement::CM_TRANSFER_FUNCTION_ST2084_PQ;
+ }
+ 
++static constexpr double SKY_WHITE_NITS = 150.0;
++
++static bool isSkyLayer(SP<CWLSurfaceResource> surface) {
++    if (!surface)
++        return false;
++    const auto WL = Desktop::View::CWLSurface::fromResource(surface);
++    const auto LS = WL ? Desktop::View::CLayerSurface::fromView(WL->view()) : nullptr;
++    return LS && LS->m_namespace == "deep-wallpaper";
++}
++
+ // The CTM as a linear-light matrix for RGB in `dst`'s primaries.
+ static Hyprgraphics::CMatrix3 linearWhitePoint(const Mat3x3& ctm, const NColorManagement::PImageDescription dst) {
+     const auto c    = ctm.getMatrix();
+@@ -2241,8 +2251,27 @@
+     if (relativeHDR)
+         matrix = Hyprgraphics::CMatrix3(std::array<std::array<double, 3>, 3>{{{hdrScale, 0, 0}, {0, hdrScale, 0}, {0, 0, hdrScale}}}) * matrix;
+ 
+-    if (whitePointInShader(PMONITOR) && PMONITOR->m_ctm != Mat3x3::identity() && targetImageDescription->id() == PMONITOR->m_imageDescription->id())
+-        matrix = linearWhitePoint(PMONITOR->m_ctm, targetImageDescription) * matrix;
++    const bool sky = shouldUseSurface && PMONITOR && isSkyLayer(surface);
++
++    if (whitePointInShader(PMONITOR) && PMONITOR->m_ctm != Mat3x3::identity()) {
++        if (targetImageDescription->id() == PMONITOR->m_imageDescription->id()) {
++            if (!sky)
++                matrix = linearWhitePoint(PMONITOR->m_ctm, targetImageDescription) * matrix;
++        } else if (sky) {
++            const auto applied = linearWhitePoint(PMONITOR->m_ctm, PMONITOR->m_imageDescription).mat();
++            const auto inverse = [&](int i) { return applied[i][i] > 0 ? 1.0 / applied[i][i] : 1.0; };
++            const auto MON     = PMONITOR->m_imageDescription->getPrimaries();
++            const auto DST     = targetImageDescription->getPrimaries();
++            matrix = MON->convertMatrix(DST) * Hyprgraphics::CMatrix3(std::array<std::array<double, 3>, 3>{{{inverse(0), 0, 0}, {0, inverse(1), 0}, {0, 0, inverse(2)}}}) *
++                DST->convertMatrix(MON) * matrix;
++        }
++    }
++
++    if (sky && sdrWhite > 0) {
++        const double nits  = sdrWhite * (PMONITOR->m_sdrBrightness > 0 ? PMONITOR->m_sdrBrightness : 1.0);
++        const double scale = SKY_WHITE_NITS / nits;
++        matrix = Hyprgraphics::CMatrix3(std::array<std::array<double, 3>, 3>{{{scale, 0, 0}, {0, scale, 0}, {0, 0, scale}}}) * matrix;
++    }
+ 
+     // sdrbrightness dims colour-managed (non-SDR) surfaces too, so a monitor's brightness applies to everything.
+     const bool  needsMod = (needsSDRmod && ctx.m_data.pMonitor->m_sdrSaturation > 0 && ctx.m_data.pMonitor->m_sdrSaturation != 1.0f) ||
