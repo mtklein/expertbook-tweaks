@@ -121,7 +121,7 @@ local function fit_screens()
     local scale = monitor.scale and monitor.scale > 0 and monitor.scale or 1
     local width, height = monitor.width / scale, monitor.height / scale
     if monitor.transform % 2 == 1 then width, height = height, width end
-    local wide = math.min(width - 20, math.floor(height * o.console_share) * o.console_box)
+    local wide = math.min(width - 20, math.max(o.lone_width, math.floor(height * o.console_share) * o.console_box))
     local side = math.max(10, math.floor((width - wide) / 2))
     local right = math.max(side, math.min((reach[monitor.name] or 0) + 10, width - wide - 10))
     local left = math.max(10, width - wide - right)

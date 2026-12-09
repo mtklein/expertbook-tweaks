@@ -19,6 +19,7 @@ end
 
 o.console_share = 0.5
 o.console_box = 2
+o.lone_width = 1040
 
 local patches = {}
 function o.patched(name)
