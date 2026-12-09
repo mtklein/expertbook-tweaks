@@ -483,7 +483,7 @@ static int graphics(void) {
         "  l *= 1.0 - 0.14 * scud;\n"
         "  float mist = smoothstep(mix(0.22, 0.5, max(wet, snow)), 0.0, y);\n"
         "  l = mix(l, level * mix(1.10, 1.06, snow), mist * 0.85);\n"
-        "  vec2 tint = mix(vec2(-0.002, -0.012), vec2(-0.003, -0.018), wet) * mix(1.0, 0.5, snow) + 0.25 * lit.yz + 0.15 * shadow.yz;\n"
+        "  vec2 tint = mix(vec2(-0.010, -0.024), vec2(-0.011, -0.028), wet) * mix(1.0, 0.5, snow) * min(1.0, day / 0.6) + 0.08 * lit.yz + 0.10 * shadow.yz;\n"
         "  return vec3(l, tint); }\n"
         "vec3 clouded(vec3 above, float x, float y) {\n"
         "  if (cover <= 0.0) return above;\n"
