@@ -144,6 +144,7 @@ Variants {
       sourceComponent: Row {
         height: Theme.barHeight
         spacing: 4
+        Spinner {}
         Grant {}
         Tray {}
         ControlCenter {}

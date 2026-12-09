@@ -4,7 +4,7 @@ end
 
 local function terminal()
   local window = hl.get_active_window()
-  hl.exec_cmd(o.launch("terminal-here" .. (window and window.pid and " " .. window.pid or "")))
+  hl.exec_cmd(o.app("terminal-here" .. (window and window.pid and " " .. window.pid or "")))
 end
 
 local function tap(mods, key)
@@ -23,8 +23,8 @@ local function in_terminal()
 end
 
 o.bind("SUPER + SPACE", "Terminal", terminal)
-o.bind("SUPER + RETURN", "Browser", o.launch("chromium"))
-o.bind("SUPER + B", "Browser", o.launch("chromium"))
+o.bind("SUPER + RETURN", "Browser", o.app("chromium"))
+o.bind("SUPER + B", "Browser", o.app("chromium"))
 o.bind("SUPER + SHIFT + code:201", "Menu", shell("menu"))
 
 o.bind("SUPER + W", "Close window", hl.dsp.window.close())

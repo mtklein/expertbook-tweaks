@@ -74,7 +74,10 @@ PanelWindow {
     if (!item) return
     open = false
     if (item.command) Quickshell.execDetached(item.command)
-    else Quickshell.execDetached(["uwsm-app", "--", item.entry.id + ".desktop"])
+    else {
+      Launches.start()
+      Quickshell.execDetached(["uwsm-app", "--", item.entry.id + ".desktop"])
+    }
   }
 
   visible: open

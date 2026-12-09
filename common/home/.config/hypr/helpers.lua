@@ -4,6 +4,10 @@ function o.launch(command)
   return "uwsm-app -- " .. command
 end
 
+function o.app(command)
+  return "qs ipc call launching start; " .. o.launch(command)
+end
+
 function o.bind(keys, description, action, options)
   local opts = options or {}
   opts.description = description
