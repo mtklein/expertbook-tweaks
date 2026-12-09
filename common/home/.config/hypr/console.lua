@@ -353,6 +353,7 @@ end
 function listen_done(sent, target)
   listening = false
   hl.exec_cmd("dictation-key unhush")
+  if not sent then hl.exec_cmd("rm -f \"$XDG_RUNTIME_DIR/speak-replies.dictated\"") end
   if target == "console" and listen_opened then
     listen_opened = false
     hl.timer(function()
@@ -361,8 +362,8 @@ function listen_done(sent, target)
   end
 end
 
-o.bind("code:192", "Dictate to the console: tap to start; a pause or a second tap sends", function() listen_toggle("console") end)
-o.bind("SHIFT + code:192", "Dictate into the focused window: tap to start; a pause or a second tap ends", function() listen_toggle("window") end)
+o.bind("code:192", "Dictate to the console: tap to start; a pause sends, a second tap cancels", function() listen_toggle("console") end)
+o.bind("SHIFT + code:192", "Dictate into the focused window: tap to start; a pause types it, a second tap cancels", function() listen_toggle("window") end)
 
 hl.on("input.keyboard.key", function(code, _, state)
   if code ~= RIGHT_ALT then

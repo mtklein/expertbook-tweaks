@@ -165,7 +165,7 @@ class Listener:
             finished_phrases()
             done.set()
             watcher.join()
-        text = " ".join(said)
+        text = "" if reason == "tap" else " ".join(said)
         log(f"stopped by {reason} after {time.time() - began:.1f} s, text ready {time.time() - t:.3f} s later: {text!r}")
         with self.lock:
             self.session = None
