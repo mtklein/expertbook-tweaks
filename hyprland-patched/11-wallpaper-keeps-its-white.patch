@@ -1,11 +1,9 @@
 --- a/src/render/Renderer.cpp	2026-12-09 08:51:21.561646394 -0600
-+++ b/src/render/Renderer.cpp	2026-12-09 08:52:21.659098952 -0600
-@@ -2154,6 +2154,16 @@
++++ b/src/render/Renderer.cpp	2026-12-09 11:49:43.448924320 -0600
+@@ -2154,6 +2154,14 @@
      return m && m->m_imageDescription && m->useFP16() && m->m_imageDescription->value().transferFunction == NColorManagement::CM_TRANSFER_FUNCTION_ST2084_PQ;
  }
  
-+static constexpr double SKY_WHITE_NITS = 150.0;
-+
 +static bool isSkyLayer(SP<CWLSurfaceResource> surface) {
 +    if (!surface)
 +        return false;
@@ -17,7 +15,7 @@
  // The CTM as a linear-light matrix for RGB in `dst`'s primaries.
  static Hyprgraphics::CMatrix3 linearWhitePoint(const Mat3x3& ctm, const NColorManagement::PImageDescription dst) {
      const auto c    = ctm.getMatrix();
-@@ -2241,8 +2251,27 @@
+@@ -2241,8 +2249,21 @@
      if (relativeHDR)
          matrix = Hyprgraphics::CMatrix3(std::array<std::array<double, 3>, 3>{{{hdrScale, 0, 0}, {0, hdrScale, 0}, {0, 0, hdrScale}}}) * matrix;
  
@@ -37,12 +35,6 @@
 +            matrix = MON->convertMatrix(DST) * Hyprgraphics::CMatrix3(std::array<std::array<double, 3>, 3>{{{inverse(0), 0, 0}, {0, inverse(1), 0}, {0, 0, inverse(2)}}}) *
 +                DST->convertMatrix(MON) * matrix;
 +        }
-+    }
-+
-+    if (sky && sdrWhite > 0) {
-+        const double nits  = sdrWhite * (PMONITOR->m_sdrBrightness > 0 ? PMONITOR->m_sdrBrightness : 1.0);
-+        const double scale = SKY_WHITE_NITS / nits;
-+        matrix = Hyprgraphics::CMatrix3(std::array<std::array<double, 3>, 3>{{{scale, 0, 0}, {0, scale, 0}, {0, 0, scale}}}) * matrix;
 +    }
  
      // sdrbrightness dims colour-managed (non-SDR) surfaces too, so a monitor's brightness applies to everything.
