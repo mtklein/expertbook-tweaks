@@ -85,12 +85,11 @@ Scope {
         anchors.top: parent.top
         anchors.topMargin: Theme.pad
         width: words.width
-        height: Math.min(words.implicitHeight, 4 * words.lineHeightPixels)
+        height: Math.min(words.implicitHeight, 4 * words.implicitHeight / Math.max(1, words.lineCount))
         clip: true
 
         Text {
           id: words
-          readonly property real lineHeightPixels: fontInfo.pixelSize * 1.35
           anchors.bottom: parent.bottom
           width: Math.min(implicitWidth, box.parent.width - 2 * Theme.pad - 18)
           textFormat: Text.StyledText
