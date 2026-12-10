@@ -1,6 +1,6 @@
 local CONSOLE = "qconsole"
 local SPECIAL = "special:" .. CONSOLE
-local CONSOLE_APPS = { ["console"] = true, ["expertbook.console"] = true }
+local CONSOLE_APPS = { ["expertbook.console"] = true }
 local START_CONSOLE = "ghostty --class=expertbook.console -e console-claude"
 local AFTER_RELEASE_MS = 20
 local share = o.console_share
@@ -18,8 +18,8 @@ hl.on("workspace.created", function(ws)
 end)
 
 hl.config({ decoration = { dim_special = 0.6 } })
-o.window({ class = "(console|expertbook\\.console)", workspace = SPECIAL }, { stay_focused = true })
-o.window({ class = "(console|expertbook\\.console)", workspace = SPECIAL }, o.patched("square_top") and { rounding = 10, square_top = true } or { rounding = 0 })
+o.window({ class = "expertbook\\.console", workspace = SPECIAL }, { stay_focused = true })
+o.window({ class = "expertbook\\.console", workspace = SPECIAL }, o.patched("square_top") and { rounding = 10, square_top = true } or { rounding = 0 })
 
 local beside, below = nil, nil
 local function cover(side, bottom)

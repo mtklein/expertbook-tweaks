@@ -268,7 +268,6 @@ in
     quickshell
     hypridle
     hyprsunset
-    foot
     ghostty
     (chromium.override {
       commandLineArgs = lib.filter (l: l != "" && !(lib.hasPrefix "#" l))
