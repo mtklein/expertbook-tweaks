@@ -4,7 +4,7 @@ import os
 import sys
 import numpy as np
 
-SIDES, ROWS, CLOUD, CITY, SHEET = 5, 16, 0.9, 1.0, 0.3
+SIDES, ROWS, CLOUD, CITY, SHEET, SIDE = 5, 16, 0.9, 1.0, 0.3, 0.5
 
 def tables(path):
     data = np.loadtxt(path)
@@ -17,8 +17,8 @@ def tables(path):
         sky.append((rows[rows[:, 1] < 100][:, 2:5] + CITY * np.tile(glow[:ROWS], (SIDES, 1))).reshape(SIDES, ROWS, 3))
         light = {int(r[1]): r[2:5] for r in rows if r[1] >= 100}
         down = light[101] + light[100] * max(np.sin(np.radians(sun)), 0)
-        clouds.append([CLOUD / np.pi * (0.5 * light[100] + light[101]),
-                       CLOUD / np.pi * (0.5 * light[103] + light[101]),
+        clouds.append([CLOUD / np.pi * (0.5 * light[100] + light[101] + SIDE * CITY * glow[ROWS]),
+                       CLOUD / np.pi * (0.5 * light[103] + light[101] + SIDE * CITY * glow[ROWS]),
                        CLOUD / np.pi * (0.35 * light[101] + light[102] + CITY * glow[ROWS]),
                        (SHEET * down + 0.7 * light[102] + 0.7 * CITY * glow[ROWS]) / np.pi])
     return suns, np.log10(np.maximum(sky, 1e-7)), np.log10(np.maximum(clouds, 1e-7))
