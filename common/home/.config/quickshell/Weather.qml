@@ -64,6 +64,11 @@ Row {
   IpcHandler {
     target: "weather"
     function refresh(): void { root.refresh() }
+    function forecast(): void { Panels.toggle("weather", root) }
+  }
+
+  Forecast {
+    anchorItem: root
   }
 
   BarIcon {

@@ -167,14 +167,18 @@ Item {
         color: parent.tone
       }
     }
-    Weather {}
+    Weather { id: weather }
     Item { width: 6; height: 1 }
     Clock {}
   }
 
   MouseArea {
     anchors.fill: parent
-    onClicked: Panels.toggle("control", root)
+    onClicked: mouse => {
+      var at = mapToItem(weather, mouse.x, mouse.y)
+      if (weather.visible && at.x >= 0 && at.x < weather.width) Panels.toggle("weather", weather)
+      else Panels.toggle("control", root)
+    }
   }
 
   component Gap: Item {
