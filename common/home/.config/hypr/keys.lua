@@ -2,11 +2,6 @@ local function shell(name)
   return hl.dsp.global("shell:" .. name)
 end
 
-local function terminal()
-  local window = hl.get_active_window()
-  hl.exec_cmd(o.app("terminal-here" .. (window and window.pid and " " .. window.pid or "")))
-end
-
 local function tap(mods, key)
   hl.dispatch(hl.dsp.send_key_state({ mods = mods, key = key, state = "down" }))
   hl.timer(function()
@@ -22,7 +17,7 @@ local function in_terminal()
   return false
 end
 
-o.bind("SUPER + SPACE", "Terminal", terminal)
+o.bind("SUPER + SPACE", "Terminal", o.app("ghostty --working-directory=home"))
 o.bind("SUPER + RETURN", "Browser", o.app("chromium"))
 o.bind("SUPER + B", "Browser", o.app("chromium"))
 o.bind("SUPER + SHIFT + code:201", "Menu", shell("menu"))
