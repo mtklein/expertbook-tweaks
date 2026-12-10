@@ -269,6 +269,7 @@ in
     hypridle
     hyprsunset
     foot
+    ghostty
     (chromium.override {
       commandLineArgs = lib.filter (l: l != "" && !(lib.hasPrefix "#" l))
         (lib.splitString "\n" (builtins.readFile (repo + "/common/home/.config/chromium-flags.conf")));

@@ -86,7 +86,7 @@ hl.device({
   scroll_factor = 0.8,
 })
 
-o.window("(foot|console)", { scroll_touchpad = 2.0 })
+o.window("(foot|console|com\\.mitchellh\\.ghostty|expertbook\\.console)", { scroll_touchpad = 2.0 })
 o.window({ class = "TUI\\..*", initial_title = "foot" }, { scroll_touchpad = 2.0 })
 
 local typing_guard = true

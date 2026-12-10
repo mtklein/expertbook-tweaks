@@ -1,0 +1,48 @@
+font-family = DejaVuSansM Nerd Font
+font-size = 9
+window-padding-x = 14
+window-padding-y = 14
+window-padding-balance = false
+window-decoration = none
+gtk-titlebar = false
+gtk-single-instance = false
+confirm-close-surface = false
+quit-after-last-window-closed = true
+resize-overlay = never
+cursor-style = block
+cursor-style-blink = false
+shell-integration-features = no-cursor
+mouse-scroll-multiplier = 3
+scrollback-limit-lines = 100000
+bell-features = no-system,no-audio,no-attention,no-title,no-border
+app-notifications = false
+desktop-notifications = false
+link-url = true
+clipboard-paste-protection = false
+
+foreground = 1d1d1f
+background = ffffff
+selection-foreground = 1d1d1f
+selection-background = b5d5ff
+cursor-color = 1d1d1f
+cursor-text = ffffff
+
+palette = 0=#1d1d1f
+palette = 1=#c4261d
+palette = 2=#1e7b34
+palette = 3=#8f6400
+palette = 4=#1f5fc4
+palette = 5=#8a3fae
+palette = 6=#0f6f80
+palette = 7=#6e6e73
+palette = 8=#57575c
+palette = 9=#e0352b
+palette = 10=#2a9a43
+palette = 11=#b07d00
+palette = 12=#3875d7
+palette = 13=#a557c9
+palette = 14=#1a8ca0
+palette = 15=#000000
+
+keybind = ctrl+insert=copy_to_clipboard
+keybind = shift+insert=paste_from_clipboard

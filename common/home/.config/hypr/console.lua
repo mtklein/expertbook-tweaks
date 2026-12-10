@@ -1,6 +1,7 @@
 local CONSOLE = "qconsole"
 local SPECIAL = "special:" .. CONSOLE
-local CONSOLE_APPS = { ["console"] = true }
+local CONSOLE_APPS = { ["console"] = true, ["expertbook.console"] = true }
+local START_CONSOLE = "ghostty --class=expertbook.console -e console-claude"
 local AFTER_RELEASE_MS = 20
 local share = o.console_share
 local TILED = (function()
@@ -12,13 +13,13 @@ local box = o.console_box
 
 hl.on("workspace.created", function(ws)
   if not TILED and ws and ws.name == SPECIAL and ws.is_empty then
-    hl.exec_cmd(o.launch("foot --app-id=console console-claude"), { workspace = SPECIAL .. " silent" })
+    hl.exec_cmd(o.launch(START_CONSOLE), { workspace = SPECIAL .. " silent" })
   end
 end)
 
 hl.config({ decoration = { dim_special = 0.6 } })
-o.window({ class = "console", workspace = SPECIAL }, { stay_focused = true })
-o.window({ class = "console", workspace = SPECIAL }, o.patched("square_top") and { rounding = 10, square_top = true } or { rounding = 0 })
+o.window({ class = "(console|expertbook\\.console)", workspace = SPECIAL }, { stay_focused = true })
+o.window({ class = "(console|expertbook\\.console)", workspace = SPECIAL }, o.patched("square_top") and { rounding = 10, square_top = true } or { rounding = 0 })
 
 local beside, below = nil, nil
 local function cover(side, bottom)
@@ -198,7 +199,7 @@ local function toggle_console()
   if not ws then return end
   if ws.has_fullscreen then
     if not w then
-      hl.exec_cmd(o.launch("foot --app-id=console console-claude"), { workspace = SPECIAL .. " silent" })
+      hl.exec_cmd(o.launch(START_CONSOLE), { workspace = SPECIAL .. " silent" })
     elseif w.workspace and w.workspace.name ~= SPECIAL then
       put_away(w)
     end
@@ -207,7 +208,7 @@ local function toggle_console()
     return
   end
   if not w then
-    hl.exec_cmd(o.launch("foot --app-id=console console-claude"), { workspace = ws.name })
+    hl.exec_cmd(o.launch(START_CONSOLE), { workspace = ws.name })
     return
   end
   local target = "address:" .. w.address
