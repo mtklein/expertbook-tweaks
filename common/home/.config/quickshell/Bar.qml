@@ -45,7 +45,7 @@ Variants {
     WlrLayershell.layer: WlrLayer.Top
     color: "transparent"
     readonly property int corner: 10
-    readonly property bool leftShown: bars.superHeld || near.hovered || linger.running
+    readonly property bool leftShown: bars.superHeld || near.hovered || over.hovered || linger.running
     readonly property bool strip: rightPart.width > 0 || middlePart.width > 0 || (leftShown && leftPart.width > 0)
     readonly property int reach: Math.ceil(rightPart.width)
     property bool fitPending: false
@@ -67,6 +67,7 @@ Variants {
     }
     mask: Region {
       item: leftZone
+      Region { item: leftOver }
       Region { item: rightPart }
       Region { item: middlePart }
     }
@@ -74,10 +75,21 @@ Variants {
     Item {
       id: leftZone
       anchors.left: parent.left
-      height: bar.leftShown ? parent.height : 8
+      height: 8
       width: leftPart.width > 0 ? leftPart.width + 48 : 0
       HoverHandler {
         id: near
+        onHoveredChanged: if (!hovered) linger.restart()
+      }
+    }
+
+    Item {
+      id: leftOver
+      anchors.left: parent.left
+      height: bar.leftShown ? parent.height : 0
+      width: leftPart.width > 0 ? leftPart.width + 16 : 0
+      HoverHandler {
+        id: over
         onHoveredChanged: if (!hovered) linger.restart()
       }
     }
