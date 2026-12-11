@@ -113,6 +113,24 @@ in
     installPhase = "install -Dm644 image.bin $out/lib/firmware/intel/ish/ish_ptl_59b8d9f2_6f5619d0.bin";
   };
 
+  parakeet = pkgs.fetchzip {
+    name = "parakeet-tdt-0.6b-v2-int8";
+    url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2";
+    postFetch = "rm -r $out/test_wavs";
+    hash = "sha256-WNT/C6gENYQ60S5VS1hL2zjYl2rlDEvFP3k0zsV9C9Q=";
+  };
+
+  silero-vad = pkgs.fetchurl {
+    url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx";
+    hash = "sha256-niRJ4Qh0ltjUyrqQfyPgvT942R+lUkebucI6wJy7H9Y=";
+  };
+
+  user-units = pkgs.runCommand "expertbook-user-units" { } ''
+    mkdir -p $out/lib/systemd/user
+    cp ${repo + "/common/home/.config/systemd/user"}/* $out/lib/systemd/user/
+    rm $out/lib/systemd/user/mic-processing@.service
+  '';
+
   system-files = pkgs.runCommand "expertbook-system-files" { } ''
     for root in ${repo + "/common/system"} ${repo + "/hosts/${host}/system"}; do
       [ -d "$root" ] || continue

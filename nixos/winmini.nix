@@ -1,4 +1,4 @@
-{ pkgs, repo, ... }:
+{ lib, pkgs, repo, ... }:
 
 let
   disk = "/dev/disk/by-uuid/99b5adf1-1f85-4030-9473-31d0be8f840a";
@@ -41,6 +41,17 @@ in
     wantedBy = [ "graphical.target" ];
     restartTriggers = [ (repo + "/hosts/winmini/system/usr/local/bin/power-cap") ];
     path = [ pkgs.ryzenadj pkgs.power-profiles-daemon pkgs.coreutils ];
+  };
+
+  systemd.packages = [
+    (pkgs.runCommand "mic-wake-unit" { } ''
+      install -Dm644 ${repo + "/hosts/winmini/home/.config/systemd/user/mic-wake.service"} $out/lib/systemd/user/mic-wake.service
+    '')
+  ];
+  systemd.user.services.mic-wake = {
+    overrideStrategy = "asDropin";
+    wantedBy = [ "wireplumber.service" ];
+    environment.PATH = lib.mkForce null;
   };
 
   system.stateVersion = "26.11";

@@ -35,6 +35,11 @@ let
     in
     lib.optionals (builtins.pathExists dir)
       (map (f: "L+ /usr/local/${f} - - - - ${dir + "/${f}"}") (filesUnder dir));
+  startedBy = target: names: lib.genAttrs names (_: {
+    overrideStrategy = "asDropin";
+    wantedBy = [ target ];
+    environment.PATH = lib.mkForce null;
+  });
 in
 {
   nix.settings = {
@@ -113,12 +118,14 @@ in
     };
     "expertbook/piper-venv".source = pkgs.python3.withPackages (p: [ (p.toPythonModule pkgs.piper-tts) ]);
     "expertbook/listen-env".source = pkgs.python3.withPackages (p: [ p.sherpa-onnx p.numpy ]);
+    "expertbook/listen-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8".source = ours.parakeet;
+    "expertbook/listen-models/silero_vad.onnx".source = ours.silero-vad;
     "expertbook/bin".source = "${pkgs.symlinkJoin {
       name = "expertbook-bin";
       paths = [ ours.deep-wallpaper ];
     }}/bin";
   };
-  systemd.packages = [ ours.system-files ];
+  systemd.packages = [ ours.system-files ours.user-units ];
   services.udev.packages = [ ours.system-files ];
   systemd.services.wifi-power-save = {
     overrideStrategy = "asDropin";
@@ -129,7 +136,31 @@ in
     overrideStrategy = "asDropin";
     wantedBy = [ "multi-user.target" ];
   };
-  systemd.user.services.bt-agent = {
+  systemd.user.services = startedBy "graphical-session.target" [ "shell" "deep-wallpaper" "listen" "screen-audio" ]
+    // startedBy "default.target" [ "charge-limit" ]
+    // {
+    bt-agent = {
+      overrideStrategy = "asDropin";
+      wantedBy = [ "default.target" ];
+    };
+    hypridle.environment.PATH = lib.mkForce null;
+    flatpak-update = {
+      description = "Update Flatpak apps";
+      startLimitBurst = 3;
+      startLimitIntervalSec = 6 * 60 * 60;
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${pkgs.flatpak}/bin/flatpak update --user --noninteractive --assumeyes";
+        Restart = "on-failure";
+        RestartSec = "10min";
+      };
+    };
+  };
+  systemd.user.timers.sun-times = {
+    overrideStrategy = "asDropin";
+    wantedBy = [ "timers.target" ];
+  };
+  systemd.user.paths.steam-busy = {
     overrideStrategy = "asDropin";
     wantedBy = [ "default.target" ];
   };
@@ -161,7 +192,6 @@ in
     });
   };
   services.hypridle.enable = true;
-  systemd.user.services.hypridle.environment.PATH = lib.mkForce null;
   xdg.portal = {
     enable = true;
     extraPortals = [ pkgs.xdg-desktop-portal-gtk ];
@@ -232,17 +262,6 @@ in
   };
   programs.steam.enable = true;
   services.flatpak.enable = true;
-  systemd.user.services.flatpak-update = {
-    description = "Update Flatpak apps";
-    startLimitBurst = 3;
-    startLimitIntervalSec = 6 * 60 * 60;
-    serviceConfig = {
-      Type = "oneshot";
-      ExecStart = "${pkgs.flatpak}/bin/flatpak update --user --noninteractive --assumeyes";
-      Restart = "on-failure";
-      RestartSec = "10min";
-    };
-  };
   systemd.user.timers.flatpak-update = {
     wantedBy = [ "timers.target" ];
     timerConfig = {

@@ -11,7 +11,9 @@ from pathlib import Path
 RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp"))
 SOCKET = Path(os.environ.get("LISTEN_SOCKET", RUNTIME / "listen.sock"))
 FROM_SINK = os.environ.get("LISTEN_FROM_SINK")
-MODELS = Path.home() / "listen/models"
+MODELS = Path("/etc/expertbook/listen-models")
+if not MODELS.exists():
+    MODELS = Path.home() / "listen/models"
 PARAKEET = MODELS / "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8"
 RATE = 16000
 CHUNK = 512

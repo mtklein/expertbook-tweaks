@@ -26,6 +26,19 @@ link() {
 
 nixos=
 [[ -e /etc/NIXOS ]] && nixos=1
+in_nix() {
+  [[ -n $nixos && -e /etc/systemd/user/$1 ]]
+}
+place() {
+  local unit=${2##*/} l
+  if [[ $2 == .config/systemd/user/* ]] && in_nix "$unit"; then
+    for l in ~/.config/systemd/user/"$unit" ~/.config/systemd/user/*.wants/"$unit"; do
+      [[ -L $l ]] && rm "$l" && echo "left to NixOS: $l"
+    done
+    return 0
+  fi
+  link "$1" "$2"
+}
 if [[ -z $nixos ]]; then
   make -s -C "$R/geforcenow-hdr"
   make -s -C "$R/wallpaper"
@@ -46,7 +59,7 @@ for root in "$R/common/home" "$H/home"; do
     [[ -d $root/$d ]] && link "$root" "$d"
     skip+=(-path "./$d" -prune -o)
   done
-  (cd "$root" && find . "${skip[@]}" -type f -print) | while read -r f; do link "$root" "${f#./}"; done
+  (cd "$root" && find . "${skip[@]}" -type f -print) | while read -r f; do place "$root" "${f#./}"; done
 done
 
 if [[ -z $nixos && ! -x ~/piper/venv/bin/piper ]]; then
@@ -60,8 +73,12 @@ done
 "$R/tools/claude-settings"
 
 systemctl --user daemon-reload
-systemctl --user enable --now $([[ -z $nixos ]] && echo hypridle.service) shell.service screen-audio.service deep-wallpaper.service charge-limit.service sun-times.timer steam-busy.path
-[[ -d ~/listen/models ]] && systemctl --user enable --now listen.service
+units=(shell.service screen-audio.service deep-wallpaper.service charge-limit.service sun-times.timer steam-busy.path)
+[[ -z $nixos ]] && units+=(hypridle.service)
+[[ -d ~/listen/models ]] && units+=(listen.service)
+for u in "${units[@]}"; do
+  in_nix "$u" || systemctl --user enable --now "$u"
+done
 [[ -x $H/setup ]] && "$H/setup" "$R" enable
 
 if [[ ${1:-} == --system ]]; then
