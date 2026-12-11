@@ -127,15 +127,6 @@ in
   };
   systemd.packages = [ ours.system-files ours.user-units ];
   services.udev.packages = [ ours.system-files ];
-  systemd.services.wifi-power-save = {
-    overrideStrategy = "asDropin";
-    path = [ pkgs.iw pkgs.coreutils ];
-  };
-  systemd.services.NetworkManager-dispatcher.path = [ pkgs.iw ];
-  systemd.paths.wifi-power-save = {
-    overrideStrategy = "asDropin";
-    wantedBy = [ "multi-user.target" ];
-  };
   systemd.user.services = startedBy "graphical-session.target" [ "shell" "deep-wallpaper" "listen" "screen-audio" ]
     // startedBy "default.target" [ "charge-limit" ]
     // {

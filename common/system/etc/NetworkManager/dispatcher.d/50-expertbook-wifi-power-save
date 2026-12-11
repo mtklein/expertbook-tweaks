@@ -1,3 +1,0 @@
-#!/bin/sh
-[ "$2" = up ] && exec /bin/sh /usr/local/share/expertbook-tweaks/wifi-power-save
-exit 0

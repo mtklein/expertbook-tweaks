@@ -67,6 +67,6 @@ case ${1:-} in
     export CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1 CLAUDE_CODE_ATTRIBUTION_HEADER=0
     export CLAUDE_CODE_SIMPLE_SYSTEM_PROMPT=1
     shift
-    exec claude "$@" ;;
+    exec claude --permission-mode acceptEdits --tools Bash,Read,Edit,Write --strict-mcp-config --disable-slash-commands "$@" ;;
   *) echo "usage: offline-console on | off | toggle" >&2; exit 2 ;;
 esac

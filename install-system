@@ -12,9 +12,9 @@ for root in "$1/common/system" "$2/system"; do
     install -Dm644 "$f" "/${f#./}" && echo "installed /${f#./}"
   done
 done
-chmod 755 /usr/lib/systemd/system-sleep/unmount-fuse /etc/NetworkManager/dispatcher.d/50-expertbook-wifi-power-save
+chmod 755 /usr/lib/systemd/system-sleep/unmount-fuse
 systemctl daemon-reload
-systemctl enable --now sshd.service wifi-power-save.path
+systemctl enable --now sshd.service
 systemctl reload sshd.service
 systemd-tmpfiles --create /etc/tmpfiles.d/expertbook-tweaks.conf
 udevadm control --reload

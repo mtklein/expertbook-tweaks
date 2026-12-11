@@ -78,20 +78,6 @@ Item {
     onRunningChanged: if (!running) { root.meter = null; root.cpuWatts = -1; root.gpuWatts = -1 }
   }
 
-  property string wifiSave: ""
-
-  FileView {
-    path: Quickshell.env("XDG_RUNTIME_DIR") + "/wifi-save"
-    watchChanges: true
-    onFileChanged: reload()
-    onLoaded: root.wifiSave = text().trim()
-  }
-
-  Process {
-    command: ["wifi-save", "apply"]
-    running: true
-  }
-
   Process {
     id: rebootCheck
     command: ["reboot-needed"]
@@ -258,14 +244,6 @@ Item {
       strong: PowerProfiles.profile === PowerProfile.Performance
       note: PowerProfiles.profile === PowerProfile.PowerSaver ? names[0] : (PowerProfiles.profile === PowerProfile.Performance ? names[2] : names[1])
       onClicked: PowerProfiles.profile = order[(order.indexOf(PowerProfiles.profile) + 1) % order.length]
-    }
-    PanelRow {
-      visible: root.wifiSave !== ""
-      icon: "󱚿"
-      label: "Wi-Fi power save"
-      strong: root.wifiSave !== "on"
-      note: root.wifiSave
-      onClicked: Quickshell.execDetached(["wifi-save", "toggle"])
     }
     PanelRow {
       icon: "󰅶"

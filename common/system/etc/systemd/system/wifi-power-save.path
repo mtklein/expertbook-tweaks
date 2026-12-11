@@ -1,8 +1,0 @@
-[Unit]
-Description=Apply the wanted Wi-Fi power save state when it changes
-
-[Path]
-PathChanged=/run/wifi-power-save/want
-
-[Install]
-WantedBy=multi-user.target
