@@ -1,0 +1,7 @@
+[Unit]
+Description=Qwen4 35B on this machine, for the offline console
+
+[Service]
+ExecStartPre=%h/.local/bin/offline-console room
+ExecStart=/etc/expertbook/llama/bin/llama-server -m %h/local-model/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf --host 127.0.0.1 --port 8080 -np 1 -c 65536 -ctk q8_0 -ctv q8_0 -fa on --jinja --load-mode dio --lazy-mode on --no-host --no-repack --n-cpu-moe 14 --cache-ram 1024 --spec-type draft-mtp --spec-draft-n-max 2 --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0
+OOMScoreAdjust=1000

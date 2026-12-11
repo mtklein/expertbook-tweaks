@@ -1,4 +1,4 @@
-{ lib, pkgs, repo, ... }:
+{ lib, pkgs, repo, newer, ... }:
 
 let
   disk = "/dev/disk/by-uuid/99b5adf1-1f85-4030-9473-31d0be8f840a";
@@ -37,6 +37,7 @@ in
   };
 
   environment.systemPackages = [ pkgs.ryzenadj ];
+  environment.etc."expertbook/llama".source = newer.legacyPackages.${pkgs.stdenv.hostPlatform.system}.llama-cpp-vulkan;
   systemd.services.fan-curve = {
     overrideStrategy = "asDropin";
     wantedBy = [ "multi-user.target" ];

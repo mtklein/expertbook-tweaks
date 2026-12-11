@@ -1,0 +1,72 @@
+#!/bin/bash
+set -u
+STATE=$HOME/.local/state/offline-console
+MODEL=$HOME/local-model/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf
+SERVER=http://127.0.0.1:8080
+ROOM=4000000000
+
+ready() { curl -sf -m 2 "$SERVER/health" >/dev/null; }
+
+reopen() {
+  local pid
+  for pid in $(hyprctl clients -j | jq -r '.[] | select(.class == "expertbook.console") | .pid'); do
+    kill "$pid"
+    while [[ -d /proc/$pid ]]; do sleep 0.1; done
+  done
+  sleep 0.3
+  hyprctl eval 'console_toggle()' >/dev/null
+}
+
+case ${1:-} in
+  on)
+    [[ -s $MODEL ]] || { echo "offline-console: no model at $MODEL" >&2; exit 1; }
+    touch "$STATE"
+    systemctl --user start --no-block local-model
+    systemd-run --user --quiet --collect "$0" reopen ;;
+  off)
+    rm -f "$STATE"
+    systemctl --user stop local-model
+    systemd-run --user --quiet --collect "$0" reopen ;;
+  toggle)
+    if [[ -e $STATE ]]; then exec "$0" off; else exec "$0" on; fi ;;
+  reopen) reopen ;;
+  room)
+    used=$(cat /sys/class/drm/card*/device/mem_info_{vram,gtt}_used | awk '{ n += $1 } END { printf "%.0f", n }')
+    if ((used > ROOM)); then
+      echo "offline-console: something else is using the graphics memory; close it first" >&2
+      exit 1
+    fi ;;
+  claude)
+    systemctl --user start local-model 2>/dev/null
+    printf 'Loading the local model'
+    until ready; do
+      if [[ $(systemctl --user show -P ActiveState local-model) == failed ]]; then
+        printf '\n\nThe model did not start:\n\n'
+        journalctl --user -u local-model -n 8 -o cat --no-pager
+        printf '\nEnter tries again. Offline Console in the menu goes back online.\n'
+        read -r
+        exec "$0" claude
+      fi
+      printf .
+      sleep 1
+    done
+    export CLAUDE_CONFIG_DIR=$HOME/local-model/claude
+    if [[ ! -e $CLAUDE_CONFIG_DIR/.claude.json ]]; then
+      mkdir -p "$CLAUDE_CONFIG_DIR"
+      jq -n --arg home "$HOME" '{hasCompletedOnboarding: true, projects: {($home): {hasTrustDialogAccepted: true}}}' >"$CLAUDE_CONFIG_DIR/.claude.json"
+      chmod 600 "$CLAUDE_CONFIG_DIR/.claude.json"
+      echo '{"theme": "auto", "tui": "fullscreen"}' >"$CLAUDE_CONFIG_DIR/settings.json"
+    fi
+    "$(dirname "$(readlink -f "$0")")/../../../../../tools/claude-settings"
+    unset ANTHROPIC_API_KEY
+    export ANTHROPIC_BASE_URL=$SERVER ANTHROPIC_AUTH_TOKEN=local
+    export ANTHROPIC_MODEL=qwen4-offline ANTHROPIC_DEFAULT_OPUS_MODEL=qwen4-offline
+    export ANTHROPIC_DEFAULT_SONNET_MODEL=qwen4-offline ANTHROPIC_DEFAULT_HAIKU_MODEL=qwen4-offline
+    export CLAUDE_CODE_MAX_CONTEXT_TOKENS=64000 CLAUDE_CODE_MAX_OUTPUT_TOKENS=8000 API_TIMEOUT_MS=1800000
+    export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 CLAUDE_CODE_DISABLE_AUTO_MEMORY=1
+    export CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1 CLAUDE_CODE_ATTRIBUTION_HEADER=0
+    export CLAUDE_CODE_SIMPLE_SYSTEM_PROMPT=1
+    shift
+    exec claude "$@" ;;
+  *) echo "usage: offline-console on | off | toggle" >&2; exit 2 ;;
+esac

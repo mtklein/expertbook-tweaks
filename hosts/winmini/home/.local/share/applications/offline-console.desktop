@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Offline Console
+GenericName=Local model without internet
+Exec=offline-console toggle
+Icon=network-offline
+Terminal=false

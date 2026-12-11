@@ -1,2 +1,3 @@
 #!/bin/sh
+[ -e "$HOME/.local/state/offline-console" ] && exec offline-console claude
 claude --continue --permission-mode auto || exec claude --permission-mode auto
