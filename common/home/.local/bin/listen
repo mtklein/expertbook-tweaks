@@ -225,6 +225,7 @@ def serve():
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     server.bind(str(SOCKET))
     server.listen()
+    listener.deliver("", CAPTION.exists())
     log("ready")
     while True:
         conn, _ = server.accept()
