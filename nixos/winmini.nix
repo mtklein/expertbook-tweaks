@@ -11,6 +11,13 @@ in
 {
   networking.hostName = "mini";
 
+  boot.loader.systemd-boot.enable = lib.mkForce false;
+  boot.loader.limine = {
+    enable = true;
+    maxGenerations = 10;
+    style.wallpapers = [ ];
+  };
+
   boot.initrd.availableKernelModules = [ "nvme" "xhci_pci" "thunderbolt" "usbhid" "usb_storage" "sd_mod" "sdhci_pci" ];
   boot.kernelModules = [ "kvm-amd" ];
   boot.initrd.kernelModules = [ "amdgpu" ];

@@ -157,7 +157,7 @@ Kept from Omarchy's settings package under our own file names (MIT, see `LICENSE
 
 ## GPD Win Mini (`hosts/winmini/`)
 
-The 2023 Win Mini (DMI product `G1617-01`): Ryzen 7 7840U, a portrait-native 1080×1920 panel at 120 Hz that declares itself sRGB with no HDR, plain HD Audio, no fingerprint reader. It gets everything in `common/` plus the files below. Installed from the Arch ISO by hand: 2 GB `/boot`, LUKS2, Btrfs with the subvolumes `@`, `@home`, `@log`, `@pkg` and a nested `/swap` holding a 24 GB swap file; `/etc/default/limine` (not tracked, it names the disk) carries the kernel command line.
+The 2023 Win Mini (DMI product `G1617-01`): Ryzen 7 7840U, a portrait-native 1080×1920 panel at 120 Hz that declares itself sRGB with no HDR, plain HD Audio, no fingerprint reader. It gets everything in `common/` plus the files below. It runs NixOS only: 2 GB `/boot`, LUKS2, Btrfs with the subvolumes `@nixos`, `@nix` and `@home`, and compressed memory as its only swap. The boot menu is Limine, because it can draw upright on this sideways panel: it knows the model and turns itself, so no rotation is set. systemd-boot, which the Ultra uses, cannot rotate.
 
 | File | What |
 |---|---|
