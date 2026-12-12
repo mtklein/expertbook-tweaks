@@ -17,7 +17,8 @@ Scope {
   property var here: null
   property int shelfShown: 0
   property int shelfCount: 0
-  readonly property bool shelfPrimed: shelfShown >= shelfCount
+  readonly property var shelfItems: !shelfOpen ? [] : frozen ? frozen : shelved().filter(function(w) { return !incoming || w.address !== incoming.address }).concat(incoming ? [incoming] : [])
+  readonly property bool shelfPrimed: shelfCount === shelfItems.length && shelfShown >= shelfCount
   property int overviewShown: 0
   property bool overviewPrimed: false
   property bool desks: false
@@ -41,17 +42,22 @@ Scope {
   property bool released: false
   property real total: 0
   property var samples: []
-  property bool catching: false
+  property real lag: 0
+  onLagChanged: apply()
 
   function catchUp() {
-    catching = true
+    lag = 1
     caught.restart()
   }
 
-  Timer {
+  NumberAnimation {
     id: caught
-    interval: 140
-    onTriggered: root.catching = false
+    target: root
+    property: "lag"
+    from: 1
+    to: 0
+    duration: 140
+    easing.type: Easing.OutCubic
   }
   readonly property real reach: 280
 
@@ -143,6 +149,7 @@ Scope {
 
   function start(what, byHand, fast) {
     if (busy()) return
+    held = -1
     quick = fast === true
     mode = what
     p = 0
@@ -187,7 +194,7 @@ Scope {
   function apply() {
     if (!ready) return
     if (mode === "minimize") {
-      flight.t = flight.hidden ? p : 0
+      flight.t = flight.hidden ? p * (1 - lag) : 0
       if (passing) shelfT = p
     } else if (mode === "restore") shelfT = p
     else if (mode === "depart") {
@@ -196,7 +203,7 @@ Scope {
     } else if (mode === "shelf") shelfT = p
     else if (mode === "unshelf") shelfT = 1 - p
     else if (mode === "overview") {
-      overview.t = overviewPrimed ? p : 0
+      overview.t = overviewPrimed ? p * (1 - lag) : 0
       if (shelfAlong) shelfT = overview.t
     } else if (mode === "unoverview") {
       overview.t = 1 - p
@@ -211,18 +218,31 @@ Scope {
       settleTo(1)
       return
     }
-    var now = Date.now()
-    var v = 0
-    for (var i = 0; i < samples.length; i++) {
-      if (now - samples[i].at <= 80 && now - samples[i].at > 0) {
-        v = (p - samples[i].p) / (now - samples[i].at)
-        break
-      }
-    }
-    settleTo(p + v * 200 > 0.5 ? 1 : 0)
+    settleTo(p + (released ? flick : speed()) * 200 > 0.5 ? 1 : 0)
   }
 
+  property real flick: 0
+
+  function speed() {
+    if (samples.length < 2) return 0
+    var last = samples[samples.length - 1]
+    if (Date.now() - last.at > 80) return 0
+    for (var i = 0; i < samples.length - 1; i++) {
+      var dt = last.at - samples[i].at
+      if (dt <= 80 && dt > 0) return (last.p - samples[i].p) / dt
+    }
+    for (var j = samples.length - 2; j >= 0; j--)
+      if (samples[j].at < last.at) return (last.p - samples[j].p) / (last.at - samples[j].at)
+    return 0
+  }
+
+  property real held: -1
+
   function settleTo(target) {
+    if (mode === "overview" && !overviewPrimed) {
+      held = target
+      return
+    }
     glide.stop()
     glide.from = p
     glide.to = target
@@ -338,6 +358,7 @@ Scope {
     axis = ""
     released = true
     if (cancelled) samples = []
+    flick = speed()
     if (ready) settle()
   }
 
@@ -517,10 +538,6 @@ Scope {
     property rect from: Qt.rect(0, 0, 1, 1)
     property rect to: Qt.rect(0, 0, 1, 1)
     property real t: 0
-    Behavior on t {
-      enabled: root.catching
-      NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
-    }
     property bool gone: false
     property bool hidden: false
     visible: false
@@ -683,7 +700,7 @@ Scope {
           onCountChanged: root.shelfCount = count
           model: ScriptModel {
             objectProp: "address"
-            values: !root.shelfOpen ? [] : root.frozen ? root.frozen : root.shelved().filter(function(w) { return !root.incoming || w.address !== root.incoming.address }).concat(root.incoming ? [root.incoming] : [])
+            values: root.shelfItems
           }
           Thumb {
             required property var modelData
@@ -933,7 +950,14 @@ Scope {
 
   function overviewContent() {
     overviewShown++
-    if (overviewPrimed || veiling.running || unveiled.running || overviewShown < cards.length) return
+    primeOverview()
+  }
+
+  onShelfPrimedChanged: if (shelfPrimed && overviewOpen) primeOverview()
+
+  function primeOverview() {
+    if (!overviewOpen || overviewPrimed || veiling.running || unveiled.running || overviewShown < cards.length) return
+    if (shelfAlong && !shelfPrimed) return
     veiling.restart()
   }
 
@@ -953,6 +977,11 @@ Scope {
       root.catchUp()
       root.overviewPrimed = true
       root.apply()
+      if (root.held >= 0) {
+        var target = root.held
+        root.held = -1
+        root.settleTo(target)
+      }
     }
   }
 
@@ -983,10 +1012,6 @@ Scope {
   PanelWindow {
     id: overview
     property real t: 0
-    Behavior on t {
-      enabled: root.catching
-      NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
-    }
     visible: root.overviewOpen && root.here !== null
     screen: root.here
     color: Qt.rgba(0, 0, 0, 0.35 * t)
