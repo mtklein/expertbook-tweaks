@@ -53,15 +53,17 @@ local function minimize(window, quiet)
   hl.dispatch(hl.dsp.window.move({ window = target, workspace = SHELF, follow = false }))
 end
 
-local function bring(address)
+local function bring(address, quiet)
   local window = hl.get_window("address:" .. address)
   if not window then return end
   local target = "address:" .. address
   if shelved(window) then
     local ws = current()
     if not ws then return end
-    opacity(target, "1")
-    prop(target, "no_anim", "0")
+    if not quiet then
+      opacity(target, "1")
+      prop(target, "no_anim", "0")
+    end
     hl.dispatch(hl.dsp.window.move({ window = target, workspace = tostring(ws.id), follow = false }))
     if tagged(window) then
       hl.dispatch(hl.dsp.window.tag({ window = target, tag = "-" .. TILED }))
@@ -125,7 +127,11 @@ local function veil(on)
 end
 
 function shelf_veil(on) veil(on) end
-function shelf_bring(address) bring(address) end
+function shelf_bring(address, quiet) bring(address, quiet) end
+function shelf_show(address)
+  opacity("address:" .. address, "1")
+  prop("address:" .. address, "no_anim", "0")
+end
 function shelf_minimize() minimize(hl.get_active_window()) end
 function shelf_send(address) minimize(hl.get_window("address:" .. address), true) end
 function shelf_hide(address, on) opacity("address:" .. address, on and "0" or "1") end

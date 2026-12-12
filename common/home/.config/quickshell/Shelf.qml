@@ -22,6 +22,9 @@ Scope {
   property bool overviewPrimed: false
 
   property var incoming: null
+  property var frozen: null
+  property string outgoing: ""
+  property bool outgoingGone: false
   property bool passing: false
   property bool arrived: false
   property bool incomingReady: false
@@ -119,6 +122,12 @@ Scope {
 
   property string aim: ""
 
+  function giveBack(address) {
+    if (busy()) return
+    aim = address
+    start("restore", false)
+  }
+
   function send(address) {
     if (busy()) return
     aim = address
@@ -146,7 +155,16 @@ Scope {
   function prepare(what) {
     if (mode !== what) return
     var ok = false
+    if (what === "depart") {
+      if (!prepareDepart()) {
+        hypr("shelf_show('" + outgoing + "')")
+        mode = ""
+        shelfOpen = false
+      }
+      return
+    }
     if (what === "minimize") ok = prepareFlight()
+    else if (what === "restore") ok = prepareRestore()
     else if (what === "shelf") ok = prepareShelf()
     else if (what === "overview") ok = prepareOverview()
     if (!ok) {
@@ -163,6 +181,10 @@ Scope {
     if (mode === "minimize") {
       flight.t = flight.hidden ? p : 0
       if (passing) shelfT = p
+    } else if (mode === "restore") shelfT = p
+    else if (mode === "depart") {
+      flight.t = p
+      shelfT = 1 - p
     } else if (mode === "shelf") shelfT = p
     else if (mode === "unshelf") shelfT = 1 - p
     else if (mode === "overview") overview.t = overviewPrimed ? p : 0
@@ -218,6 +240,18 @@ Scope {
         incoming = null
         if (passing) shelfOpen = false
       }
+    } else if (was === "restore") {
+      if (done) {
+        hypr("shelf_bring('" + outgoing + "', true)")
+        mode = "depart"
+        ready = false
+        p = 0
+        settling.restart()
+      } else shelfOpen = false
+    } else if (was === "depart") {
+      hypr("shelf_show('" + outgoing + "')")
+      touchdown.restart()
+      shelfOpen = false
     } else if (was === "shelf") {
       if (!done) shelfOpen = false
     } else if (was === "unshelf") {
@@ -244,6 +278,7 @@ Scope {
       else if (what === "move") root.track(Number(words[1]))
       else if (what === "end") root.release(Number(words[1]), words[2] === "cancelled")
       else if (what === "send") root.send(root.address({ address: words[1] }))
+      else if (what === "return") root.giveBack(root.address({ address: words[1] }))
       else if (what === "changed" && (root.shelfOpen || root.overviewOpen) && !root.busy()) refresh.restart()
     }
   }
@@ -339,6 +374,69 @@ Scope {
     return true
   }
 
+  Timer {
+    id: settling
+    interval: 80
+    onTriggered: if (root.mode === "depart") root.load("depart")
+  }
+
+  function slotOf(list, w, where) {
+    var sum = shelfGap * (list.length - 1)
+    for (var k = 0; k < list.length; k++) sum += slotHeight(list[k])
+    var y = (where.height - sum) / 2
+    for (var j = 0; j < list.length; j++) {
+      if (list[j].address === w.address) break
+      y += slotHeight(list[j]) + shelfGap
+    }
+    var box = slotHeight(w)
+    var fit = Math.min((shelfWidth - 24) / w.w, (box - 24) / w.h)
+    return Qt.rect(where.width - shelfMargin - shelfWidth + (shelfWidth - w.w * fit) / 2, y + (box - w.h * fit) / 2, w.w * fit, w.h * fit)
+  }
+
+  function prepareRestore() {
+    var list = shelved()
+    var w = null
+    for (var i = 0; i < list.length; i++) if (list[i].address === aim) w = list[i]
+    aim = ""
+    if (!w) return false
+    linger.stop()
+    here = screen()
+    if (!here) return false
+    frozen = list
+    outgoing = w.address
+    outgoingGone = false
+    passing = !shelfOpen
+    if (passing) shelfT = 0
+    shelfOpen = true
+    return true
+  }
+
+  function prepareDepart() {
+    var old = null
+    for (var i = 0; i < frozen.length; i++) if (frozen[i].address === outgoing) old = frozen[i]
+    var w = null
+    for (var j = 0; j < windows.length; j++) if (windows[j].address === outgoing && !windows[j].shelved) w = windows[j]
+    if (!old || !w || !here) return false
+    var where = screenOf(w.monitor) || here
+    flight.from = slotOf(frozen, old, here)
+    flight.to = Qt.rect(w.x - where.x, w.y - where.y, w.w, w.h)
+    flight.t = 0
+    flight.gone = true
+    flight.hidden = true
+    flight.screen = here
+    flight.win = w
+    flight.visible = true
+    return true
+  }
+
+  function departShown() {
+    if (mode !== "depart" || ready) return
+    outgoingGone = true
+    ready = true
+    apply()
+    settleTo(1)
+  }
+
   function prepareShelf() {
     if (shelved().length === 0) return false
     here = screen()
@@ -376,6 +474,9 @@ Scope {
   onShelfOpenChanged: if (!shelfOpen) {
     passing = false
     incoming = null
+    frozen = null
+    outgoing = ""
+    outgoingGone = false
     arrived = false
     incomingReady = false
     shelfT = 0
@@ -424,7 +525,8 @@ Scope {
       height: flight.from.height + (flight.to.height - flight.from.height) * flight.t
       toplevel: flight.win ? flight.win.top : null
       live: false
-      onHasContentChanged: if (hasContent && flight.win && !flight.hidden) {
+      onHasContentChanged: if (hasContent && root.mode === "depart") root.departShown()
+      else if (hasContent && flight.win && !flight.hidden) {
         root.catchUp()
         flight.hidden = true
         root.apply()
@@ -486,7 +588,7 @@ Scope {
       width: thumb.win.w * thumb.fit
       height: thumb.win.h * thumb.fit
       toplevel: thumb.win.top
-      opacity: !thumb.win.incoming || root.arrived ? 1 : 0
+      opacity: (!thumb.win.incoming || root.arrived) && !(root.outgoingGone && thumb.win.address === root.outgoing) ? 1 : 0
       onHasContentChanged: if (hasContent) {
         root.shelfShown++
         if (thumb.win.incoming) root.incomingShown()
@@ -552,7 +654,7 @@ Scope {
           onCountChanged: root.shelfCount = count
           model: ScriptModel {
             objectProp: "address"
-            values: root.shelfOpen ? root.shelved().filter(function(w) { return !root.incoming || w.address !== root.incoming.address }).concat(root.incoming ? [root.incoming] : []) : []
+            values: !root.shelfOpen ? [] : root.frozen ? root.frozen : root.shelved().filter(function(w) { return !root.incoming || w.address !== root.incoming.address }).concat(root.incoming ? [root.incoming] : [])
           }
           Thumb {
             required property var modelData
