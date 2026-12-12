@@ -151,9 +151,9 @@ Scope {
     if (busy()) return
     held = -1
     quick = fast === true || (!byHand && (what === "minimize" || what === "restore"))
+    ready = false
     mode = what
     p = 0
-    ready = false
     fingers = byHand
     released = false
     total = 0
@@ -179,7 +179,13 @@ Scope {
       return
     }
     if (what === "minimize") ok = prepareFlight()
-    else if (what === "restore") ok = prepareRestore()
+    else if (what === "restore") {
+      ok = prepareRestore()
+      if (ok && !passing) {
+        complete(true)
+        return
+      }
+    }
     else if (what === "shelf") ok = prepareShelf()
     else if (what === "overview") ok = prepareOverview()
     if (!ok) {
@@ -527,7 +533,10 @@ Scope {
       closeOverview(w)
       return
     }
-    if (shelfOpen && !busy()) start("unshelf", false)
+    if (!busy()) {
+      giveBack(w.address)
+      return
+    }
     hypr("shelf_bring('" + w.address + "')")
   }
 
