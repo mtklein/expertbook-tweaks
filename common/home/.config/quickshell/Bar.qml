@@ -9,25 +9,6 @@ Variants {
   readonly property var builtIn: Quickshell.screens.filter(function(s) { return /^eDP/.test(s.name) })
   readonly property string main: builtIn.length > 0 ? String(builtIn[0].name) : (Quickshell.screens.length > 0 ? String(Quickshell.screens[0].name) : "")
   model: Quickshell.screens
-  property bool superHeld: false
-
-  readonly property Timer superDelay: Timer {
-    interval: 200
-    onTriggered: bars.superHeld = true
-  }
-
-  readonly property Connections superWatch: Connections {
-    target: Hyprland
-    function onRawEvent(event) {
-      if (!event || String(event.name) !== "custom") return
-      var data = String(event.data)
-      if (data === "super down") bars.superDelay.restart()
-      else if (data === "super up") {
-        bars.superDelay.stop()
-        bars.superHeld = false
-      }
-    }
-  }
 
   PanelWindow {
     Swallow {}
@@ -45,7 +26,7 @@ Variants {
     WlrLayershell.layer: WlrLayer.Top
     color: "transparent"
     readonly property int corner: 10
-    readonly property bool leftShown: bars.superHeld || near.hovered || over.hovered || linger.running
+    readonly property bool leftShown: near.hovered || over.hovered || linger.running
     readonly property bool strip: rightPart.width > 0 || middlePart.width > 0 || (leftShown && leftPart.width > 0)
     readonly property int reach: Math.ceil(rightPart.width)
     property bool fitPending: false

@@ -83,13 +83,3 @@ else
   o.bind("SUPER + P", "Full screen", hl.dsp.window.fullscreen({ mode = "fullscreen" }))
 end
 
-local super_keys = { [133] = false, [134] = false }
-local super_held = false
-hl.on("input.keyboard.key", function(code, _, pressed)
-  if super_keys[code] == nil then return end
-  super_keys[code] = pressed == 1
-  local held = super_keys[133] or super_keys[134]
-  if held == super_held then return end
-  super_held = held
-  hl.dispatch(hl.dsp.event(held and "super down" or "super up"))
-end)
