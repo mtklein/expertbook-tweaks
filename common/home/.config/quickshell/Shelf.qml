@@ -117,6 +117,14 @@ Scope {
 
   function busy() { return mode !== "" || clients.running }
 
+  property string aim: ""
+
+  function send(address) {
+    if (busy()) return
+    aim = address
+    start("minimize", false)
+  }
+
   function start(what, byHand) {
     if (busy()) return
     mode = what
@@ -235,6 +243,7 @@ Scope {
       if (what === "begin") root.begin(words[1])
       else if (what === "move") root.track(Number(words[1]))
       else if (what === "end") root.release(Number(words[1]), words[2] === "cancelled")
+      else if (what === "send") root.send(root.address({ address: words[1] }))
       else if (what === "changed" && (root.shelfOpen || root.overviewOpen) && !root.busy()) refresh.restart()
     }
   }
@@ -300,7 +309,8 @@ Scope {
 
   function prepareFlight() {
     var w = null
-    for (var i = 0; i < windows.length; i++) if (!windows[i].shelved && windows[i].seen === 0) w = windows[i]
+    for (var i = 0; i < windows.length; i++) if (!windows[i].shelved && (aim ? windows[i].address === aim : windows[i].seen === 0)) w = windows[i]
+    aim = ""
     if (!w) return false
     var where = screenOf(w.monitor)
     if (!where) return false

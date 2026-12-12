@@ -193,7 +193,10 @@ end
 local function toggle_console()
   if not TILED or pulled_down() then return pull_down_toggle() end
   local w = find_console()
-  if w and console_shown() then return put_away(w) end
+  if w and w.workspace and w.workspace.name == "special:shelf" then return shelf_bring(w.address) end
+  if w and console_shown() then
+    return hl.dispatch(hl.dsp.event("shelf send " .. w.address))
+  end
   local here = hl.get_active_monitor()
   local ws = here and here.active_workspace
   if not ws then return end
