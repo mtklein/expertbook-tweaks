@@ -136,13 +136,13 @@ Scope {
   function giveBack(address) {
     if (busy()) return
     aim = address
-    start("restore", false, true)
+    start("restore", false)
   }
 
   function send(address) {
     if (busy()) return
     aim = address
-    start("minimize", false, true)
+    start("minimize", false)
   }
 
   property bool quick: false
@@ -150,7 +150,7 @@ Scope {
   function start(what, byHand, fast) {
     if (busy()) return
     held = -1
-    quick = fast === true
+    quick = fast === true || (!byHand && (what === "minimize" || what === "restore"))
     mode = what
     p = 0
     ready = false
@@ -487,7 +487,6 @@ Scope {
     arrived = true
     touchdown.restart()
     if (passing) {
-      linger.interval = quick ? 350 : 700
       linger.restart()
     }
   }
@@ -505,9 +504,9 @@ Scope {
 
   Timer {
     id: linger
-    interval: 700
+    interval: 350
     onTriggered: {
-      if (root.passing && root.shelfOpen && !root.busy()) root.start("unshelf", false, root.quick)
+      if (root.passing && root.shelfOpen && !root.busy()) root.start("unshelf", false, true)
       root.passing = false
     }
   }
@@ -582,7 +581,7 @@ Scope {
     appid: "shell"
     name: "minimize"
     description: "Minimize window"
-    onPressed: root.start("minimize", false, true)
+    onPressed: root.start("minimize", false)
   }
 
   IpcHandler {
