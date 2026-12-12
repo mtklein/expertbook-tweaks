@@ -562,11 +562,59 @@ Scope {
     if (windows.length === 0) return false
     here = screen()
     destination = currentWorkspace()
+    placeOverview()
     overview.t = 0
     overviewShown = 0
     overviewPrimed = false
     overviewOpen = true
     return true
+  }
+
+  property var slots: ({})
+
+  function placeOverview() {
+    var count = windows.length
+    var areaWidth = here.width - 2 * overview.margin
+    var areaHeight = here.height - 2 * overview.margin
+    var cols = 1, bestSize = 0
+    for (var c = 1; c <= Math.max(1, count); c++) {
+      var size = Math.min(areaWidth / c, areaHeight / Math.ceil(count / c) * 1.6)
+      if (size > bestSize) { bestSize = size; cols = c }
+    }
+    var rows = Math.max(1, Math.ceil(count / cols))
+    var cellWidth = areaWidth / cols, cellHeight = areaHeight / rows
+    var centers = []
+    for (var i = 0; i < count; i++) {
+      var row = Math.floor(i / cols)
+      var inRow = Math.min(cols, count - row * cols)
+      centers.push({ x: overview.margin + (areaWidth - inRow * cellWidth) / 2 + (i % cols + 0.5) * cellWidth,
+                     y: overview.margin + (row + 0.5) * cellHeight })
+    }
+    var monitor = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.id : -1
+    var pairs = []
+    for (var k = 0; k < count; k++) {
+      var w = windows[k]
+      if (w.shelved || w.workspace !== destination || w.monitor !== monitor) continue
+      var hx = w.x - here.x + w.w / 2, hy = w.y - here.y + w.h / 2
+      for (var j = 0; j < count; j++) pairs.push({ win: k, cell: j, d: Math.pow(centers[j].x - hx, 2) + Math.pow(centers[j].y - hy, 2) })
+    }
+    pairs.sort(function(a, b) { return a.d - b.d })
+    var placed = {}, taken = {}, done = {}
+    for (var m = 0; m < pairs.length; m++) {
+      var pr = pairs[m]
+      if (done[pr.win] || taken[pr.cell]) continue
+      done[pr.win] = true
+      taken[pr.cell] = true
+      placed[windows[pr.win].address] = pr.cell
+    }
+    var free = 0
+    for (var n = 0; n < count; n++) {
+      if (done[n]) continue
+      while (taken[free]) free++
+      taken[free] = true
+      placed[windows[n].address] = free
+    }
+    slots = placed
   }
 
   function closeOverview(win) {
@@ -677,10 +725,11 @@ Scope {
           id: card
           required property var modelData
           required property int index
+          readonly property int slot: root.slots[win.address] !== undefined ? root.slots[win.address] : index
           readonly property var win: modelData
-          readonly property int row: Math.floor(index / overview.cols)
+          readonly property int row: Math.floor(slot / overview.cols)
           readonly property int inRow: Math.min(overview.cols, overview.count - row * overview.cols)
-          readonly property real cellX: overview.margin + (overview.areaWidth - inRow * overview.cellWidth) / 2 + (index % overview.cols) * overview.cellWidth
+          readonly property real cellX: overview.margin + (overview.areaWidth - inRow * overview.cellWidth) / 2 + (slot % overview.cols) * overview.cellWidth
           readonly property real cellY: overview.margin + row * overview.cellHeight
           readonly property real fit: Math.min((overview.cellWidth - 32) / win.w, (overview.cellHeight - 48) / win.h, 1)
           readonly property real gridW: win.w * fit
