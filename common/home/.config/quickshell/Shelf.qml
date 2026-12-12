@@ -110,7 +110,7 @@ Scope {
       } else if (what === "up") {
         if (!root.overviewOpen) root.openOverview()
       } else if (what === "down") {
-        root.overviewOpen = false
+        root.closeOverview(null)
       } else if (what === "changed") {
         if (root.shelfOpen || root.overviewOpen) {
           refresh.restart()
@@ -127,7 +127,7 @@ Scope {
 
   function settle() {
     if (shelfOpen && !incoming && shelved().length === 0) shelfOpen = false
-    if (overviewOpen && windows.length === 0) overviewOpen = false
+    if (overviewOpen && windows.length === 0) closeOverview(null)
   }
 
   readonly property int shelfWidth: 216
@@ -273,7 +273,7 @@ Scope {
   IpcHandler {
     target: "shelf"
     function shelf(): void { root.shelfOpen ? root.shelfOpen = false : root.openShelf() }
-    function overview(): void { root.overviewOpen ? root.overviewOpen = false : root.openOverview() }
+    function overview(): void { root.overviewOpen ? root.closeOverview(null) : root.openOverview() }
     function minimize(): void { root.load("minimize") }
   }
 
@@ -375,11 +375,75 @@ Scope {
     }
   }
 
+  property int destination: 0
+  property var chosen: null
+  property bool closing: false
+
+  function closeOverview(win) {
+    if (!overviewOpen || closing) return
+    closing = true
+    chosen = win
+    destination = win && !win.shelved ? win.workspace : currentWorkspace()
+    reveal.stop()
+    unfold.from = overview.t
+    unfold.to = 0
+    unfold.restart()
+  }
+
+  function currentWorkspace() {
+    var monitor = Hyprland.focusedMonitor
+    return monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : 0
+  }
+
+  function finishOverview() {
+    if (chosen) Quickshell.execDetached(["hyprctl", "eval", "shelf_bring('" + chosen.address + "'); shelf_veil(false)"])
+    else Quickshell.execDetached(["hyprctl", "eval", "shelf_veil(false)"])
+    hide.restart()
+  }
+
+  Timer {
+    id: hide
+    interval: 80
+    onTriggered: {
+      root.overviewOpen = false
+      root.closing = false
+      root.chosen = null
+      overview.t = 0
+    }
+  }
+
+  Timer {
+    id: reveal
+    interval: 60
+    onTriggered: {
+      Quickshell.execDetached(["hyprctl", "eval", "shelf_veil(true)"])
+      unfold.from = 0
+      unfold.to = 1
+      unfold.restart()
+    }
+  }
+
+  NumberAnimation {
+    id: unfold
+    target: overview
+    property: "t"
+    duration: 280
+    easing.type: Easing.InOutCubic
+    onFinished: if (root.closing) root.finishOverview()
+  }
+
+  onOverviewOpenChanged: if (overviewOpen) {
+    destination = currentWorkspace()
+    overview.t = 0
+    reveal.restart()
+  }
+
   PanelWindow {
     id: overview
+    property real t: 0
     visible: root.overviewOpen && root.here !== null
     screen: root.here
-    color: Qt.rgba(0, 0, 0, 0.6)
+    color: Qt.rgba(0, 0, 0, 0.35 * t)
     anchors {
       top: true
       bottom: true
@@ -392,8 +456,9 @@ Scope {
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
     readonly property int count: root.windows.length
-    readonly property real areaWidth: width - 120
-    readonly property real areaHeight: height - 120
+    readonly property real margin: 60
+    readonly property real areaWidth: width - 2 * margin
+    readonly property real areaHeight: height - 2 * margin
     readonly property int cols: {
       var best = 1, bestSize = 0
       for (var c = 1; c <= Math.max(1, count); c++) {
@@ -404,28 +469,79 @@ Scope {
       return best
     }
     readonly property int rows: Math.max(1, Math.ceil(count / cols))
+    readonly property real cellWidth: areaWidth / cols
+    readonly property real cellHeight: areaHeight / rows
+    readonly property int monitorId: Hyprland.focusedMonitor ? Hyprland.focusedMonitor.id : -1
 
     MouseArea {
       anchors.fill: parent
-      onClicked: root.overviewOpen = false
+      onClicked: root.closeOverview(null)
     }
 
     FocusScope {
       anchors.fill: parent
       focus: true
-      Keys.onEscapePressed: root.overviewOpen = false
+      Keys.onEscapePressed: root.closeOverview(null)
 
-      Grid {
-        anchors.centerIn: parent
-        columns: overview.cols
-        spacing: 0
-        Repeater {
-          model: root.overviewOpen ? root.windows : []
-          Thumb {
-            required property var modelData
-            win: modelData
-            boxWidth: overview.areaWidth / overview.cols
-            boxHeight: overview.areaHeight / overview.rows
+      Repeater {
+        model: root.overviewOpen ? root.windows : []
+        Item {
+          id: card
+          required property var modelData
+          required property int index
+          readonly property var win: modelData
+          readonly property int row: Math.floor(index / overview.cols)
+          readonly property int inRow: Math.min(overview.cols, overview.count - row * overview.cols)
+          readonly property real cellX: overview.margin + (overview.areaWidth - inRow * overview.cellWidth) / 2 + (index % overview.cols) * overview.cellWidth
+          readonly property real cellY: overview.margin + row * overview.cellHeight
+          readonly property real fit: Math.min((overview.cellWidth - 32) / win.w, (overview.cellHeight - 48) / win.h, 1)
+          readonly property real gridW: win.w * fit
+          readonly property real gridH: win.h * fit
+          readonly property real gridX: cellX + (overview.cellWidth - gridW) / 2
+          readonly property real gridY: cellY + (overview.cellHeight - 24 - gridH) / 2
+          readonly property bool home: !win.shelved && win.workspace === root.destination && win.monitor === overview.monitorId && root.here
+          readonly property real homeX: home ? win.x - root.here.x : gridX
+          readonly property real homeY: home ? win.y - root.here.y : gridY
+          readonly property real homeW: home ? win.w : gridW
+          readonly property real homeH: home ? win.h : gridH
+          readonly property real t: overview.t
+
+          Rectangle {
+            id: frame
+            x: card.homeX + (card.gridX - card.homeX) * card.t
+            y: card.homeY + (card.gridY - card.homeY) * card.t
+            width: card.homeW + (card.gridW - card.homeW) * card.t
+            height: card.homeH + (card.gridH - card.homeH) * card.t
+            opacity: card.home ? 1 : card.t
+            radius: 6 * card.t
+            color: "transparent"
+            border.width: area.containsMouse ? 2 : 0
+            border.color: Theme.selected
+
+            ScreencopyView {
+              anchors.fill: parent
+              captureSource: card.win.top
+              live: true
+            }
+
+            MouseArea {
+              id: area
+              anchors.fill: parent
+              hoverEnabled: true
+              onClicked: root.closeOverview(card.win)
+            }
+          }
+
+          BarText {
+            x: card.gridX + (card.gridW - width) / 2
+            y: card.gridY + card.gridH + 6
+            width: Math.min(implicitWidth, overview.cellWidth - 16)
+            height: 16
+            text: card.win.title
+            color: "#ffffff"
+            font.pixelSize: 11
+            elide: Text.ElideRight
+            opacity: card.t
           }
         }
       }

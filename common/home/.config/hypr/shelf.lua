@@ -74,6 +74,26 @@ hl.on("window.minimize", function(window, state)
   if state == nil or state == true or state == 1 then minimize(window) end
 end)
 
+local veiled = {}
+local function veil(on)
+  if on then
+    local ws = current()
+    if not ws then return end
+    for _, window in ipairs(hl.get_workspace_windows(ws.name)) do
+      hl.dispatch(hl.dsp.window.set_prop({ window = "address:" .. window.address, prop = "opacity", value = "0" }))
+      table.insert(veiled, window.address)
+    end
+  else
+    for _, address in ipairs(veiled) do
+      if hl.get_window("address:" .. address) then
+        hl.dispatch(hl.dsp.window.set_prop({ window = "address:" .. address, prop = "opacity", value = "1" }))
+      end
+    end
+    veiled = {}
+  end
+end
+
+function shelf_veil(on) veil(on) end
 function shelf_bring(address) bring(address) end
 function shelf_minimize() minimize(hl.get_active_window()) end
 function shelf_send(address) minimize(hl.get_window("address:" .. address)) end
