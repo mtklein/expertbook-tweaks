@@ -74,15 +74,28 @@ local function bring(address, quiet)
 end
 
 local function repack()
-  local ids = {}
+  local full, empty = {}, {}
   for _, ws in ipairs(hl.get_workspaces()) do
-    if ws.id and ws.id > 0 then table.insert(ids, ws.id) end
+    if ws.id and ws.id > 0 then table.insert(ws.windows > 0 and full or empty, ws.id) end
   end
-  table.sort(ids)
-  for rank, id in ipairs(ids) do
-    if id ~= rank then
-      hl.dispatch(hl.dsp.workspace.change_id({ workspace = tostring(id), id = rank }))
-    end
+  table.sort(full)
+  table.sort(empty)
+  local order = full
+  for _, id in ipairs(empty) do table.insert(order, id) end
+  local moves = {}
+  for rank, id in ipairs(order) do
+    if id ~= rank then table.insert(moves, { from = id, to = rank }) end
+  end
+  if #moves == 0 then return end
+  local spare = 100000
+  for _, ws in ipairs(hl.get_workspaces()) do
+    if ws.id and ws.id >= spare then spare = ws.id + 1 end
+  end
+  for k, m in ipairs(moves) do
+    hl.dispatch(hl.dsp.workspace.change_id({ workspace = tostring(m.from), id = spare + k }))
+  end
+  for k, m in ipairs(moves) do
+    hl.dispatch(hl.dsp.workspace.change_id({ workspace = tostring(spare + k), id = m.to }))
   end
 end
 
@@ -102,7 +115,11 @@ hl.on("window.move_to_workspace", function()
   repack_soon()
   tell("changed")
 end)
-hl.on("window.close", function() tell("changed") end)
+hl.on("window.close", function()
+  repack_soon()
+  tell("changed")
+end)
+hl.on("window.open", repack_soon)
 hl.on("window.minimize", function(window, state)
   if state == nil or state == true or state == 1 then minimize(window) end
 end)
