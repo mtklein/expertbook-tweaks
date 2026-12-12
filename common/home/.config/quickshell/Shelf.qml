@@ -125,17 +125,20 @@ Scope {
   function giveBack(address) {
     if (busy()) return
     aim = address
-    start("restore", false)
+    start("restore", false, true)
   }
 
   function send(address) {
     if (busy()) return
     aim = address
-    start("minimize", false)
+    start("minimize", false, true)
   }
 
-  function start(what, byHand) {
+  property bool quick: false
+
+  function start(what, byHand, fast) {
     if (busy()) return
+    quick = fast === true
     mode = what
     p = 0
     ready = false
@@ -213,7 +216,7 @@ Scope {
     glide.stop()
     glide.from = p
     glide.to = target
-    glide.duration = fingers ? Math.max(120, 320 * Math.abs(target - p)) : 320
+    glide.duration = fingers ? Math.max(120, 320 * Math.abs(target - p)) : quick ? 160 : 320
     glide.easing.type = fingers ? Easing.OutCubic : Easing.InOutCubic
     glide.restart()
   }
@@ -448,7 +451,10 @@ Scope {
   function land() {
     arrived = true
     touchdown.restart()
-    if (passing) linger.restart()
+    if (passing) {
+      linger.interval = quick ? 350 : 700
+      linger.restart()
+    }
   }
 
   Timer {
@@ -466,7 +472,7 @@ Scope {
     id: linger
     interval: 700
     onTriggered: {
-      if (root.passing && root.shelfOpen && !root.busy()) root.start("unshelf", false)
+      if (root.passing && root.shelfOpen && !root.busy()) root.start("unshelf", false, root.quick)
       root.passing = false
     }
   }
