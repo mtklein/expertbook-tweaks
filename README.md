@@ -109,7 +109,6 @@ Kept from Omarchy's settings package under our own file names (MIT, see `LICENSE
 | `usr/lib/systemd/system-sleep/keyboard-wake` | A sleep that starts with the lid closed can't be ended by the built-in keyboard, so keys pressed through the closed screen in a bag don't wake the laptop; the lid and the power key still do, and a sleep that starts with the lid open still wakes on a key. After every wake the journal gets one line, tagged `keyboard-wake`, naming the interrupt that woke it and the lid's state. |
 | `etc/systemd/resolved.conf.d/` | mDNS left to Avahi. |
 | `etc/NetworkManager/conf.d/expertbook-wifi-powersave.conf` | Wi-Fi power save, always on (about 0.5 W at idle). Measured against the router, it adds a few milliseconds only to sparse traffic; a ping every 8 ms is unaffected. |
-| `wifi-link-log` (in `nixos/expertbook.nix`) | Every five minutes, the Wi-Fi band, signal, bytes received and link rates go to the journal: `journalctl -u wifi-link-log`. A receive rate stuck at MCS 0 with one stream while data flows is the BE211's Wi-Fi 7 fault; `options iwlwifi disable_11be=Y` goes back to Wi-Fi 6. |
 | `etc/systemd/system/*pcr*`, `*tpm2*`, `*binfmt*`, `plocate-updatedb.service.d/` | Boot services that would report failure on this machine; file index only on mains and skipping snapshots. |
 | `etc/xdg/mimeapps.list`, `etc/gnupg/dirmngr.conf` | Default apps for folders, images and PDFs; key servers. |
 
