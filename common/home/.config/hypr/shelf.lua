@@ -120,6 +120,10 @@ hl.on("window.close", function()
   tell("changed")
 end)
 hl.on("window.open", repack_soon)
+o.window({ workspace = SHELF }, { focus_on_activate = false })
+hl.on("window.urgent", function(window)
+  if shelved(window) then tell("return " .. window.address) end
+end)
 hl.on("window.minimize", function(window, state)
   if state == nil or state == true or state == 1 then minimize(window) end
 end)

@@ -374,8 +374,13 @@ Scope {
     onTriggered: root.load("")
   }
 
+  property int shelvedBefore: 0
+
   function settleLists() {
-    if (shelfOpen && !overviewOpen && !incoming && shelved().length === 0 && !busy()) start("unshelf", false)
+    var count = shelved().length
+    var emptied = count === 0 && shelvedBefore > 0
+    shelvedBefore = count
+    if (shelfOpen && !overviewOpen && !incoming && emptied && !busy()) start("unshelf", false)
     if (overviewOpen && cards.length === 0 && !busy()) closeOverview(null)
     else if (overviewOpen && !busy()) desks ? placeDesks() : placeOverview()
   }
@@ -482,7 +487,6 @@ Scope {
   }
 
   function prepareShelf() {
-    if (shelved().length === 0) return false
     here = screen()
     shelfT = 0
     shelfOpen = true
@@ -723,6 +727,11 @@ Scope {
             boxWidth: 216
             boxHeight: root.slotHeight(modelData)
           }
+        }
+        Item {
+          visible: root.shelfCount === 0
+          width: 216
+          height: 135
         }
       }
     }
