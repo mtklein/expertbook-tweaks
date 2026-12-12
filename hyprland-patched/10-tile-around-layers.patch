@@ -1,7 +1,8 @@
-diff -ruN a/src/config/lua/bindings/LuaBindingsConfigRules.cpp b/src/config/lua/bindings/LuaBindingsConfigRules.cpp
---- a/src/config/lua/bindings/LuaBindingsConfigRules.cpp	2026-11-30 07:23:44.384478633 -0600
-+++ b/src/config/lua/bindings/LuaBindingsConfigRules.cpp	2026-11-30 07:23:44.436387125 -0600
-@@ -190,6 +190,7 @@
+diff --git a/src/config/lua/bindings/LuaBindingsConfigRules.cpp b/src/config/lua/bindings/LuaBindingsConfigRules.cpp
+index 25b1c04..116e614 100644
+--- a/src/config/lua/bindings/LuaBindingsConfigRules.cpp
++++ b/src/config/lua/bindings/LuaBindingsConfigRules.cpp
+@@ -190,6 +190,7 @@ namespace {
          {"order", []() -> ILuaConfigValue* { return new CLuaConfigInt(0); }, LE::LAYER_RULE_EFFECT_ORDER},
          {"above_lock", []() -> ILuaConfigValue* { return new CLuaConfigInt(0, 0, 2); }, LE::LAYER_RULE_EFFECT_ABOVE_LOCK},
          {"no_screen_share", []() -> ILuaConfigValue* { return new CLuaConfigBool(false); }, LE::LAYER_RULE_EFFECT_NO_SCREEN_SHARE},
@@ -9,10 +10,25 @@ diff -ruN a/src/config/lua/bindings/LuaBindingsConfigRules.cpp b/src/config/lua/
      };
  
      static_assert(sizeof(LAYER_RULE_EFFECT_DESCS) / sizeof(SLayerRuleEffectDesc) == LE::LAYER_RULE_EFFECT_LAST_STATIC - 1);
-diff -ruN a/src/desktop/rule/layerRule/LayerRuleApplicator.cpp b/src/desktop/rule/layerRule/LayerRuleApplicator.cpp
---- a/src/desktop/rule/layerRule/LayerRuleApplicator.cpp	2026-11-30 07:23:44.367184330 -0600
-+++ b/src/desktop/rule/layerRule/LayerRuleApplicator.cpp	2026-11-30 07:23:44.435955040 -0600
-@@ -31,7 +31,7 @@
+diff --git a/src/desktop/rule/layerRule/LayerRule.cpp b/src/desktop/rule/layerRule/LayerRule.cpp
+index fc571c1..0fc692a 100644
+--- a/src/desktop/rule/layerRule/LayerRule.cpp
++++ b/src/desktop/rule/layerRule/LayerRule.cpp
+@@ -61,7 +61,8 @@ static std::expected<LayerRuleEffectValue, std::string> parseLayerRuleEffect(CLa
+         case LAYER_RULE_EFFECT_BLUR_POPUPS:
+         case LAYER_RULE_EFFECT_DIM_AROUND:
+         case LAYER_RULE_EFFECT_XRAY:
+-        case LAYER_RULE_EFFECT_NO_SCREEN_SHARE: return truthy(raw);
++        case LAYER_RULE_EFFECT_NO_SCREEN_SHARE:
++        case LAYER_RULE_EFFECT_TILE_AROUND: return truthy(raw);
+ 
+         case LAYER_RULE_EFFECT_ORDER: {
+             auto parsed = parseInt(EFFECT_NAME, raw);
+diff --git a/src/desktop/rule/layerRule/LayerRuleApplicator.cpp b/src/desktop/rule/layerRule/LayerRuleApplicator.cpp
+index 6a1007a..19ee956 100644
+--- a/src/desktop/rule/layerRule/LayerRuleApplicator.cpp
++++ b/src/desktop/rule/layerRule/LayerRuleApplicator.cpp
+@@ -31,7 +31,7 @@ CLayerRuleApplicator::CLayerRuleApplicator(PHLLS ls) : m_ls(ls) {
  
  void CLayerRuleApplicator::resetProps(std::underlying_type_t<eRuleProperty> props, Types::eOverridePriority prio) {
      std::apply([&](auto&... prop) { (resetRuleProp(prop, props, prio), ...); },
@@ -21,7 +37,7 @@ diff -ruN a/src/desktop/rule/layerRule/LayerRuleApplicator.cpp b/src/desktop/rul
  
      if (prio == Types::PRIORITY_WINDOW_RULE)
          std::erase_if(m_otherProps.props, [props](const auto& el) { return !el.second || el.second->propMask & props; });
-@@ -100,6 +100,11 @@
+@@ -100,6 +100,11 @@ void CLayerRuleApplicator::applyDynamicRule(const SP<CLayerRule>& rule) {
                  m_noScreenShare.second |= rule->getPropertiesMask();
                  break;
              }
@@ -33,10 +49,11 @@ diff -ruN a/src/desktop/rule/layerRule/LayerRuleApplicator.cpp b/src/desktop/rul
              case LAYER_RULE_EFFECT_ORDER: {
                  m_order.first.set(std::get<int64_t>(value), Types::PRIORITY_WINDOW_RULE);
                  m_order.second |= rule->getPropertiesMask();
-diff -ruN a/src/desktop/rule/layerRule/LayerRuleApplicator.hpp b/src/desktop/rule/layerRule/LayerRuleApplicator.hpp
---- a/src/desktop/rule/layerRule/LayerRuleApplicator.hpp	2026-11-30 07:23:44.357826650 -0600
-+++ b/src/desktop/rule/layerRule/LayerRuleApplicator.hpp	2026-11-30 07:23:44.435860726 -0600
-@@ -53,6 +53,7 @@
+diff --git a/src/desktop/rule/layerRule/LayerRuleApplicator.hpp b/src/desktop/rule/layerRule/LayerRuleApplicator.hpp
+index b208aac..696fb4e 100644
+--- a/src/desktop/rule/layerRule/LayerRuleApplicator.hpp
++++ b/src/desktop/rule/layerRule/LayerRuleApplicator.hpp
+@@ -53,6 +53,7 @@ namespace Desktop::Rule {
          DEFINE_PROP(bool, dimAround, false)
          DEFINE_PROP(bool, xray, false)
          DEFINE_PROP(bool, noScreenShare, false)
@@ -44,23 +61,11 @@ diff -ruN a/src/desktop/rule/layerRule/LayerRuleApplicator.hpp b/src/desktop/rul
  
          DEFINE_PROP(Config::INTEGER, order, 0)
          DEFINE_PROP(Config::INTEGER, aboveLock, 0)
-diff -ruN a/src/desktop/rule/layerRule/LayerRule.cpp b/src/desktop/rule/layerRule/LayerRule.cpp
---- a/src/desktop/rule/layerRule/LayerRule.cpp	2026-11-30 07:23:44.376115677 -0600
-+++ b/src/desktop/rule/layerRule/LayerRule.cpp	2026-11-30 07:23:44.435994656 -0600
-@@ -61,7 +61,8 @@
-         case LAYER_RULE_EFFECT_BLUR_POPUPS:
-         case LAYER_RULE_EFFECT_DIM_AROUND:
-         case LAYER_RULE_EFFECT_XRAY:
--        case LAYER_RULE_EFFECT_NO_SCREEN_SHARE: return truthy(raw);
-+        case LAYER_RULE_EFFECT_NO_SCREEN_SHARE:
-+        case LAYER_RULE_EFFECT_TILE_AROUND: return truthy(raw);
- 
-         case LAYER_RULE_EFFECT_ORDER: {
-             auto parsed = parseInt(EFFECT_NAME, raw);
-diff -ruN a/src/desktop/rule/layerRule/LayerRuleEffectContainer.cpp b/src/desktop/rule/layerRule/LayerRuleEffectContainer.cpp
---- a/src/desktop/rule/layerRule/LayerRuleEffectContainer.cpp	2026-11-30 07:23:44.349190160 -0600
-+++ b/src/desktop/rule/layerRule/LayerRuleEffectContainer.cpp	2026-11-30 07:23:44.435813264 -0600
-@@ -21,12 +21,13 @@
+diff --git a/src/desktop/rule/layerRule/LayerRuleEffectContainer.cpp b/src/desktop/rule/layerRule/LayerRuleEffectContainer.cpp
+index 1739423..5236fe9 100644
+--- a/src/desktop/rule/layerRule/LayerRuleEffectContainer.cpp
++++ b/src/desktop/rule/layerRule/LayerRuleEffectContainer.cpp
+@@ -21,12 +21,13 @@ static const std::vector<std::string> EFFECT_STRINGS = {
      "order",                  //
      "above_lock",             //
      "no_screen_share",        //
@@ -75,10 +80,11 @@ diff -ruN a/src/desktop/rule/layerRule/LayerRuleEffectContainer.cpp b/src/deskto
  
  CLayerRuleEffectContainer::CLayerRuleEffectContainer() : IEffectContainer<eLayerRuleEffect>(std::vector<std::string>{EFFECT_STRINGS}) {
      ;
-diff -ruN a/src/desktop/rule/layerRule/LayerRuleEffectContainer.hpp b/src/desktop/rule/layerRule/LayerRuleEffectContainer.hpp
---- a/src/desktop/rule/layerRule/LayerRuleEffectContainer.hpp	2026-11-30 07:23:44.340584049 -0600
-+++ b/src/desktop/rule/layerRule/LayerRuleEffectContainer.hpp	2026-11-30 07:23:44.435706556 -0600
-@@ -19,6 +19,7 @@
+diff --git a/src/desktop/rule/layerRule/LayerRuleEffectContainer.hpp b/src/desktop/rule/layerRule/LayerRuleEffectContainer.hpp
+index e3b3d26..8eac886 100644
+--- a/src/desktop/rule/layerRule/LayerRuleEffectContainer.hpp
++++ b/src/desktop/rule/layerRule/LayerRuleEffectContainer.hpp
+@@ -19,6 +19,7 @@ namespace Desktop::Rule {
          LAYER_RULE_EFFECT_ORDER,
          LAYER_RULE_EFFECT_ABOVE_LOCK,
          LAYER_RULE_EFFECT_NO_SCREEN_SHARE,
@@ -86,21 +92,24 @@ diff -ruN a/src/desktop/rule/layerRule/LayerRuleEffectContainer.hpp b/src/deskto
  
          LAYER_RULE_EFFECT_LAST_STATIC,
      };
-diff -ruN a/src/desktop/view/LayerSurface.cpp b/src/desktop/view/LayerSurface.cpp
---- a/src/desktop/view/LayerSurface.cpp	2026-11-30 07:23:44.400905629 -0600
-+++ b/src/desktop/view/LayerSurface.cpp	2026-11-30 07:23:59.785475729 -0600
-@@ -266,6 +266,10 @@
+diff --git a/src/desktop/view/LayerSurface.cpp b/src/desktop/view/LayerSurface.cpp
+index 17b756c..831e411 100644
+--- a/src/desktop/view/LayerSurface.cpp
++++ b/src/desktop/view/LayerSurface.cpp
+@@ -266,6 +266,12 @@ void CLayerSurface::onUnmap() {
          return;
      }
  
 +    m_tileAroundRects.clear();
-+    if (const auto PMONITOR = m_monitor.lock())
-+        PMONITOR->m_scheduledRecalc = true;
++    if (const auto PMONITOR = m_monitor.lock()) {
++        PMONITOR->m_scheduledRecalc   = true;
++        PMONITOR->m_tileAroundChanged = true;
++    }
 +
      // end any pending animations so that snapshot has right dimensions
      m_realPosition->warp();
      m_realSize->warp();
-@@ -313,6 +317,23 @@
+@@ -313,6 +319,25 @@ void CLayerSurface::onUnmap() {
      g_pHyprRenderer->arrangeLayersForMonitor(PMONITOR->m_id);
  }
  
@@ -117,14 +126,16 @@ diff -ruN a/src/desktop/view/LayerSurface.cpp b/src/desktop/view/LayerSurface.cp
 +        return;
 +
 +    m_tileAroundRects = rects;
-+    if (const auto PMONITOR = m_monitor.lock())
-+        PMONITOR->m_scheduledRecalc = true;
++    if (const auto PMONITOR = m_monitor.lock()) {
++        PMONITOR->m_scheduledRecalc   = true;
++        PMONITOR->m_tileAroundChanged = true;
++    }
 +}
 +
  void CLayerSurface::onCommit() {
      if (!m_layerSurface)
          return;
-@@ -401,6 +422,8 @@
+@@ -401,6 +426,8 @@ void CLayerSurface::onCommit() {
              m_realSize->setValueAndWarp(m_geometry.size());
      }
  
@@ -133,10 +144,11 @@ diff -ruN a/src/desktop/view/LayerSurface.cpp b/src/desktop/view/LayerSurface.cp
      if (m_mapped && (m_layerSurface->m_current.committed & CLayerShellResource::eCommittedState::STATE_KEYBOARD_INTERACTIVITY)) {
          bool WASLASTFOCUS = false;
          m_layerSurface->m_surface->breadthfirst(
-diff -ruN a/src/desktop/view/LayerSurface.hpp b/src/desktop/view/LayerSurface.hpp
---- a/src/desktop/view/LayerSurface.hpp	2026-11-30 07:23:44.393721394 -0600
-+++ b/src/desktop/view/LayerSurface.hpp	2026-11-30 07:23:44.436477693 -0600
-@@ -80,6 +80,8 @@
+diff --git a/src/desktop/view/LayerSurface.hpp b/src/desktop/view/LayerSurface.hpp
+index 8b4da16..b312c14 100644
+--- a/src/desktop/view/LayerSurface.hpp
++++ b/src/desktop/view/LayerSurface.hpp
+@@ -80,6 +80,8 @@ namespace Desktop::View {
          CLayerSurfaceAnimationController        m_animationController;
  
          CBox                                    m_geometry = {0, 0, 0, 0};
@@ -145,9 +157,10 @@ diff -ruN a/src/desktop/view/LayerSurface.hpp b/src/desktop/view/LayerSurface.hp
          Vector2D                                m_position;
          std::string                             m_namespace = "";
          pid_t                                   getPID();
-diff -ruN a/src/layout/target/WindowTarget.cpp b/src/layout/target/WindowTarget.cpp
---- a/src/layout/target/WindowTarget.cpp	2026-11-30 07:23:44.410045711 -0600
-+++ b/src/layout/target/WindowTarget.cpp	2026-11-30 07:24:06.840732193 -0600
+diff --git a/src/layout/target/WindowTarget.cpp b/src/layout/target/WindowTarget.cpp
+index f987135..6133bf0 100644
+--- a/src/layout/target/WindowTarget.cpp
++++ b/src/layout/target/WindowTarget.cpp
 @@ -1,5 +1,6 @@
  #include "WindowTarget.hpp"
  #include "../../desktop/view/window/Window.hpp"
@@ -155,7 +168,7 @@ diff -ruN a/src/layout/target/WindowTarget.cpp b/src/layout/target/WindowTarget.
  #include "../../desktop/view/window/WindowPresentation.hpp"
  #include "../../desktop/view/window/WindowStateTracker.hpp"
  
-@@ -232,6 +233,29 @@
+@@ -232,6 +233,29 @@ void CWindowTarget::updatePos(uint8_t flags) {
      calcPos             = calcPos + RESERVED.topLeft;
      calcSize            = calcSize - (RESERVED.topLeft + RESERVED.bottomRight);
  
@@ -185,3 +198,34 @@ diff -ruN a/src/layout/target/WindowTarget.cpp b/src/layout/target/WindowTarget.
      Vector2D    availableSpace = calcSize;
  
      static auto PCLAMP_TILED = CConfigValue<Config::INTEGER>("misc:size_limits_tiled");
+diff --git a/src/output/Monitor.hpp b/src/output/Monitor.hpp
+index c37e48c..d2df13a 100644
+--- a/src/output/Monitor.hpp
++++ b/src/output/Monitor.hpp
+@@ -93,6 +93,7 @@ namespace Monitor {
+         float                       m_refreshRate     = 60; // Hz
+         int                         m_forceFullFrames = 0;
+         bool                        m_scheduledRecalc = false;
++        bool                        m_tileAroundChanged = false;
+         wl_output_transform         m_transform       = WL_OUTPUT_TRANSFORM_NORMAL;
+         float                       m_xwaylandScale   = 1.f;
+ 
+diff --git a/src/render/Renderer.cpp b/src/render/Renderer.cpp
+index 1fbfd11..9f4f767 100644
+--- a/src/render/Renderer.cpp
++++ b/src/render/Renderer.cpp
+@@ -2367,6 +2367,14 @@ void IHyprRenderer::renderMonitor(PHLMONITOR pMonitor, bool commit) {
+             pMonitor->m_activeWorkspace->space()->recalculate(Layout::RECALCULATE_REASON_RENDER_MONITOR);
+     }
+ 
++    if (pMonitor->m_tileAroundChanged) {
++        pMonitor->m_tileAroundChanged = false;
++        for (auto const& ws : State::Workspace::state()->workspaces()) {
++            if (ws && ws->m_monitor == pMonitor && ws.lock() != pMonitor->m_activeWorkspace && ws->type() != Workspace::eWorkspaceType::SPECIAL)
++                ws->space()->recalculate(Layout::RECALCULATE_REASON_RENDER_MONITOR);
++        }
++    }
++
+     // needsFrame can be cleared by commits that didnt consume our damage like a
+     // commit while a pageflip was in flight, so pending damage must keep the frame alive.
+     if (!pMonitor->m_output->needsFrame && pMonitor->m_forceFullFrames == 0 && !pMonitor->m_damage.hasChanged())
