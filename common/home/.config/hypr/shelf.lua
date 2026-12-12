@@ -29,7 +29,9 @@ local function prop(target, name, value)
   hl.dispatch(hl.dsp.window.set_prop({ window = target, prop = name, value = value }))
 end
 
-local function opacity(target, value) prop(target, "opacity", value) end
+local function opacity(target, value)
+  for _, name in ipairs({ "opacity", "opacity_inactive", "opacity_fullscreen" }) do prop(target, name, value) end
+end
 
 local function minimize(window, quiet)
   if not window or shelved(window) or not window.workspace or window.workspace.id == nil or window.workspace.id < 1 then return end
@@ -109,13 +111,13 @@ local function veil(on)
     local ws = current()
     if not ws then return end
     for _, window in ipairs(hl.get_workspace_windows(ws.name)) do
-      hl.dispatch(hl.dsp.window.set_prop({ window = "address:" .. window.address, prop = "opacity", value = "0" }))
+      opacity("address:" .. window.address, "0")
       table.insert(veiled, window.address)
     end
   else
     for _, address in ipairs(veiled) do
       if hl.get_window("address:" .. address) then
-        hl.dispatch(hl.dsp.window.set_prop({ window = "address:" .. address, prop = "opacity", value = "1" }))
+        opacity("address:" .. address, "1")
       end
     end
     veiled = {}
