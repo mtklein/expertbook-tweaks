@@ -22,7 +22,9 @@ Scope {
   property bool overviewPrimed: false
   property bool desks: false
   property bool wantDesks: false
-  readonly property var cards: desks ? windows.filter(function(w) { return !w.shelved }) : windows
+  readonly property var cards: windows.filter(function(w) { return !w.shelved })
+  property bool shelfAlong: false
+  readonly property real shelfRoom: shelfAlong ? shelfWidth + shelfMargin + 12 : 0
 
   property var incoming: null
   property var frozen: null
@@ -193,8 +195,13 @@ Scope {
       shelfT = 1 - p
     } else if (mode === "shelf") shelfT = p
     else if (mode === "unshelf") shelfT = 1 - p
-    else if (mode === "overview") overview.t = overviewPrimed ? p : 0
-    else if (mode === "unoverview") overview.t = 1 - p
+    else if (mode === "overview") {
+      overview.t = overviewPrimed ? p : 0
+      if (shelfAlong) shelfT = overview.t
+    } else if (mode === "unoverview") {
+      overview.t = 1 - p
+      if (shelfAlong) shelfT = overview.t
+    }
   }
 
   onPChanged: apply()
@@ -301,8 +308,8 @@ Scope {
       if (shelfOpen) what = direction === "right" ? "unshelf" : ""
       else what = direction === "right" ? "minimize" : "shelf"
     } else {
-      if (shelfOpen) return
       if (overviewOpen) what = direction === (desks ? "up" : "down") ? "unoverview" : ""
+      else if (shelfOpen) return
       else {
         what = "overview"
         wantDesks = direction === "down"
@@ -341,7 +348,7 @@ Scope {
   }
 
   function settleLists() {
-    if (shelfOpen && !incoming && shelved().length === 0 && !busy()) start("unshelf", false)
+    if (shelfOpen && !overviewOpen && !incoming && shelved().length === 0 && !busy()) start("unshelf", false)
     if (overviewOpen && cards.length === 0 && !busy()) closeOverview(null)
     else if (overviewOpen && !busy()) desks ? placeDesks() : placeOverview()
   }
@@ -496,11 +503,11 @@ Scope {
   }
 
   function bring(w) {
-    if (shelfOpen && !busy()) start("unshelf", false)
     if (overviewOpen) {
       closeOverview(w)
       return
     }
+    if (shelfOpen && !busy()) start("unshelf", false)
     hypr("shelf_bring('" + w.address + "')")
   }
 
@@ -697,6 +704,13 @@ Scope {
     if (cards.length === 0) return false
     here = screen()
     destination = currentWorkspace()
+    shelfAlong = shelved().length > 0
+    if (shelfAlong) {
+      linger.stop()
+      passing = false
+      shelfT = 0
+      shelfOpen = true
+    }
     if (desks) placeDesks()
     else placeOverview()
     overview.t = 0
@@ -711,11 +725,11 @@ Scope {
 
   function placeOverview() {
     var margin = overview.margin, pad = 14, top = 26, gap = 20, aspect = 1.6
-    var areaWidth = here.width - 2 * margin
+    var areaWidth = here.width - 2 * margin - shelfRoom
     var areaHeight = here.height - 2 * margin
     var byKey = {}, order = []
-    for (var i = 0; i < windows.length; i++) {
-      var w = windows[i]
+    for (var i = 0; i < cards.length; i++) {
+      var w = cards[i]
       var key = w.shelved ? "shelf" : String(w.workspace)
       if (!byKey[key]) {
         byKey[key] = { key: key, label: w.shelved ? "" : String(w.workspace), members: [], shelf: w.shelved, id: w.shelved ? 1e9 : w.workspace }
@@ -725,6 +739,10 @@ Scope {
     }
     order.sort(function(a, b) { return a.id - b.id })
     var single = order.length === 1
+    if (single) {
+      placeAlone(order[0].members, areaWidth, areaHeight, margin)
+      return
+    }
 
     function shape(n) {
       if (!single) {
@@ -820,15 +838,61 @@ Scope {
     groups = panels
   }
 
+  function placeAlone(members, areaWidth, areaHeight, margin) {
+    var padX = 32, padY = 48, most = 1
+    var list = members.slice().sort(function(a, b) { return (a.y + a.h / 2) - (b.y + b.h / 2) })
+    var n = list.length, best = 0, bestRows = null
+    for (var cols = 1; cols <= n; cols++) {
+      var rows = []
+      for (var i = 0; i < n; i += cols)
+        rows.push(list.slice(i, i + cols).sort(function(a, b) { return (a.x + a.w / 2) - (b.x + b.w / 2) }))
+      var sc = most, tall = 0
+      for (var r = 0; r < rows.length; r++) {
+        var wide = 0, high = 0
+        for (var k = 0; k < rows[r].length; k++) {
+          wide += rows[r][k].w
+          high = Math.max(high, rows[r][k].h)
+        }
+        sc = Math.min(sc, (areaWidth - rows[r].length * padX) / wide)
+        tall += high
+      }
+      sc = Math.min(sc, (areaHeight - rows.length * padY) / tall)
+      if (sc > best) { best = sc; bestRows = rows }
+    }
+    var placed = {}
+    var total = 0
+    var heights = []
+    for (var a = 0; a < bestRows.length; a++) {
+      var h = 0
+      for (var b = 0; b < bestRows[a].length; b++) h = Math.max(h, bestRows[a][b].h * best + padY)
+      heights.push(h)
+      total += h
+    }
+    var y = margin + (areaHeight - total) / 2
+    for (var c = 0; c < bestRows.length; c++) {
+      var row = bestRows[c], width = 0
+      for (var d = 0; d < row.length; d++) width += row[d].w * best + padX
+      var x = margin + (areaWidth - width) / 2
+      for (var e = 0; e < row.length; e++) {
+        var cw = row[e].w * best + padX
+        placed[row[e].address] = { x: x, y: y, w: cw, h: heights[c] }
+        x += cw
+      }
+      y += heights[c]
+    }
+    cells = placed
+    groups = []
+  }
+
   function placeDesks() {
-    var W = here.width, H = here.height, margin = overview.margin, gap = 36, label = 22
+    var W = here.width, H = here.height, margin = overview.margin, gap = 36, label = 22, room = W - shelfRoom
     var ids = [destination]
     for (var i = 0; i < cards.length; i++) if (ids.indexOf(cards[i].workspace) < 0) ids.push(cards[i].workspace)
     ids.sort(function(a, b) { return a - b })
     var n = ids.length, best = 0, bestCols = 1
     for (var cols = 1; cols <= n; cols++) {
       var rows = Math.ceil(n / cols)
-      var sc = Math.min((W - 2 * margin - gap * (cols - 1)) / cols / W, (H - 2 * margin - (gap + label) * (rows - 1) - label) / rows / H, 0.5)
+      var sc = Math.min((room - 2 * margin - gap * (cols - 1)) / cols / W, (H - 2 * margin - (gap + label) * (rows - 1) - label) / rows / H, 1)
       if (sc > best) { best = sc; bestCols = cols }
     }
     var dw = W * best, dh = H * best
@@ -839,7 +903,7 @@ Scope {
     for (var k = 0; k < n; k++) {
       var r = Math.floor(k / bestCols), c = k % bestCols
       var inRow = Math.min(bestCols, n - r * bestCols)
-      var x = (W - inRow * dw - (inRow - 1) * gap) / 2 + c * (dw + gap)
+      var x = (room - inRow * dw - (inRow - 1) * gap) / 2 + c * (dw + gap)
       var y = (H - total) / 2 + label + r * (dh + label + gap)
       at[ids[k]] = { x: x, y: y }
       panels.push({ x: x, y: y, w: dw, h: dh, label: String(ids[k]), id: ids[k] })
@@ -909,6 +973,10 @@ Scope {
       root.overviewOpen = false
       root.chosen = null
       overview.t = 0
+      if (root.shelfAlong) {
+        root.shelfAlong = false
+        root.shelfOpen = false
+      }
     }
   }
 
@@ -930,7 +998,7 @@ Scope {
       right: true
     }
     exclusionMode: ExclusionMode.Ignore
-    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.namespace: "shell-overview"
     WlrLayershell.keyboardFocus: root.overviewPrimed ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 

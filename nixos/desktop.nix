@@ -276,7 +276,10 @@ in
   environment.systemPackages = with pkgs; [
     ours.deep-wallpaper
     ours.system-files
-    quickshell
+    (quickshell.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ (map (f: repo + "/quickshell-patched/${f}")
+        (lib.filter (lib.hasSuffix ".patch") (lib.attrNames (builtins.readDir (repo + "/quickshell-patched")))));
+    }))
     hypridle
     hyprsunset
     ghostty
