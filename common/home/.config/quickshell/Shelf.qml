@@ -504,7 +504,7 @@ Scope {
 
   Timer {
     id: linger
-    interval: 350
+    interval: 250
     onTriggered: {
       if (root.passing && root.shelfOpen && !root.busy()) root.start("unshelf", false, true)
       root.passing = false
