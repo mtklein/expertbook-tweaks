@@ -44,19 +44,14 @@ Item {
   property var meter: null
   property real cpuWatts: -1
   property real gpuWatts: -1
-  property real allWatts: 0
-  property bool onlyWhole: false
 
   Process {
     id: energy
-    command: ["sh", "-c", "cat /sys/class/powercap/intel-rapl:0:0/energy_uj /sys/class/powercap/intel-rapl:0:1/energy_uj /sys/class/power_supply/BAT*/power_now"]
+    command: ["sh", "-c", "cat /sys/class/powercap/intel-rapl:0:0/energy_uj /sys/class/powercap/intel-rapl:0:1/energy_uj"]
     stdout: StdioCollector {
       onStreamFinished: {
         var parts = String(text).trim().split("\n")
-        root.onlyWhole = parts.length === 1 && Number(parts[0]) > 0
-        if (root.onlyWhole) root.allWatts = Number(parts[0]) / 1e6
         if (parts.length < 2) return
-        root.allWatts = parts.length > 2 ? Number(parts[2]) / 1e6 : 0
         var now = { at: Date.now(), cpu: Number(parts[0]), gpu: Number(parts[1]) }
         var last = root.meter
         root.meter = now
@@ -207,16 +202,13 @@ Item {
       label: Math.round(root.level * 100) + "%" + (root.rate >= 0.05 && root.charging ? "   " + root.rate.toFixed(1) + " W in" : "")
       readonly property real seconds: root.battery ? (root.charging ? root.battery.timeToFull : root.battery.timeToEmpty) : 0
       note: seconds > 0 && (root.charging || root.discharging) ? root.duration(seconds) + (root.charging ? " until full" : " left") : (root.charging ? "charging" : (root.discharging ? "on battery" : (root.charge[0] === "limited" ? "holding at 80%" : "plugged in")))
-    }
-    PanelRow {
-      readonly property real rest: root.allWatts - root.cpuWatts - root.gpuWatts
-      readonly property bool whole: root.discharging && rest > 0
-      visible: root.cpuWatts >= 0 || (root.onlyWhole && root.discharging)
-      clickable: false
-      icon: whole || root.onlyWhole ? "󰌢" : "󰍛"
-      label: root.onlyWhole ? root.allWatts.toFixed(1) + " W" : whole
-        ? root.allWatts.toFixed(1) + " W  =  󰍛 " + root.cpuWatts.toFixed(1) + "  +  󰢮 " + root.gpuWatts.toFixed(1) + "  +  " + rest.toFixed(1) + " other"
-        : root.cpuWatts.toFixed(1) + " W     󰢮  " + root.gpuWatts.toFixed(1) + " W"
+      aside: Row {
+        visible: root.cpuWatts >= 0
+        spacing: 6
+        BarText { text: "󰍛 " + root.cpuWatts.toFixed(1) + " W"; color: Theme.dimText; font.pixelSize: 11 }
+        BarText { text: "–"; color: Qt.rgba(0.56, 0.56, 0.58, 0.45); font.pixelSize: 11 }
+        BarText { text: "󰢮 " + root.gpuWatts.toFixed(1) + " W"; color: Theme.dimText; font.pixelSize: 11 }
+      }
     }
     PanelRow {
       readonly property bool held: root.charge[0] === "limited"

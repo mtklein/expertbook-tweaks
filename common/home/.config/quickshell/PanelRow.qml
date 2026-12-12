@@ -8,6 +8,7 @@ Rectangle {
   property bool strong: false
   property bool clickable: true
   property string fold: ""
+  property Component aside: null
   signal folded()
   signal clicked()
   signal rightClicked()
@@ -25,6 +26,7 @@ Rectangle {
   }
 
   BarText {
+    id: labelText
     anchors.left: parent.left
     anchors.leftMargin: root.icon !== "" ? Theme.slot + 2 : 8
     anchors.right: noteText.left
@@ -33,6 +35,13 @@ Rectangle {
     text: root.label
     color: root.strong ? Theme.selected : Theme.barText
     elide: Text.ElideRight
+  }
+
+  Loader {
+    sourceComponent: root.aside
+    anchors.left: labelText.left
+    anchors.leftMargin: labelText.contentWidth + 12
+    anchors.verticalCenter: parent.verticalCenter
   }
 
   BarText {
