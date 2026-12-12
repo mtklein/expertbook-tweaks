@@ -262,6 +262,9 @@ in
     };
   };
   programs.dconf.enable = true;
+  programs.dconf.profiles.user.databases = [
+    { settings."org/gnome/desktop/wm/preferences".button-layout = "appmenu:"; }
+  ];
 
   fonts.packages = with pkgs; [
     dejavu_fonts
