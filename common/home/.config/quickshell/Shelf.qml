@@ -296,7 +296,7 @@ Scope {
   readonly property int shelfMargin: 22
   readonly property int shelfGap: 12
 
-  function slotHeight(w) { return Math.min(200, (shelfWidth - 24) * w.h / w.w + 44) }
+  function slotHeight(w) { return Math.min(180, (shelfWidth - 24) * w.h / w.w + 24) }
 
   function prepareFlight() {
     var w = null
@@ -309,9 +309,9 @@ Scope {
     for (var k = 0; k < stack.length; k++) sum += slotHeight(stack[k])
     var box = slotHeight(w)
     var top = (where.height - sum) / 2 + sum - box
-    var fit = Math.min((shelfWidth - 24) / w.w, (box - 44) / w.h)
+    var fit = Math.min((shelfWidth - 24) / w.w, (box - 24) / w.h)
     flight.from = Qt.rect(w.x - where.x, w.y - where.y, w.w, w.h)
-    flight.to = Qt.rect(where.width - shelfMargin - shelfWidth + (shelfWidth - w.w * fit) / 2, top + box - 20 - w.h * fit, w.w * fit, w.h * fit)
+    flight.to = Qt.rect(where.width - shelfMargin - shelfWidth + (shelfWidth - w.w * fit) / 2, top + (box - w.h * fit) / 2, w.w * fit, w.h * fit)
     flight.t = 0
     flight.gone = false
     flight.hidden = false
@@ -441,15 +441,13 @@ Scope {
     required property var win
     property real boxWidth: 200
     property real boxHeight: 150
-    readonly property real fit: Math.min((boxWidth - 24) / win.w, (boxHeight - 44) / win.h)
+    readonly property real fit: Math.min((boxWidth - 24) / win.w, (boxHeight - 24) / win.h)
     width: boxWidth
     height: boxHeight
 
     WindowView {
       id: frame
-      anchors.horizontalCenter: parent.horizontalCenter
-      anchors.bottom: label.top
-      anchors.bottomMargin: 4
+      anchors.centerIn: parent
       width: thumb.win.w * thumb.fit
       height: thumb.win.h * thumb.fit
       toplevel: thumb.win.top
@@ -459,18 +457,6 @@ Scope {
         if (thumb.win.incoming) root.incomingShown()
       }
       Component.onDestruction: if (hasContent) root.shelfShown--
-    }
-
-    BarText {
-      id: label
-      anchors.bottom: parent.bottom
-      anchors.horizontalCenter: parent.horizontalCenter
-      width: Math.min(implicitWidth, thumb.boxWidth)
-      height: 16
-      text: thumb.win.title
-      color: "#ffffff"
-      font.pixelSize: 11
-      elide: Text.ElideRight
     }
 
     MouseArea {
@@ -526,7 +512,7 @@ Scope {
             required property var modelData
             win: modelData
             boxWidth: 216
-            boxHeight: Math.min(200, 192 * modelData.h / modelData.w + 44)
+            boxHeight: root.slotHeight(modelData)
           }
         }
       }
