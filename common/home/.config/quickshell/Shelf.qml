@@ -570,51 +570,118 @@ Scope {
     return true
   }
 
-  property var slots: ({})
+  property var cells: ({})
+  property var groups: []
 
   function placeOverview() {
-    var count = windows.length
-    var areaWidth = here.width - 2 * overview.margin
-    var areaHeight = here.height - 2 * overview.margin
-    var cols = 1, bestSize = 0
-    for (var c = 1; c <= Math.max(1, count); c++) {
-      var size = Math.min(areaWidth / c, areaHeight / Math.ceil(count / c) * 1.6)
-      if (size > bestSize) { bestSize = size; cols = c }
+    var margin = overview.margin, pad = 14, top = 26, gap = 20, aspect = 1.6
+    var areaWidth = here.width - 2 * margin
+    var areaHeight = here.height - 2 * margin
+    var byKey = {}, order = []
+    for (var i = 0; i < windows.length; i++) {
+      var w = windows[i]
+      var key = w.shelved ? "shelf" : String(w.workspace)
+      if (!byKey[key]) {
+        byKey[key] = { key: key, label: w.shelved ? "" : String(w.workspace), members: [], shelf: w.shelved, id: w.shelved ? 1e9 : w.workspace }
+        order.push(byKey[key])
+      }
+      byKey[key].members.push(w)
     }
-    var rows = Math.max(1, Math.ceil(count / cols))
-    var cellWidth = areaWidth / cols, cellHeight = areaHeight / rows
-    var centers = []
-    for (var i = 0; i < count; i++) {
-      var row = Math.floor(i / cols)
-      var inRow = Math.min(cols, count - row * cols)
-      centers.push({ x: overview.margin + (areaWidth - inRow * cellWidth) / 2 + (i % cols + 0.5) * cellWidth,
-                     y: overview.margin + (row + 0.5) * cellHeight })
+    order.sort(function(a, b) { return a.id - b.id })
+    var single = order.length === 1
+
+    function shape(n) {
+      if (!single) {
+        var c = Math.ceil(Math.sqrt(n))
+        return { cols: c, rows: Math.ceil(n / c) }
+      }
+      var best = 1, bestSize = 0
+      for (var c2 = 1; c2 <= Math.max(1, n); c2++) {
+        var size = Math.min(areaWidth / c2, areaHeight / Math.ceil(n / c2) * aspect)
+        if (size > bestSize) { bestSize = size; best = c2 }
+      }
+      return { cols: best, rows: Math.ceil(n / best) }
     }
+
+    function layout(cw) {
+      var ch = cw / aspect
+      var lines = [], line = null
+      for (var g = 0; g < order.length; g++) {
+        var sh = shape(order[g].members.length)
+        var bw = sh.cols * cw + (single ? 0 : 2 * pad)
+        var bh = sh.rows * ch + (single ? 0 : top + pad)
+        if (bw > areaWidth) return null
+        if (!line || line.width + gap + bw > areaWidth) {
+          line = { width: bw, height: bh, blocks: [] }
+          lines.push(line)
+        } else {
+          line.width += gap + bw
+          line.height = Math.max(line.height, bh)
+        }
+        line.blocks.push({ group: order[g], shape: sh, w: bw, h: bh })
+      }
+      var total = gap * (lines.length - 1)
+      for (var l = 0; l < lines.length; l++) total += lines[l].height
+      if (total > areaHeight) return null
+      return { lines: lines, total: total, cw: cw, ch: ch }
+    }
+
+    var lo = 20, hi = areaWidth, fitted = null
+    for (var step = 0; step < 30; step++) {
+      var mid = (lo + hi) / 2
+      var tried = layout(mid)
+      if (tried) { fitted = tried; lo = mid } else hi = mid
+    }
+    if (!fitted) fitted = layout(lo)
+    if (!fitted) return
+
     var monitor = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.id : -1
-    var pairs = []
-    for (var k = 0; k < count; k++) {
-      var w = windows[k]
-      if (w.shelved || w.workspace !== destination || w.monitor !== monitor) continue
-      var hx = w.x - here.x + w.w / 2, hy = w.y - here.y + w.h / 2
-      for (var j = 0; j < count; j++) pairs.push({ win: k, cell: j, d: Math.pow(centers[j].x - hx, 2) + Math.pow(centers[j].y - hy, 2) })
+    var placed = {}, panels = []
+    var y = margin + (areaHeight - fitted.total) / 2
+    for (var li = 0; li < fitted.lines.length; li++) {
+      var ln = fitted.lines[li]
+      var x = margin + (areaWidth - ln.width) / 2
+      for (var bi = 0; bi < ln.blocks.length; bi++) {
+        var bl = ln.blocks[bi]
+        var by = y + (ln.height - bl.h) / 2
+        if (!single) panels.push({ x: x, y: by, w: bl.w, h: bl.h, label: bl.group.label })
+        var ox = x + (single ? 0 : pad), oy = by + (single ? 0 : top)
+        var n = bl.group.members.length, cols = bl.shape.cols
+        var slotsHere = []
+        for (var k = 0; k < n; k++) {
+          var row = Math.floor(k / cols)
+          var inRow = Math.min(cols, n - row * cols)
+          slotsHere.push({ x: ox + (cols - inRow) * fitted.cw / 2 + (k % cols) * fitted.cw, y: oy + row * fitted.ch, w: fitted.cw, h: fitted.ch })
+        }
+        var pairs = [], done = {}, taken = {}
+        for (var m = 0; m < n; m++) {
+          var win = bl.group.members[m]
+          if (win.shelved || win.workspace !== destination || win.monitor !== monitor) continue
+          var hx = win.x - here.x + win.w / 2, hy = win.y - here.y + win.h / 2
+          for (var j = 0; j < n; j++)
+            pairs.push({ win: m, cell: j, d: Math.pow(slotsHere[j].x + fitted.cw / 2 - hx, 2) + Math.pow(slotsHere[j].y + fitted.ch / 2 - hy, 2) })
+        }
+        pairs.sort(function(a, b) { return a.d - b.d })
+        for (var q = 0; q < pairs.length; q++) {
+          var pr = pairs[q]
+          if (done[pr.win] || taken[pr.cell]) continue
+          done[pr.win] = true
+          taken[pr.cell] = true
+          placed[bl.group.members[pr.win].address] = slotsHere[pr.cell]
+        }
+        var free = 0
+        for (var r = 0; r < n; r++) {
+          if (done[r]) continue
+          while (taken[free]) free++
+          taken[free] = true
+          placed[bl.group.members[r].address] = slotsHere[free]
+        }
+        x += bl.w + gap
+      }
+      y += ln.height + gap
     }
-    pairs.sort(function(a, b) { return a.d - b.d })
-    var placed = {}, taken = {}, done = {}
-    for (var m = 0; m < pairs.length; m++) {
-      var pr = pairs[m]
-      if (done[pr.win] || taken[pr.cell]) continue
-      done[pr.win] = true
-      taken[pr.cell] = true
-      placed[windows[pr.win].address] = pr.cell
-    }
-    var free = 0
-    for (var n = 0; n < count; n++) {
-      if (done[n]) continue
-      while (taken[free]) free++
-      taken[free] = true
-      placed[windows[n].address] = free
-    }
-    slots = placed
+    cells = placed
+    groups = panels
   }
 
   function closeOverview(win) {
@@ -688,24 +755,9 @@ Scope {
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "shell-overview"
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+    WlrLayershell.keyboardFocus: root.overviewPrimed ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
-    readonly property int count: root.windows.length
     readonly property real margin: 60
-    readonly property real areaWidth: width - 2 * margin
-    readonly property real areaHeight: height - 2 * margin
-    readonly property int cols: {
-      var best = 1, bestSize = 0
-      for (var c = 1; c <= Math.max(1, count); c++) {
-        var r = Math.ceil(count / c)
-        var size = Math.min(areaWidth / c, areaHeight / r * 1.6)
-        if (size > bestSize) { bestSize = size; best = c }
-      }
-      return best
-    }
-    readonly property int rows: Math.max(1, Math.ceil(count / cols))
-    readonly property real cellWidth: areaWidth / cols
-    readonly property real cellHeight: areaHeight / rows
     readonly property int monitorId: Hyprland.focusedMonitor ? Hyprland.focusedMonitor.id : -1
 
     MouseArea {
@@ -720,22 +772,39 @@ Scope {
       Keys.onEscapePressed: root.closeOverview(null)
 
       Repeater {
+        model: root.overviewOpen ? root.groups : []
+        Rectangle {
+          required property var modelData
+          x: modelData.x
+          y: modelData.y
+          width: modelData.w
+          height: modelData.h
+          radius: 14
+          color: Qt.rgba(1, 1, 1, 0.07)
+          opacity: overview.t
+
+          BarText {
+            x: 14
+            y: 6
+            text: parent.modelData.label
+            color: Qt.rgba(1, 1, 1, 0.55)
+            font.pixelSize: 11
+          }
+        }
+      }
+
+      Repeater {
         model: root.overviewOpen ? root.windows : []
         Item {
           id: card
           required property var modelData
-          required property int index
-          readonly property int slot: root.slots[win.address] !== undefined ? root.slots[win.address] : index
           readonly property var win: modelData
-          readonly property int row: Math.floor(slot / overview.cols)
-          readonly property int inRow: Math.min(overview.cols, overview.count - row * overview.cols)
-          readonly property real cellX: overview.margin + (overview.areaWidth - inRow * overview.cellWidth) / 2 + (slot % overview.cols) * overview.cellWidth
-          readonly property real cellY: overview.margin + row * overview.cellHeight
-          readonly property real fit: Math.min((overview.cellWidth - 32) / win.w, (overview.cellHeight - 48) / win.h, 1)
+          readonly property var cell: root.cells[win.address] || { x: 0, y: 0, w: 1, h: 1 }
+          readonly property real fit: Math.max(0.01, Math.min((cell.w - 32) / win.w, (cell.h - 48) / win.h, 1))
           readonly property real gridW: win.w * fit
           readonly property real gridH: win.h * fit
-          readonly property real gridX: cellX + (overview.cellWidth - gridW) / 2
-          readonly property real gridY: cellY + (overview.cellHeight - 24 - gridH) / 2
+          readonly property real gridX: cell.x + (cell.w - gridW) / 2
+          readonly property real gridY: cell.y + (cell.h - 24 - gridH) / 2
           readonly property bool home: !win.shelved && win.workspace === root.destination && win.monitor === overview.monitorId && root.here
           readonly property real homeX: home ? win.x - root.here.x : gridX
           readonly property real homeY: home ? win.y - root.here.y : gridY
@@ -764,7 +833,7 @@ Scope {
           Caption {
             x: card.gridX + (card.gridW - width) / 2
             y: card.gridY + card.gridH + 6
-            maxWidth: overview.cellWidth - 16
+            maxWidth: card.cell.w - 16
             text: card.win.title
             shown: cardArea.containsMouse && root.mode === ""
           }
