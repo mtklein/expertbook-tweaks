@@ -56,6 +56,7 @@ State: `~/.local/state/ambient-display.json` (evidence), `hdr-brightness` (level
 | `09-hdr-from-the-first-commit` | A screen whose rule is HDR gets its HDR metadata and wide-gamut colorspace in the mode commit itself. Stock Hyprland sets them while drawing the first frame, so the kernel does one full modeset without them and a second one with them. |
 | `10-tile-around-layers` | A layer rule, `tile_around`: tiled windows keep clear of the layer's input region. A window whose box overlaps one of its rectangles (within the outer gap sideways) has its top edge moved below it, or its bottom edge above it for a rectangle in its lower half; the layout is recalculated when the region changes. Special workspaces are left alone. The bar uses it, so windows tile around whichever bar pieces are showing. |
 | `11-wallpaper-keeps-its-white` | The `deep-wallpaper` layer is exempt from the monitor's white point: its white stays D65 whatever the colour temperature is set to, in the same frame as everything else changes. Brightness still applies to it. |
+| `12-hdr-windows-captured-at-sdr-white` | A colour-managed HDR window copied into an SDR buffer (window capture: overview and shelf previews) gets its reference white mapped to the buffer's white and brighter values clipped, instead of being tone-mapped into a range whose white equals its peak, which dimmed white to about 235 and shifted colours. Rendering to the screen is unchanged. |
 
 `build.sh` rebuilds the installed version as `<pkgver>-<pkgrel>.1`; install the package it prints with `pacman -U`.
 

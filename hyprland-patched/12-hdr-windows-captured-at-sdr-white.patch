@@ -1,0 +1,29 @@
+diff --git a/src/render/Renderer.cpp b/src/render/Renderer.cpp
+index c2ff68b..e7f35e0 100644
+--- a/src/render/Renderer.cpp
++++ b/src/render/Renderer.cpp
+@@ -2230,9 +2230,13 @@ SCMSettings IHyprRenderer::getCMSettings(CRenderContext& ctx, const NColorManage
+     const auto& SRC         = imageDescription->value();
+     const bool  hdrSurface  = shouldUseSurface && ctx.m_data.surface.valid() && ctx.m_data.surface->m_colorManagement.valid() &&
+         (SRC.transferFunction == CM_TRANSFER_FUNCTION_ST2084_PQ || SRC.transferFunction == CM_TRANSFER_FUNCTION_HLG) && SRC.luminances.reference > 0;
+-    const float sdrWhite    = PMONITOR && PMONITOR->m_imageDescription->value().transferFunction == CM_TRANSFER_FUNCTION_ST2084_PQ ? PMONITOR->m_sdrMaxLuminance : 0;
++    const auto  DST_TF      = targetImageDescription->value().transferFunction;
++    const bool  sdrTarget   = DST_TF == CM_TRANSFER_FUNCTION_SRGB || DST_TF == CM_TRANSFER_FUNCTION_GAMMA22 || DST_TF == CM_TRANSFER_FUNCTION_GAMMA28 ||
++        DST_TF == CM_TRANSFER_FUNCTION_BT1886;
++    const float monitorSdr  = PMONITOR && PMONITOR->m_imageDescription->value().transferFunction == CM_TRANSFER_FUNCTION_ST2084_PQ ? PMONITOR->m_sdrMaxLuminance : 0;
++    const float sdrWhite    = sdrTarget ? targetImageDescription->value().luminances.reference : monitorSdr;
+     const float hdrScale    = hdrSurface && sdrWhite > 0 ? sdrWhite / SRC.luminances.reference : 1.0f;
+-    const bool  relativeHDR = hdrScale != 1.0f;
++    const bool  relativeHDR = hdrScale != 1.0f || (sdrTarget && hdrSurface);
+ 
+     float       maxLuminance = needsHDRmod ? SRC.getTFMaxLuminance(-1) : (SRC.luminances.max > 0 ? SRC.luminances.max : SRC.luminances.reference);
+     if (relativeHDR) {
+@@ -2270,7 +2274,7 @@ SCMSettings IHyprRenderer::getCMSettings(CRenderContext& ctx, const NColorManage
+         (modifySDR && ctx.m_data.pMonitor->m_sdrBrightness > 0 && ctx.m_data.pMonitor->m_sdrBrightness != 1.0f);
+ 
+     const bool needsTonemap = maxLuminance >= dstMaxLuminance * 1.01;
+-    const int  tonemap      = relativeHDR && tonemapMode == 1 ? 3 : tonemapMode;
++    const int  tonemap      = relativeHDR && sdrTarget ? 2 : relativeHDR && tonemapMode == 1 ? 3 : tonemapMode;
+ 
+     auto       result = SCMSettings{
+         .sourceTF        = srcTF,
