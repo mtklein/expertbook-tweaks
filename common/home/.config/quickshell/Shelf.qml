@@ -436,6 +436,31 @@ Scope {
     function minimize(): void { root.start("minimize", false) }
   }
 
+  component Caption: Rectangle {
+    id: caption
+    property string text: ""
+    property real maxWidth: 200
+    property bool shown: false
+    width: Math.min(label.implicitWidth + 16, maxWidth)
+    height: 20
+    radius: 10
+    color: Qt.rgba(0, 0, 0, 0.6)
+    opacity: shown ? 1 : 0
+    visible: opacity > 0
+    Behavior on opacity { NumberAnimation { duration: 120 } }
+
+    BarText {
+      id: label
+      anchors.centerIn: parent
+      width: caption.width - 16
+      horizontalAlignment: Text.AlignHCenter
+      text: caption.text
+      color: "#ffffff"
+      font.pixelSize: 11
+      elide: Text.ElideRight
+    }
+  }
+
   component Thumb: Item {
     id: thumb
     required property var win
@@ -460,8 +485,19 @@ Scope {
     }
 
     MouseArea {
+      id: thumbArea
       anchors.fill: frame
+      hoverEnabled: true
       onClicked: root.bring(thumb.win)
+    }
+
+    Caption {
+      anchors.horizontalCenter: frame.horizontalCenter
+      anchors.bottom: frame.bottom
+      anchors.bottomMargin: 8
+      maxWidth: frame.width - 12
+      text: thumb.win.title
+      shown: thumbArea.containsMouse
     }
   }
 
@@ -669,21 +705,19 @@ Scope {
             onHasContentChanged: if (hasContent) root.overviewContent()
 
             MouseArea {
+              id: cardArea
               anchors.fill: parent
+              hoverEnabled: true
               onClicked: root.closeOverview(card.win)
             }
           }
 
-          BarText {
+          Caption {
             x: card.gridX + (card.gridW - width) / 2
             y: card.gridY + card.gridH + 6
-            width: Math.min(implicitWidth, overview.cellWidth - 16)
-            height: 16
+            maxWidth: overview.cellWidth - 16
             text: card.win.title
-            color: "#ffffff"
-            font.pixelSize: 11
-            elide: Text.ElideRight
-            opacity: card.t
+            shown: cardArea.containsMouse && root.mode === ""
           }
         }
       }
