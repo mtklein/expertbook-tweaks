@@ -226,15 +226,13 @@ Scope {
       })
     }
 
-    Image {
-      source: flight.picture
+    WindowView {
+      picture: flight.picture
       visible: flight.picture != ""
       x: flight.from.x + (flight.to.x - flight.from.x) * flight.t
       y: flight.from.y + (flight.to.y - flight.from.y) * flight.t
       width: flight.from.width + (flight.to.width - flight.from.width) * flight.t
       height: flight.from.height + (flight.to.height - flight.from.height) * flight.t
-      smooth: true
-      mipmap: true
       opacity: flight.t < 0.8 ? 1 : (1 - flight.t) * 5
     }
 
@@ -286,26 +284,15 @@ Scope {
     width: boxWidth
     height: boxHeight
 
-    Rectangle {
+    WindowView {
       id: frame
       anchors.horizontalCenter: parent.horizontalCenter
       anchors.bottom: label.top
       anchors.bottomMargin: 4
       width: thumb.win.w * thumb.fit
       height: thumb.win.h * thumb.fit
-      radius: 6
-      color: Theme.panelBackground
-      border.width: area.containsMouse ? 2 : 0
-      border.color: Theme.selected
-      clip: true
-
-      ScreencopyView {
-        anchors.fill: parent
-        anchors.margins: area.containsMouse ? 2 : 0
-        captureSource: thumb.win.top
-        visible: !thumb.win.blank
-        live: true
-      }
+      toplevel: thumb.win.top
+      visible: !thumb.win.blank
     }
 
     BarText {
@@ -506,23 +493,14 @@ Scope {
           readonly property real homeH: home ? win.h : gridH
           readonly property real t: overview.t
 
-          Rectangle {
+          WindowView {
             id: frame
             x: card.homeX + (card.gridX - card.homeX) * card.t
             y: card.homeY + (card.gridY - card.homeY) * card.t
             width: card.homeW + (card.gridW - card.homeW) * card.t
             height: card.homeH + (card.gridH - card.homeH) * card.t
             opacity: card.home ? 1 : card.t
-            radius: 6 * card.t
-            color: "transparent"
-            border.width: area.containsMouse ? 2 : 0
-            border.color: Theme.selected
-
-            ScreencopyView {
-              anchors.fill: parent
-              captureSource: card.win.top
-              live: true
-            }
+            toplevel: card.win.top
 
             MouseArea {
               id: area
