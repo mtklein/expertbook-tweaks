@@ -19,11 +19,20 @@ local function shelf_count()
   return ws and ws.windows or 0
 end
 
+local tiled = {}
+
 local function minimize(window)
   if not window or shelved(window) or not window.workspace or window.workspace.id == nil or window.workspace.id < 1 then return end
   local target = "address:" .. window.address
   if window.fullscreen and window.fullscreen > 0 then
     hl.dispatch(hl.dsp.window.fullscreen({ window = target, action = "unset" }))
+  end
+  if not window.floating then
+    tiled[window.address] = true
+    local x, y, w, h = window.at.x, window.at.y, window.size.x, window.size.y
+    hl.dispatch(hl.dsp.window.float({ window = target, action = "enable" }))
+    hl.dispatch(hl.dsp.window.resize({ window = target, x = w, y = h }))
+    hl.dispatch(hl.dsp.window.move({ window = target, x = x, y = y }))
   end
   hl.dispatch(hl.dsp.window.move({ window = target, workspace = SHELF, follow = false }))
 end
@@ -36,6 +45,10 @@ local function bring(address)
     local ws = current()
     if not ws then return end
     hl.dispatch(hl.dsp.window.move({ window = target, workspace = tostring(ws.id), follow = false }))
+    if tiled[address] then
+      tiled[address] = nil
+      hl.dispatch(hl.dsp.window.float({ window = target, action = "disable" }))
+    end
   end
   hl.dispatch(hl.dsp.focus({ window = target }))
 end

@@ -9,6 +9,8 @@ Scope {
   property bool shelfOpen: false
   property var incoming: null
   property bool passing: false
+  property bool arrived: false
+  property bool incomingReady: false
   property bool overviewOpen: false
   property var windows: []
   readonly property var toplevels: ToplevelManager.toplevels
@@ -54,7 +56,6 @@ Scope {
         if (then === "shelf") root.showShelf()
         else if (then === "overview") root.showOverview()
         else if (then === "minimize") root.fly()
-        else if (then === "landed") root.land()
         else root.settle()
       }
     }
@@ -165,7 +166,9 @@ Scope {
     flight.win = w
     flight.screen = where
     linger.stop()
-    incoming = { top: w.top, address: w.address, title: w.title, shelved: true, w: w.w, h: w.h, blank: true }
+    arrived = false
+    incomingReady = false
+    incoming = { top: w.top, address: w.address, title: w.title, shelved: true, w: w.w, h: w.h, incoming: true }
     here = where
     if (!shelfOpen) {
       passing = true
@@ -233,7 +236,6 @@ Scope {
       y: flight.from.y + (flight.to.y - flight.from.y) * flight.t
       width: flight.from.width + (flight.to.width - flight.from.width) * flight.t
       height: flight.from.height + (flight.to.height - flight.from.height) * flight.t
-      opacity: flight.t < 0.8 ? 1 : (1 - flight.t) * 5
     }
 
     NumberAnimation {
@@ -244,17 +246,19 @@ Scope {
       to: 1
       duration: 350
       easing.type: Easing.InOutCubic
-      onFinished: {
-        flight.visible = false
-        root.load("landed")
-      }
+      onFinished: if (root.incomingReady) root.land()
     }
   }
 
   function land() {
-    incoming = null
+    arrived = true
+    flight.visible = false
     if (passing) linger.restart()
-    settle()
+  }
+
+  function incomingShown() {
+    incomingReady = true
+    if (flight.visible && !shrink.running && flight.gone) land()
   }
 
   Timer {
@@ -266,7 +270,12 @@ Scope {
     }
   }
 
-  onShelfOpenChanged: if (!shelfOpen) passing = false
+  onShelfOpenChanged: if (!shelfOpen) {
+    passing = false
+    incoming = null
+    arrived = false
+    incomingReady = false
+  }
 
   IpcHandler {
     target: "shelf"
@@ -292,7 +301,8 @@ Scope {
       width: thumb.win.w * thumb.fit
       height: thumb.win.h * thumb.fit
       toplevel: thumb.win.top
-      visible: !thumb.win.blank
+      opacity: !thumb.win.incoming || root.arrived ? 1 : 0
+      onHasContentChanged: if (hasContent && thumb.win.incoming) root.incomingShown()
     }
 
     BarText {
@@ -350,7 +360,10 @@ Scope {
         anchors.rightMargin: 22
         spacing: 12
         Repeater {
-          model: root.shelfOpen ? root.shelved().filter(function(w) { return !root.incoming || w.address !== root.incoming.address }).concat(root.incoming ? [root.incoming] : []) : []
+          model: ScriptModel {
+            objectProp: "address"
+            values: root.shelfOpen ? root.shelved().filter(function(w) { return !root.incoming || w.address !== root.incoming.address }).concat(root.incoming ? [root.incoming] : []) : []
+          }
           Thumb {
             required property var modelData
             win: modelData
