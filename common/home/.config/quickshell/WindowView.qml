@@ -13,6 +13,7 @@ Item {
 
   RectangularShadow {
     anchors.fill: parent
+    visible: root.hasContent
     offset.y: 6
     blur: 22
     radius: root.radius

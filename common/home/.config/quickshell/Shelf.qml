@@ -15,6 +15,11 @@ Scope {
   property real shelfT: 0
   property bool overviewOpen: false
   property var here: null
+  property int shelfShown: 0
+  property int shelfCount: 0
+  readonly property bool shelfPrimed: shelfShown >= shelfCount
+  property int overviewShown: 0
+  property bool overviewPrimed: false
 
   property var incoming: null
   property bool passing: false
@@ -28,6 +33,18 @@ Scope {
   property bool released: false
   property real total: 0
   property var samples: []
+  property bool catching: false
+
+  function catchUp() {
+    catching = true
+    caught.restart()
+  }
+
+  Timer {
+    id: caught
+    interval: 140
+    onTriggered: root.catching = false
+  }
   readonly property real reach: 280
 
   function address(t) {
@@ -136,11 +153,11 @@ Scope {
   function apply() {
     if (!ready) return
     if (mode === "minimize") {
-      flight.t = p
+      flight.t = flight.hidden ? p : 0
       if (passing) shelfT = p
     } else if (mode === "shelf") shelfT = p
     else if (mode === "unshelf") shelfT = 1 - p
-    else if (mode === "overview") overview.t = p
+    else if (mode === "overview") overview.t = overviewPrimed ? p : 0
     else if (mode === "unoverview") overview.t = 1 - p
   }
 
@@ -322,8 +339,14 @@ Scope {
 
   function land() {
     arrived = true
-    flight.visible = false
+    touchdown.restart()
     if (passing) linger.restart()
+  }
+
+  Timer {
+    id: touchdown
+    interval: 50
+    onTriggered: flight.visible = false
   }
 
   function incomingShown() {
@@ -363,6 +386,10 @@ Scope {
     property rect from: Qt.rect(0, 0, 1, 1)
     property rect to: Qt.rect(0, 0, 1, 1)
     property real t: 0
+    Behavior on t {
+      enabled: root.catching
+      NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+    }
     property bool gone: false
     property bool hidden: false
     visible: false
@@ -388,10 +415,18 @@ Scope {
       toplevel: flight.win ? flight.win.top : null
       live: false
       onHasContentChanged: if (hasContent && flight.win && !flight.hidden) {
+        root.catchUp()
         flight.hidden = true
-        root.hypr("shelf_hide('" + flight.win.address + "', true)")
+        root.apply()
+        cover.restart()
       }
     }
+  }
+
+  Timer {
+    id: cover
+    interval: 50
+    onTriggered: if (flight.win && !flight.gone) root.hypr("shelf_hide('" + flight.win.address + "', true)")
   }
 
   IpcHandler {
@@ -419,7 +454,11 @@ Scope {
       height: thumb.win.h * thumb.fit
       toplevel: thumb.win.top
       opacity: !thumb.win.incoming || root.arrived ? 1 : 0
-      onHasContentChanged: if (hasContent && thumb.win.incoming) root.incomingShown()
+      onHasContentChanged: if (hasContent) {
+        root.shelfShown++
+        if (thumb.win.incoming) root.incomingShown()
+      }
+      Component.onDestruction: if (hasContent) root.shelfShown--
     }
 
     BarText {
@@ -460,7 +499,7 @@ Scope {
       width: parent.width
       height: parent.height
       x: (1 - root.shelfT) * side.width
-      opacity: Math.min(1, root.shelfT * 2)
+      opacity: root.shelfPrimed ? Math.min(1, root.shelfT * 2) : 0
       focus: true
       Keys.onEscapePressed: if (!root.busy()) root.start("unshelf", false)
 
@@ -478,6 +517,7 @@ Scope {
         anchors.rightMargin: 22
         spacing: 12
         Repeater {
+          onCountChanged: root.shelfCount = count
           model: ScriptModel {
             objectProp: "address"
             values: root.shelfOpen ? root.shelved().filter(function(w) { return !root.incoming || w.address !== root.incoming.address }).concat(root.incoming ? [root.incoming] : []) : []
@@ -501,8 +541,9 @@ Scope {
     here = screen()
     destination = currentWorkspace()
     overview.t = 0
+    overviewShown = 0
+    overviewPrimed = false
     overviewOpen = true
-    reveal.restart()
     return true
   }
 
@@ -513,8 +554,35 @@ Scope {
     start("unoverview", false)
   }
 
+  function overviewContent() {
+    overviewShown++
+    if (overviewPrimed || veiling.running || unveiled.running || overviewShown < windows.length) return
+    veiling.restart()
+  }
+
+  Timer {
+    id: veiling
+    interval: 50
+    onTriggered: {
+      root.hypr("shelf_veil(true)")
+      unveiled.restart()
+    }
+  }
+
+  Timer {
+    id: unveiled
+    interval: 34
+    onTriggered: {
+      root.catchUp()
+      root.overviewPrimed = true
+      root.apply()
+    }
+  }
+
   function finishOverview() {
-    reveal.stop()
+    veiling.stop()
+    unveiled.stop()
+    overviewPrimed = false
     if (chosen) hypr("shelf_bring('" + chosen.address + "'); shelf_veil(false)")
     else hypr("shelf_veil(false)")
     hide.restart()
@@ -530,18 +598,17 @@ Scope {
     }
   }
 
-  Timer {
-    id: reveal
-    interval: 60
-    onTriggered: root.hypr("shelf_veil(true)")
-  }
-
   PanelWindow {
     id: overview
     property real t: 0
+    Behavior on t {
+      enabled: root.catching
+      NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+    }
     visible: root.overviewOpen && root.here !== null
     screen: root.here
     color: Qt.rgba(0, 0, 0, 0.35 * t)
+    mask: Region { item: root.overviewPrimed ? overviewArea : null }
     anchors {
       top: true
       bottom: true
@@ -572,6 +639,7 @@ Scope {
     readonly property int monitorId: Hyprland.focusedMonitor ? Hyprland.focusedMonitor.id : -1
 
     MouseArea {
+      id: overviewArea
       anchors.fill: parent
       onClicked: root.closeOverview(null)
     }
@@ -612,6 +680,7 @@ Scope {
             height: card.homeH + (card.gridH - card.homeH) * card.t
             opacity: card.home ? 1 : card.t
             toplevel: card.win.top
+            onHasContentChanged: if (hasContent) root.overviewContent()
 
             MouseArea {
               anchors.fill: parent
