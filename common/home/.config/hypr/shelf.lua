@@ -1,0 +1,87 @@
+local SHELF = "special:shelf"
+local SHELL_EVENT = "shelf"
+
+local function tell(what)
+  hl.dispatch(hl.dsp.event(SHELL_EVENT .. " " .. what))
+end
+
+local function current()
+  local monitor = hl.get_active_monitor()
+  return monitor and monitor.active_workspace
+end
+
+local function shelved(window)
+  return window and window.workspace and window.workspace.name == SHELF
+end
+
+local function shelf_count()
+  local ws = hl.get_workspace(SHELF)
+  return ws and ws.windows or 0
+end
+
+local function minimize(window)
+  if not window or shelved(window) or not window.workspace or window.workspace.id == nil or window.workspace.id < 1 then return end
+  local target = "address:" .. window.address
+  if window.fullscreen and window.fullscreen > 0 then
+    hl.dispatch(hl.dsp.window.fullscreen({ window = target, action = "unset" }))
+  end
+  hl.dispatch(hl.dsp.window.move({ window = target, workspace = SHELF, follow = false }))
+end
+
+local function bring(address)
+  local window = hl.get_window("address:" .. address)
+  if not window then return end
+  local target = "address:" .. address
+  if shelved(window) then
+    local ws = current()
+    if not ws then return end
+    hl.dispatch(hl.dsp.window.move({ window = target, workspace = tostring(ws.id), follow = false }))
+  end
+  hl.dispatch(hl.dsp.focus({ window = target }))
+end
+
+local function repack()
+  local ids = {}
+  for _, ws in ipairs(hl.get_workspaces()) do
+    if ws.id and ws.id > 0 then table.insert(ids, ws.id) end
+  end
+  table.sort(ids)
+  for rank, id in ipairs(ids) do
+    if id ~= rank then
+      hl.dispatch(hl.dsp.workspace.change_id({ workspace = tostring(id), id = rank }))
+    end
+  end
+end
+
+local pending = false
+local function repack_soon()
+  if pending then return end
+  pending = true
+  hl.timer(function()
+    pending = false
+    repack()
+  end, { timeout = 50, type = "oneshot" })
+end
+
+hl.on("workspace.removed", repack_soon)
+hl.on("workspace.created", repack_soon)
+hl.on("window.move_to_workspace", function()
+  repack_soon()
+  tell("changed")
+end)
+hl.on("window.close", function() tell("changed") end)
+hl.on("window.minimize", function(window, state)
+  if state == nil or state == true or state == 1 then minimize(window) end
+end)
+
+function shelf_bring(address) bring(address) end
+function shelf_minimize() minimize(hl.get_active_window()) end
+
+hl.gesture({ fingers = 3, direction = "right", action = function()
+  tell("right")
+end })
+hl.gesture({ fingers = 3, direction = "left", action = function()
+  if shelf_count() > 0 then tell("left") end
+end })
+hl.gesture({ fingers = 3, direction = "up", action = function() tell("up") end })
+hl.gesture({ fingers = 3, direction = "down", action = function() tell("down") end })

@@ -25,8 +25,7 @@ Variants {
     WlrLayershell.layer: WlrLayer.Top
     color: "transparent"
     readonly property int corner: 10
-    readonly property bool leftShown: near.hovered || over.hovered || linger.running
-    readonly property bool strip: rightPart.width > 0 || middlePart.width > 0 || (leftShown && leftPart.width > 0)
+    readonly property bool strip: rightPart.width > 0 || middlePart.width > 0
     readonly property int reach: Math.ceil(rightPart.width)
     property bool fitPending: false
     function fit() {
@@ -46,48 +45,8 @@ Variants {
       onExited: if (bar.fitPending) bar.fit()
     }
     mask: Region {
-      item: leftZone
-      Region { item: leftOver }
-      Region { item: rightPart }
+      item: rightPart
       Region { item: middlePart }
-    }
-
-    Item {
-      id: leftZone
-      anchors.left: parent.left
-      height: 8
-      width: leftPart.width > 0 ? leftPart.width + 48 : 0
-      HoverHandler {
-        id: near
-        onHoveredChanged: if (!hovered) linger.restart()
-      }
-    }
-
-    Item {
-      id: leftOver
-      anchors.left: parent.left
-      height: bar.leftShown ? parent.height : 0
-      width: leftPart.width > 0 ? leftPart.width + 16 : 0
-      HoverHandler {
-        id: over
-        onHoveredChanged: if (!hovered) linger.restart()
-      }
-    }
-
-    Timer {
-      id: linger
-      interval: 500
-    }
-
-    Rectangle {
-      id: leftPart
-      anchors.left: parent.left
-      height: parent.height
-      width: spaces.visible ? spaces.x + spaces.width + 6 : 0
-      color: Theme.barBackground
-      bottomRightRadius: bar.corner
-      opacity: bar.leftShown ? 1 : 0
-      Behavior on opacity { NumberAnimation { duration: 120 } }
     }
 
     Rectangle {
@@ -107,17 +66,6 @@ Variants {
       color: Theme.barBackground
       bottomLeftRadius: bar.corner
       bottomRightRadius: bar.corner
-    }
-
-    Workspaces {
-      id: spaces
-      anchors.left: parent.left
-      anchors.leftMargin: 8
-      screen: bar.modelData
-      everyMonitor: true
-      maxWidth: bar.width / 2 - Theme.slot - 8
-      opacity: leftPart.opacity
-      enabled: bar.leftShown
     }
 
     Loader {

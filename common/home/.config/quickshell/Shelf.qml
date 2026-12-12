@@ -1,0 +1,287 @@
+import QtQuick
+import Quickshell
+import Quickshell.Hyprland
+import Quickshell.Io
+import Quickshell.Wayland
+
+Scope {
+  id: root
+  property bool shelfOpen: false
+  property bool overviewOpen: false
+  property var windows: []
+  readonly property var toplevels: ToplevelManager.toplevels
+  readonly property string shelf: "special:shelf"
+  Component.onCompleted: Hyprland.refreshToplevels()
+
+  function address(t) {
+    var a = String(t.address)
+    return a.indexOf("0x") === 0 ? a : "0x" + a
+  }
+
+  property string after: ""
+
+  function load(then) {
+    after = then
+    clients.running = true
+  }
+
+  Process {
+    id: clients
+    command: ["hyprctl", "-j", "clients"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        var data
+        try { data = JSON.parse(String(text)) } catch (e) { data = [] }
+        var tops = {}
+        var all = Hyprland.toplevels.values
+        for (var i = 0; i < all.length; i++) if (all[i].wayland) tops[root.address(all[i])] = all[i].wayland
+        var list = []
+        for (var j = 0; j < data.length; j++) {
+          var c = data[j]
+          var ws = c.workspace || {}
+          var onShelf = ws.name === root.shelf
+          if (!tops[c.address] || !c.mapped || (!onShelf && !(ws.id > 0))) continue
+          list.push({ top: tops[c.address], address: c.address, title: String(c.title || c.class || ""), shelved: onShelf,
+                      workspace: ws.id, w: Math.max(1, c.size[0]), h: Math.max(1, c.size[1]), seen: c.focusHistoryID })
+        }
+        list.sort(function(a, b) { return a.workspace - b.workspace || a.seen - b.seen })
+        root.windows = list
+        var then = root.after
+        root.after = ""
+        if (then === "shelf") root.showShelf()
+        else if (then === "overview") root.showOverview()
+        else root.settle()
+      }
+    }
+  }
+
+  function shelved() { return windows.filter(function(w) { return w.shelved }) }
+
+  function bring(w) {
+    shelfOpen = false
+    overviewOpen = false
+    Quickshell.execDetached(["hyprctl", "eval", "shelf_bring('" + w.address + "')"])
+  }
+
+  function screen() {
+    var monitor = Hyprland.focusedMonitor
+    var name = monitor ? String(monitor.name) : ""
+    var screens = Quickshell.screens
+    for (var i = 0; i < screens.length; i++) if (String(screens[i].name) === name) return screens[i]
+    return screens.length > 0 ? screens[0] : null
+  }
+
+  property var here: null
+
+  function openShelf() { load("shelf") }
+  function openOverview() { load("overview") }
+
+  function showShelf() {
+    if (shelved().length === 0) return
+    overviewOpen = false
+    here = screen()
+    shelfOpen = true
+  }
+
+  function showOverview() {
+    if (windows.length === 0) return
+    shelfOpen = false
+    here = screen()
+    overviewOpen = true
+  }
+
+  Connections {
+    target: Hyprland
+    function onRawEvent(event) {
+      if (!event || String(event.name) !== "custom") return
+      var data = String(event.data)
+      if (data.indexOf("shelf ") !== 0) return
+      var what = data.slice(6)
+      if (what === "right") {
+        if (root.shelfOpen) root.shelfOpen = false
+        else if (!root.overviewOpen) Quickshell.execDetached(["hyprctl", "eval", "shelf_minimize()"])
+      } else if (what === "left") {
+        if (!root.overviewOpen) root.openShelf()
+      } else if (what === "up") {
+        if (!root.overviewOpen) root.openOverview()
+      } else if (what === "down") {
+        root.overviewOpen = false
+      } else if (what === "changed") {
+        if (root.shelfOpen || root.overviewOpen) {
+          refresh.restart()
+        }
+      }
+    }
+  }
+
+  Timer {
+    id: refresh
+    interval: 100
+    onTriggered: root.load("")
+  }
+
+  function settle() {
+    if (shelfOpen && shelved().length === 0) shelfOpen = false
+    if (overviewOpen && windows.length === 0) overviewOpen = false
+  }
+
+  IpcHandler {
+    target: "shelf"
+    function shelf(): void { root.shelfOpen ? root.shelfOpen = false : root.openShelf() }
+    function overview(): void { root.overviewOpen ? root.overviewOpen = false : root.openOverview() }
+  }
+
+  component Thumb: Item {
+    id: thumb
+    required property var win
+    property real boxWidth: 200
+    property real boxHeight: 150
+    readonly property real fit: Math.min((boxWidth - 24) / win.w, (boxHeight - 44) / win.h)
+    width: boxWidth
+    height: boxHeight
+
+    Rectangle {
+      id: frame
+      anchors.horizontalCenter: parent.horizontalCenter
+      anchors.bottom: label.top
+      anchors.bottomMargin: 4
+      width: thumb.win.w * thumb.fit
+      height: thumb.win.h * thumb.fit
+      radius: 6
+      color: Theme.panelBackground
+      border.width: area.containsMouse ? 2 : 0
+      border.color: Theme.selected
+      clip: true
+
+      ScreencopyView {
+        anchors.fill: parent
+        anchors.margins: area.containsMouse ? 2 : 0
+        captureSource: thumb.win.top
+        live: true
+      }
+    }
+
+    BarText {
+      id: label
+      anchors.bottom: parent.bottom
+      anchors.horizontalCenter: parent.horizontalCenter
+      width: Math.min(implicitWidth, thumb.boxWidth)
+      height: 16
+      text: thumb.win.title
+      color: "#ffffff"
+      font.pixelSize: 11
+      elide: Text.ElideRight
+    }
+
+    MouseArea {
+      id: area
+      anchors.fill: frame
+      hoverEnabled: true
+      onClicked: root.bring(thumb.win)
+    }
+  }
+
+  PanelWindow {
+    id: side
+    visible: root.shelfOpen && root.here !== null
+    screen: root.here
+    color: "transparent"
+    anchors {
+      top: true
+      bottom: true
+      right: true
+    }
+    implicitWidth: 260
+    exclusionMode: ExclusionMode.Ignore
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.namespace: "shell-shelf"
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+
+    FocusScope {
+      anchors.fill: parent
+      focus: true
+      Keys.onEscapePressed: root.shelfOpen = false
+
+      Rectangle {
+        anchors.fill: column
+        anchors.margins: -12
+        radius: Theme.radius
+        color: Qt.rgba(0, 0, 0, 0.55)
+      }
+
+      Column {
+        id: column
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.right: parent.right
+        anchors.rightMargin: 22
+        spacing: 12
+        Repeater {
+          model: root.shelfOpen ? root.shelved() : []
+          Thumb {
+            required property var modelData
+            win: modelData
+            boxWidth: 216
+            boxHeight: Math.min(200, 192 * modelData.h / modelData.w + 44)
+          }
+        }
+      }
+    }
+  }
+
+  PanelWindow {
+    id: overview
+    visible: root.overviewOpen && root.here !== null
+    screen: root.here
+    color: Qt.rgba(0, 0, 0, 0.6)
+    anchors {
+      top: true
+      bottom: true
+      left: true
+      right: true
+    }
+    exclusionMode: ExclusionMode.Ignore
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.namespace: "shell-overview"
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+
+    readonly property int count: root.windows.length
+    readonly property real areaWidth: width - 120
+    readonly property real areaHeight: height - 120
+    readonly property int cols: {
+      var best = 1, bestSize = 0
+      for (var c = 1; c <= Math.max(1, count); c++) {
+        var r = Math.ceil(count / c)
+        var size = Math.min(areaWidth / c, areaHeight / r * 1.6)
+        if (size > bestSize) { bestSize = size; best = c }
+      }
+      return best
+    }
+    readonly property int rows: Math.max(1, Math.ceil(count / cols))
+
+    MouseArea {
+      anchors.fill: parent
+      onClicked: root.overviewOpen = false
+    }
+
+    FocusScope {
+      anchors.fill: parent
+      focus: true
+      Keys.onEscapePressed: root.overviewOpen = false
+
+      Grid {
+        anchors.centerIn: parent
+        columns: overview.cols
+        spacing: 0
+        Repeater {
+          model: root.overviewOpen ? root.windows : []
+          Thumb {
+            required property var modelData
+            win: modelData
+            boxWidth: overview.areaWidth / overview.cols
+            boxHeight: overview.areaHeight / overview.rows
+          }
+        }
+      }
+    }
+  }
+}
