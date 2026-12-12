@@ -61,7 +61,7 @@ o.bind("XF86AudioLowerVolume", "Volume down", shell("volume-down"), held)
 o.bind("XF86AudioMute", "Mute", shell("mute"), { locked = true })
 o.bind("XF86AudioMicMute", "Mute microphone", shell("microphone-mute"), { locked = true })
 o.bind("XF86AudioPlay", "Play or pause", "media-hold toggle", { locked = true })
-o.bind("SUPER + M", "Mute microphone", shell("microphone-mute"), { locked = true })
+o.bind("SUPER + M", "Minimize window", shell("minimize"))
 
 o.bind("XF86MonBrightnessUp", "Brightness up", "brightness +5%", held)
 o.bind("XF86MonBrightnessDown", "Brightness down", "brightness 5%-", held)

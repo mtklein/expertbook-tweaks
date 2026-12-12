@@ -578,6 +578,13 @@ Scope {
     onTriggered: if (flight.win && !flight.gone) root.hypr("shelf_hide('" + flight.win.address + "', true)")
   }
 
+  GlobalShortcut {
+    appid: "shell"
+    name: "minimize"
+    description: "Minimize window"
+    onPressed: root.start("minimize", false)
+  }
+
   IpcHandler {
     target: "shelf"
     function shelf(): void { root.start(root.shelfOpen ? "unshelf" : "shelf", false) }
