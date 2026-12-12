@@ -582,7 +582,7 @@ Scope {
     appid: "shell"
     name: "minimize"
     description: "Minimize window"
-    onPressed: root.start("minimize", false)
+    onPressed: root.start("minimize", false, true)
   }
 
   IpcHandler {
