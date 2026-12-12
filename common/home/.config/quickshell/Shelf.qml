@@ -7,6 +7,8 @@ import Quickshell.Wayland
 Scope {
   id: root
   property bool shelfOpen: false
+  property var incoming: null
+  property bool passing: false
   property bool overviewOpen: false
   property var windows: []
   readonly property var toplevels: ToplevelManager.toplevels
@@ -52,6 +54,7 @@ Scope {
         if (then === "shelf") root.showShelf()
         else if (then === "overview") root.showOverview()
         else if (then === "minimize") root.fly()
+        else if (then === "landed") root.land()
         else root.settle()
       }
     }
@@ -123,7 +126,7 @@ Scope {
   }
 
   function settle() {
-    if (shelfOpen && shelved().length === 0) shelfOpen = false
+    if (shelfOpen && !incoming && shelved().length === 0) shelfOpen = false
     if (overviewOpen && windows.length === 0) overviewOpen = false
   }
 
@@ -161,6 +164,13 @@ Scope {
     flight.to = Qt.rect(where.width - shelfMargin - shelfWidth + (shelfWidth - w.w * fit) / 2, top + box - 20 - w.h * fit, w.w * fit, w.h * fit)
     flight.win = w
     flight.screen = where
+    linger.stop()
+    incoming = { top: w.top, address: w.address, title: w.title, shelved: true, w: w.w, h: w.h, blank: true }
+    here = where
+    if (!shelfOpen) {
+      passing = true
+      shelfOpen = true
+    }
     flight.visible = true
     sent.restart()
   }
@@ -236,9 +246,29 @@ Scope {
       to: 1
       duration: 350
       easing.type: Easing.InOutCubic
-      onFinished: flight.visible = false
+      onFinished: {
+        flight.visible = false
+        root.load("landed")
+      }
     }
   }
+
+  function land() {
+    incoming = null
+    if (passing) linger.restart()
+    settle()
+  }
+
+  Timer {
+    id: linger
+    interval: 700
+    onTriggered: {
+      if (root.passing) root.shelfOpen = false
+      root.passing = false
+    }
+  }
+
+  onShelfOpenChanged: if (!shelfOpen) passing = false
 
   IpcHandler {
     target: "shelf"
@@ -273,6 +303,7 @@ Scope {
         anchors.fill: parent
         anchors.margins: area.containsMouse ? 2 : 0
         captureSource: thumb.win.top
+        visible: !thumb.win.blank
         live: true
       }
     }
@@ -332,7 +363,7 @@ Scope {
         anchors.rightMargin: 22
         spacing: 12
         Repeater {
-          model: root.shelfOpen ? root.shelved() : []
+          model: root.shelfOpen ? root.shelved().filter(function(w) { return !root.incoming || w.address !== root.incoming.address }).concat(root.incoming ? [root.incoming] : []) : []
           Thumb {
             required property var modelData
             win: modelData
