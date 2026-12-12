@@ -14,11 +14,6 @@ local function shelved(window)
   return window and window.workspace and window.workspace.name == SHELF
 end
 
-local function shelf_count()
-  local ws = hl.get_workspace(SHELF)
-  return ws and ws.windows or 0
-end
-
 local tiled = {}
 
 local function minimize(window)
@@ -109,13 +104,31 @@ end
 function shelf_veil(on) veil(on) end
 function shelf_bring(address) bring(address) end
 function shelf_minimize() minimize(hl.get_active_window()) end
-function shelf_send(address) minimize(hl.get_window("address:" .. address)) end
+function shelf_send(address)
+  minimize(hl.get_window("address:" .. address))
+  hl.dispatch(hl.dsp.window.set_prop({ window = "address:" .. address, prop = "opacity", value = "1" }))
+end
+function shelf_hide(address, on)
+  hl.dispatch(hl.dsp.window.set_prop({ window = "address:" .. address, prop = "opacity", value = on and "0" or "1" }))
+end
 
-hl.gesture({ fingers = 3, direction = "right", action = function()
-  tell("right")
-end })
-hl.gesture({ fingers = 3, direction = "left", action = function()
-  if shelf_count() > 0 then tell("left") end
-end })
-hl.gesture({ fingers = 3, direction = "up", action = function() tell("up") end })
-hl.gesture({ fingers = 3, direction = "down", action = function() tell("down") end })
+local function track(axis)
+  local total = 0
+  return {
+    start = function(e)
+      total = 0
+      tell("begin " .. string.lower(e.direction))
+    end,
+    update = function(e)
+      if not e.delta then return end
+      total = total + (axis == "x" and e.delta.x or e.delta.y)
+      tell(string.format("move %.1f", total))
+    end,
+    finish = function(e)
+      tell(string.format("end %.1f %s", total, e.cancelled and "cancelled" or "done"))
+    end,
+  }
+end
+
+hl.gesture({ fingers = 3, direction = "horizontal", action = track("x") })
+hl.gesture({ fingers = 3, direction = "vertical", action = track("y") })
