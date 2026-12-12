@@ -42,7 +42,8 @@ Scope {
           var onShelf = ws.name === root.shelf
           if (!tops[c.address] || !c.mapped || (!onShelf && !(ws.id > 0))) continue
           list.push({ top: tops[c.address], address: c.address, title: String(c.title || c.class || ""), shelved: onShelf,
-                      workspace: ws.id, w: Math.max(1, c.size[0]), h: Math.max(1, c.size[1]), seen: c.focusHistoryID })
+                      workspace: ws.id, w: Math.max(1, c.size[0]), h: Math.max(1, c.size[1]), seen: c.focusHistoryID,
+                      x: c.at[0], y: c.at[1], monitor: c.monitor })
         }
         list.sort(function(a, b) { return a.workspace - b.workspace || a.seen - b.seen })
         root.windows = list
@@ -50,6 +51,7 @@ Scope {
         root.after = ""
         if (then === "shelf") root.showShelf()
         else if (then === "overview") root.showOverview()
+        else if (then === "minimize") root.fly()
         else root.settle()
       }
     }
@@ -99,7 +101,7 @@ Scope {
       var what = data.slice(6)
       if (what === "right") {
         if (root.shelfOpen) root.shelfOpen = false
-        else if (!root.overviewOpen) Quickshell.execDetached(["hyprctl", "eval", "shelf_minimize()"])
+        else if (!root.overviewOpen && !flight.visible) root.load("minimize")
       } else if (what === "left") {
         if (!root.overviewOpen) root.openShelf()
       } else if (what === "up") {
@@ -125,10 +127,124 @@ Scope {
     if (overviewOpen && windows.length === 0) overviewOpen = false
   }
 
+  readonly property int shelfWidth: 216
+  readonly property int shelfMargin: 22
+  readonly property int shelfGap: 12
+
+  function slotHeight(w) { return Math.min(200, (shelfWidth - 24) * w.h / w.w + 44) }
+
+  function screenOf(monitorId) {
+    var monitors = Hyprland.monitors.values
+    var name = ""
+    for (var i = 0; i < monitors.length; i++) if (monitors[i].id === monitorId) name = String(monitors[i].name)
+    var screens = Quickshell.screens
+    for (var j = 0; j < screens.length; j++) if (String(screens[j].name) === name) return screens[j]
+    return null
+  }
+
+  function fly() {
+    var w = null
+    for (var i = 0; i < windows.length; i++) if (!windows[i].shelved && windows[i].seen === 0) w = windows[i]
+    if (!w) return
+    var where = screenOf(w.monitor)
+    if (!where) {
+      Quickshell.execDetached(["hyprctl", "eval", "shelf_minimize()"])
+      return
+    }
+    var stack = shelved().concat([w])
+    var total = shelfGap * (stack.length - 1)
+    for (var k = 0; k < stack.length; k++) total += slotHeight(stack[k])
+    var top = (where.height - total) / 2 + total - slotHeight(w)
+    var box = slotHeight(w)
+    var fit = Math.min((shelfWidth - 24) / w.w, (box - 44) / w.h)
+    flight.from = Qt.rect(w.x - where.x, w.y - where.y, w.w, w.h)
+    flight.to = Qt.rect(where.width - shelfMargin - shelfWidth + (shelfWidth - w.w * fit) / 2, top + box - 20 - w.h * fit, w.w * fit, w.h * fit)
+    flight.win = w
+    flight.screen = where
+    flight.visible = true
+    sent.restart()
+  }
+
+  function sendAway() {
+    if (!flight.win || flight.gone) return
+    flight.gone = true
+    Quickshell.execDetached(["hyprctl", "eval", "shelf_send('" + flight.win.address + "')"])
+    shrink.restart()
+  }
+
+  Timer {
+    id: sent
+    interval: 300
+    onTriggered: root.sendAway()
+  }
+
+  PanelWindow {
+    id: flight
+    property var win: null
+    property rect from: Qt.rect(0, 0, 1, 1)
+    property rect to: Qt.rect(0, 0, 1, 1)
+    property real t: 0
+    property bool gone: false
+    property url picture: ""
+    visible: false
+    color: "transparent"
+    anchors {
+      top: true
+      bottom: true
+      left: true
+      right: true
+    }
+    exclusionMode: ExclusionMode.Ignore
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.namespace: "shell-flight"
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    mask: Region {}
+    onVisibleChanged: if (!visible) { t = 0; gone = false; win = null; picture = "" }
+
+    ScreencopyView {
+      id: snapshot
+      x: flight.from.x
+      y: flight.from.y
+      width: flight.from.width
+      height: flight.from.height
+      captureSource: flight.win ? flight.win.top : null
+      live: false
+      visible: flight.picture == ""
+      onHasContentChanged: if (hasContent) grabToImage(function(result) {
+        flight.picture = result.url
+        root.sendAway()
+      })
+    }
+
+    Image {
+      source: flight.picture
+      visible: flight.picture != ""
+      x: flight.from.x + (flight.to.x - flight.from.x) * flight.t
+      y: flight.from.y + (flight.to.y - flight.from.y) * flight.t
+      width: flight.from.width + (flight.to.width - flight.from.width) * flight.t
+      height: flight.from.height + (flight.to.height - flight.from.height) * flight.t
+      smooth: true
+      mipmap: true
+      opacity: flight.t < 0.8 ? 1 : (1 - flight.t) * 5
+    }
+
+    NumberAnimation {
+      id: shrink
+      target: flight
+      property: "t"
+      from: 0
+      to: 1
+      duration: 350
+      easing.type: Easing.InOutCubic
+      onFinished: flight.visible = false
+    }
+  }
+
   IpcHandler {
     target: "shelf"
     function shelf(): void { root.shelfOpen ? root.shelfOpen = false : root.openShelf() }
     function overview(): void { root.overviewOpen ? root.overviewOpen = false : root.openOverview() }
+    function minimize(): void { root.load("minimize") }
   }
 
   component Thumb: Item {

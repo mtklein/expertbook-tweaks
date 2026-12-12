@@ -76,6 +76,7 @@ end)
 
 function shelf_bring(address) bring(address) end
 function shelf_minimize() minimize(hl.get_active_window()) end
+function shelf_send(address) minimize(hl.get_window("address:" .. address)) end
 
 hl.gesture({ fingers = 3, direction = "right", action = function()
   tell("right")
