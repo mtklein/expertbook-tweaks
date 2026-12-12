@@ -125,6 +125,7 @@ in
       paths = [ ours.deep-wallpaper ];
     }}/bin";
   };
+  systemd.user.settings.Manager.DefaultTimeoutStopSec = "15s";
   systemd.packages = [ ours.system-files ours.user-units ];
   services.udev.packages = [ ours.system-files ];
   systemd.user.services = startedBy "graphical-session.target" [ "shell" "deep-wallpaper" "listen" "screen-audio" ]
