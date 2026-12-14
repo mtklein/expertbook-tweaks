@@ -57,6 +57,16 @@
     installPhase = "install -Dm755 libspa-aec-longtail.so $out/lib/spa-0.2/aec/libspa-aec-longtail.so";
   };
 
+  gfn-redirect = pkgs.stdenv.mkDerivation {
+    pname = "gfn-redirect";
+    version = "1";
+    src = repo + "/geforcenow-hdr/redirect.c";
+    dontUnpack = true;
+    hardeningDisable = [ "fortify" "stackprotector" ];
+    buildPhase = "$CC -O2 -Wall -Wextra -shared -fPIC -o redirect.so $src";
+    installPhase = "install -Dm755 redirect.so $out/lib/redirect.so";
+  };
+
   touchpad-bpf = pkgs.stdenv.mkDerivation {
     pname = "touchpad-bpf";
     version = "1";
