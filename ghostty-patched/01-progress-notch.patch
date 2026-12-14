@@ -1,0 +1,160 @@
+diff --git i/src/apprt/gtk/class/render_surface.zig w/src/apprt/gtk/class/render_surface.zig
+index 2d02195..7393a4d 100644
+--- i/src/apprt/gtk/class/render_surface.zig
++++ w/src/apprt/gtk/class/render_surface.zig
+@@ -4,6 +4,7 @@ const glib = @import("glib");
+ const gobject = @import("gobject");
+ const gdk = @import("gdk");
+ const gtk = @import("gtk");
++const graphene = @import("graphene");
+ 
+ const global = @import("../../../global.zig");
+ const Application = @import("application.zig").Application;
+@@ -72,6 +73,9 @@ pub const RenderSurface = extern struct {
+         /// One-shot so we log the first real allocation, not every size-allocate.
+         scale_logged_size: bool = false,
+ 
++        notch: ?*gtk.ProgressBar = null,
++        notch_tick_id: c_uint = 0,
++
+         pub var offset: c_int = 0;
+     };
+ 
+@@ -110,6 +114,7 @@ pub const RenderSurface = extern struct {
+         const priv = self.private();
+ 
+         self.disconnectScaleNotify();
++        self.setNotch(null);
+ 
+         if (priv.texture) |tex| {
+             tex.as(gobject.Object).unref();
+@@ -188,6 +193,32 @@ pub const RenderSurface = extern struct {
+         const css_w: f32 = @as(f32, @floatFromInt(texture.getWidth())) / scale;
+         const css_h: f32 = @as(f32, @floatFromInt(texture.getHeight())) / scale;
+ 
++        const bounds: graphene.Rect = .{
++            .f_origin = .{ .f_x = @floatCast(origin.x), .f_y = @floatCast(origin.y) },
++            .f_size = .{ .f_width = css_w, .f_height = css_h },
++        };
++
++        const cut = self.notchRect(scale) orelse {
++            appendFrame(snap, texture, bounds, css_h);
++            return;
++        };
++        const right = cut.f_origin.f_x + cut.f_size.f_width;
++        const bottom = cut.f_origin.f_y + cut.f_size.f_height;
++        const pieces = [_]graphene.Rect{
++            .{ .f_origin = .{ .f_x = 0, .f_y = 0 }, .f_size = .{ .f_width = css_w, .f_height = cut.f_origin.f_y } },
++            .{ .f_origin = .{ .f_x = 0, .f_y = bottom }, .f_size = .{ .f_width = css_w, .f_height = css_h - bottom } },
++            .{ .f_origin = .{ .f_x = 0, .f_y = cut.f_origin.f_y }, .f_size = .{ .f_width = cut.f_origin.f_x, .f_height = cut.f_size.f_height } },
++            .{ .f_origin = .{ .f_x = right, .f_y = cut.f_origin.f_y }, .f_size = .{ .f_width = css_w - right, .f_height = cut.f_size.f_height } },
++        };
++        for (pieces) |piece| {
++            if (piece.f_size.f_width <= 0 or piece.f_size.f_height <= 0) continue;
++            snap.pushClip(&piece);
++            appendFrame(snap, texture, bounds, css_h);
++            snap.pop();
++        }
++    }
++
++    fn appendFrame(snap: *gtk.Snapshot, texture: *gdk.Texture, bounds: graphene.Rect, css_h: f32) void {
+         // GTK, Metal, Vulkan, etc. all have their origin points in the
+         // top left, but not OpenGL!
+         const flip = !rendererpkg.Renderer.custom_shader_y_is_down;
+@@ -198,10 +229,45 @@ pub const RenderSurface = extern struct {
+             snap.scale(1, -1);
+         }
+ 
+-        snap.appendTexture(texture, &.{
+-            .f_origin = .{ .f_x = @floatCast(origin.x), .f_y = @floatCast(origin.y) },
+-            .f_size = .{ .f_width = css_w, .f_height = css_h },
+-        });
++        snap.appendTexture(texture, &bounds);
++    }
++
++    pub fn setNotch(self: *Self, bar: ?*gtk.ProgressBar) void {
++        const priv = self.private();
++        const widget = self.as(gtk.Widget);
++        priv.notch = bar;
++        if (bar != null and priv.notch_tick_id == 0) {
++            priv.notch_tick_id = widget.addTickCallback(notchTick, null, null);
++        } else if (bar == null and priv.notch_tick_id != 0) {
++            widget.removeTickCallback(priv.notch_tick_id);
++            priv.notch_tick_id = 0;
++        }
++        widget.queueDraw();
++    }
++
++    fn notchTick(widget: *gtk.Widget, _: *gdk.FrameClock, _: ?*anyopaque) callconv(.c) c_int {
++        widget.queueDraw();
++        return 1;
++    }
++
++    fn notchRect(self: *Self, scale: f32) ?graphene.Rect {
++        const bar = self.private().notch orelse return null;
++        const bar_widget = bar.as(gtk.Widget);
++        if (bar_widget.getVisible() == 0) return null;
++        var child = bar_widget.getFirstChild();
++        while (child) |trough| : (child = trough.getNextSibling()) {
++            if (std.mem.orderZ(u8, trough.getCssName(), "trough") != .eq) continue;
++            const fill = trough.getFirstChild() orelse return null;
++            var r: graphene.Rect = undefined;
++            if (fill.computeBounds(self.as(gtk.Widget), &r) == 0) return null;
++            const x0 = @round(r.f_origin.f_x * scale) / scale;
++            const y0 = @round(r.f_origin.f_y * scale) / scale;
++            const x1 = @round((r.f_origin.f_x + r.f_size.f_width) * scale) / scale;
++            const y1 = @round((r.f_origin.f_y + r.f_size.f_height) * scale) / scale;
++            if (x1 <= x0 or y1 <= y0) return null;
++            return .{ .f_origin = .{ .f_x = x0, .f_y = y0 }, .f_size = .{ .f_width = x1 - x0, .f_height = y1 - y0 } };
++        }
++        return null;
+     }
+ 
+     //---------------------------------------------------------------
+diff --git i/src/apprt/gtk/class/surface.zig w/src/apprt/gtk/class/surface.zig
+index 92cd597..00ed3cc 100644
+--- i/src/apprt/gtk/class/surface.zig
++++ w/src/apprt/gtk/class/surface.zig
+@@ -1081,6 +1081,7 @@ pub const Surface = extern struct {
+             if (!config.get().@"progress-style") {
+                 log.debug("progress_report action blocked by config", .{});
+                 priv.progress_bar_overlay.as(gtk.Widget).setVisible(@intFromBool(false));
++                priv.render_surface.setNotch(null);
+                 return;
+             }
+         }
+@@ -1092,6 +1093,7 @@ pub const Surface = extern struct {
+                 // Set a value to stop the pulse animation, if there is one.
+                 progress_bar.setFraction(0);
+                 progress_bar.as(gtk.Widget).setVisible(@intFromBool(false));
++                priv.render_surface.setNotch(null);
+                 return;
+             },
+ 
+@@ -1137,6 +1139,7 @@ pub const Surface = extern struct {
+         // Assume all states lead to visibility
+         assert(value.state != .remove);
+         progress_bar.as(gtk.Widget).setVisible(@intFromBool(true));
++        priv.render_surface.setNotch(progress_bar);
+ 
+         // Start our timer to remove bad actor programs that stall
+         // the progress bar.
+diff --git i/src/apprt/gtk/css/style.css w/src/apprt/gtk/css/style.css
+index 87a19f0..9a6a3f6 100644
+--- i/src/apprt/gtk/css/style.css
++++ w/src/apprt/gtk/css/style.css
+@@ -125,6 +125,14 @@ label.resize-overlay {
+ /*
+  * Surface
+  */
++window.background {
++  background-color: transparent;
++}
++
++.surface progressbar {
++  opacity: 0;
++}
++
+ .surface progressbar.error trough progress {
+   background-color: color-mix(in srgb, var(--error-bg-color), transparent 50%);
+ }

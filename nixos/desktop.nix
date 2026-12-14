@@ -275,7 +275,10 @@ in
     }))
     hypridle
     hyprsunset
-    ghostty
+    (ghostty.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ (map (f: repo + "/ghostty-patched/${f}")
+        (lib.filter (lib.hasSuffix ".patch") (lib.attrNames (builtins.readDir (repo + "/ghostty-patched")))));
+    }))
     (chromium.override {
       commandLineArgs = lib.filter (l: l != "" && !(lib.hasPrefix "#" l))
         (lib.splitString "\n" (builtins.readFile (repo + "/common/home/.config/chromium-flags.conf")));
