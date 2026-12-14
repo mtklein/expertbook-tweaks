@@ -52,6 +52,11 @@ for f in en_GB-semaine-medium.onnx en_GB-semaine-medium.onnx.json; do
 done
 "$R/tools/claude-settings"
 
+if [[ ! -e $R/geforcenow-hdr/sdl/lib/libSDL2-2.0.so.0 ]] && sdk=$(flatpak info --user --show-sdk com.nvidia.geforcenow 2>/dev/null); then
+  flatpak install --user --noninteractive -y flathub "${sdk%%/*}//${sdk##*/}"
+  "$R/geforcenow-hdr/build-sdl" >/dev/null
+fi
+
 [[ -x $H/setup ]] && "$H/setup"
 
 if [[ ${1:-} == --system ]]; then
