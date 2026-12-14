@@ -14,5 +14,4 @@ if [ -e "$old" ] && [ -e "$new" ]; then
   differs initrd && because "the startup image changed"
   exit 1
 fi
-[ -d "/usr/lib/modules/$(uname -r)" ] || because "a new kernel is installed"
 exit 1

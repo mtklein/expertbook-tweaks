@@ -1,14 +1,6 @@
-hosts/expertbook/home/.local/bin/white-point-ctm
 __pycache__/
 geforcenow-hdr/redirect.so
 geforcenow-hdr/sdl/
 common/system/usr/local/share/expertbook-tweaks/*.f16
-common/home/.local/bin/deep-wallpaper
-wallpaper/*-protocol.c
-wallpaper/*-client-protocol.h
 common/system/usr/local/share/expertbook-tweaks/*.curves.json
-hosts/expertbook/home/.local/bin/clock-bridge
-hosts/expertbook/home/.local/lib/spa-0.2/aec/libspa-aec-longtail.so
 echo/test/*.wav
-touchpad-bpf/vmlinux.h
-touchpad-bpf/*.bpf.o

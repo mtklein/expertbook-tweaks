@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).parent
-PIPER = Path.home() / "piper/venv/bin/piper"
+PIPER = Path("/etc/expertbook/piper-venv/bin/piper")
 VOICE = Path.home() / "piper/voices/en_GB-semaine-medium.onnx"
 FAR = ("Meanwhile, this is the video. It keeps on talking the whole time, about the weather, about the harbour, about the ships "
        "coming in on the evening tide and the gulls that follow them. It does not stop for anyone. It carries on with the forecast, "

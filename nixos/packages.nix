@@ -1,8 +1,5 @@
 { pkgs, repo, host }:
 
-let
-  skipUnits = [ "getty@tty1.service.d" ];
-in
 {
   deep-wallpaper = pkgs.stdenv.mkDerivation {
     pname = "deep-wallpaper";
@@ -136,10 +133,7 @@ in
       [ -d "$root" ] || continue
       if [ -d "$root/etc/systemd/system" ]; then
         mkdir -p $out/lib/systemd/system
-        for f in "$root"/etc/systemd/system/*; do
-          case "$(basename "$f")" in ${pkgs.lib.concatStringsSep "|" skipUnits}) continue ;; esac
-          cp -r "$f" $out/lib/systemd/system/
-        done
+        cp -r "$root"/etc/systemd/system/* $out/lib/systemd/system/
       fi
       if [ -d "$root/etc/systemd/user" ]; then
         mkdir -p $out/lib/systemd/user

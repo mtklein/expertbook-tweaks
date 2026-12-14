@@ -8,7 +8,7 @@ in
     pname = "xe-patched";
     version = kernel.version;
     src = kernel.src;
-    patches = [ (repo + "/hosts/expertbook/system/usr/local/share/expertbook-tweaks/kernel-patched/01-sdp-header-word-last.patch") ];
+    patches = [ ./01-sdp-header-word-last.patch ];
     nativeBuildInputs = kernel.nativeBuildInputs ++ kernel.moduleBuildDependencies ++ [ flex bison bc python3 elfutils zlib openssl pahole ];
     postPatch = "patchShebangs scripts tools";
     makeFlags = lib.filter (f: !(lib.hasPrefix "KBUILD_OUTPUT=" f || lib.hasPrefix "KRUSTFLAGS=" f)) kernelModuleMakeFlags;

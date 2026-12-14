@@ -24,14 +24,9 @@ link() {
   echo "linked $dst"
 }
 
-nixos=
-[[ -e /etc/NIXOS ]] && nixos=1
-in_nix() {
-  [[ -n $nixos && -e /etc/systemd/user/$1 ]]
-}
 place() {
   local unit=${2##*/} l
-  if [[ $2 == .config/systemd/user/* ]] && in_nix "$unit"; then
+  if [[ $2 == .config/systemd/user/* && -e /etc/systemd/user/$unit ]]; then
     for l in ~/.config/systemd/user/"$unit" ~/.config/systemd/user/*.wants/"$unit"; do
       [[ -L $l ]] && rm "$l" && echo "left to NixOS: $l"
     done
@@ -39,17 +34,6 @@ place() {
   fi
   link "$1" "$2"
 }
-if [[ -z $nixos ]]; then
-  make -s -C "$R/geforcenow-hdr"
-  make -s -C "$R/wallpaper"
-  make -s -C "$R/bridge"
-  make -s -C "$R/echo"
-  if [[ ! -e $R/geforcenow-hdr/sdl/lib/libSDL2-2.0.so.0 ]] && flatpak info com.nvidia.geforcenow &>/dev/null; then
-    flatpak install --user --noninteractive -y flathub org.freedesktop.Sdk//24.08
-    "$R/geforcenow-hdr/build-sdl" >/dev/null
-  fi
-  [[ -x $H/setup ]] && "$H/setup" "$R" build
-fi
 mkdir -p ~/.local/bin ~/.local/share ~/.config
 find ~/.local/bin ~/.local/share ~/.config -maxdepth 5 -xtype l -lname "$R/*" -delete
 for root in "$R/common/home" "$H/home"; do
@@ -62,24 +46,13 @@ for root in "$R/common/home" "$H/home"; do
   (cd "$root" && find . "${skip[@]}" -type f -print) | while read -r f; do place "$root" "${f#./}"; done
 done
 
-if [[ -z $nixos && ! -x ~/piper/venv/bin/piper ]]; then
-  python3 -m venv ~/piper/venv
-  ~/piper/venv/bin/pip install --quiet piper-tts
-fi
 for f in en_GB-semaine-medium.onnx en_GB-semaine-medium.onnx.json; do
   [[ -s ~/piper/voices/$f ]] ||
     curl -fsSL --create-dirs -o ~/piper/voices/"$f" "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/semaine/medium/$f"
 done
 "$R/tools/claude-settings"
 
-systemctl --user daemon-reload
-units=(shell.service screen-audio.service deep-wallpaper.service charge-limit.service sun-times.timer steam-busy.path)
-[[ -z $nixos ]] && units+=(hypridle.service)
-[[ -d ~/listen/models ]] && units+=(listen.service)
-for u in "${units[@]}"; do
-  in_nix "$u" || systemctl --user enable --now "$u"
-done
-[[ -x $H/setup ]] && "$H/setup" "$R" enable
+[[ -x $H/setup ]] && "$H/setup"
 
 if [[ ${1:-} == --system ]]; then
   share="$R/common/system/usr/local/share/expertbook-tweaks"

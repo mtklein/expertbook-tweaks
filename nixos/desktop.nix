@@ -2,16 +2,9 @@
 
 let
   skipEtc = [
-    "pacman.d/"
-    "limine-entry-tool.d/"
-    "mkinitcpio.conf.d/"
-    "plymouth/"
-    "ssh/"
-    "systemd/zram-generator.conf.d/"
     "systemd/system/"
     "systemd/user/"
     "udev/"
-    "pam.d/"
   ];
   executable = [ "NetworkManager/dispatcher.d/" ];
   filesUnder = dir:

@@ -1,22 +1,4 @@
 #!/bin/bash
 set -euo pipefail
-if [[ -e /etc/NIXOS ]]; then
-  share=usr/local/share/expertbook-tweaks
-  install -Dm644 -t "/$share" "$1/common/system/$share"/*.{f16,curves.json}
-  exit 0
-fi
-for root in "$1/common/system" "$2/system"; do
-  [[ -d $root ]] || continue
-  cd "$root"
-  find . -type f | while read -r f; do
-    install -Dm644 "$f" "/${f#./}" && echo "installed /${f#./}"
-  done
-done
-chmod 755 /usr/lib/systemd/system-sleep/unmount-fuse
-systemctl daemon-reload
-systemctl enable --now sshd.service
-systemctl reload sshd.service
-systemd-tmpfiles --create /etc/tmpfiles.d/expertbook-tweaks.conf
-udevadm control --reload
-systemd-hwdb update && udevadm trigger -s input
-if [[ -x $2/setup-system ]]; then "$2/setup-system" "$1"; fi
+share=usr/local/share/expertbook-tweaks
+install -Dm644 -t "/$share" "$1/common/system/$share"/*.{f16,curves.json}
