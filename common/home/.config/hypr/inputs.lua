@@ -86,8 +86,6 @@ hl.device({
   scroll_factor = 0.8,
 })
 
-o.window("(com\\.mitchellh\\.ghostty|expertbook\\.console)", { scroll_touchpad = 2.0 })
-
 local typing_guard = true
 local function is_game(window)
   if not window then return false end
