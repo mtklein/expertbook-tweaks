@@ -22,7 +22,7 @@ Scope {
 
   function lock() {
     if (session.locked) return
-    Quickshell.execDetached(["touch", flag])
+    Quickshell.execDetached(["sh", "-c", "touch \"$1\"; listen wake-word", "sh", flag])
     failures = 0
     failure = ""
     quickFailures = 0
@@ -32,7 +32,7 @@ Scope {
 
   function unlock() {
     dark = false
-    Quickshell.execDetached(["rm", "-f", flag])
+    Quickshell.execDetached(["sh", "-c", "rm -f \"$1\"; listen wake-word", "sh", flag])
     session.locked = false
     checking = false
     readerLive = false

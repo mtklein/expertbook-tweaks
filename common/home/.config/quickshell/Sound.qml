@@ -43,6 +43,21 @@ Singleton {
     onLoadFailed: root.hushed = false
   }
 
+  property bool wakeWord: false
+
+  FileView {
+    id: wakeWordFile
+    path: Quickshell.env("HOME") + "/.local/state/wake-word"
+    printErrors: false
+    onLoaded: root.wakeWord = text().trim() === "on"
+    onLoadFailed: root.wakeWord = false
+  }
+
+  IpcHandler {
+    target: "wakeword"
+    function refresh(): void { wakeWordFile.reload() }
+  }
+
   property string picked: ""
 
   FileView {

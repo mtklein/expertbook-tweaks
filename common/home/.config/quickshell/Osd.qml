@@ -51,6 +51,7 @@ Scope {
             "white-point": "󰔏",
             "keyboard": "󰌌",
             "stay-awake": "󰅶",
+            "wake-word": "󰗋",
             "scale": "󰍹",
             "volume": amount > 66 ? "󰕾" : (amount > 33 ? "󰖀" : "󰕿"),
             "muted": "󰝟",

@@ -186,4 +186,12 @@ Column {
       }
     }
   }
+
+  PanelRow {
+    icon: "󰗋"
+    label: "Wake word"
+    strong: Sound.wakeWord
+    note: Sound.wakeWord ? "on" : "off"
+    onClicked: Quickshell.execDetached(["wake-word", "toggle"])
+  }
 }

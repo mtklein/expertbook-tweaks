@@ -293,24 +293,28 @@ function console_type(text, window)
   return true
 end
 
-function listen_tap()
-  if listening then
-    listen("cancel")
-    return
-  end
+local never_mind
+never_mind = hl.bind("Escape", function()
+  never_mind:set_enabled(false)
+  listen("cancel")
+end, { description = "Throw away what followed the wake word" })
+never_mind:set_enabled(false)
+
+function listen_woken()
   listening = true
-  listen("start")
+  never_mind:set_enabled(true)
   quiet_room()
 end
 
 function listen_done(sent, shown)
   listening = false
+  never_mind:set_enabled(false)
   if not shown then return end
   hl.exec_cmd("dictation-key unhush")
   if not sent then hl.exec_cmd("rm -f \"$XDG_RUNTIME_DIR/speak-replies.dictated\"") end
 end
 
-o.bind("code:192", "Talk to the console: tap to start; a pause sends, a second tap cancels", listen_tap)
+o.bind("code:192", "Wake word on or off", "wake-word toggle")
 
 local RIGHT_ALT = 108
 local TALK_AFTER_MS = 200

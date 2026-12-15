@@ -1,0 +1,15 @@
+#!/bin/bash
+flag=~/.local/state/wake-word
+state=off
+[[ -r $flag ]] && state=$(<"$flag")
+case ${1:-} in
+  toggle) [[ $state == on ]] && state=off || state=on ;;
+  on|off) state=$1 ;;
+  *) echo "usage: wake-word toggle|on|off" >&2; exit 2 ;;
+esac
+mkdir -p "${flag%/*}"
+echo "$state" > "$flag.new"
+mv "$flag.new" "$flag"
+listen wake-word >/dev/null || state="$state, but dictation is not running"
+qs ipc call wakeword refresh >/dev/null
+qs ipc call osd pop wake-word -1 "Wake word $state" >/dev/null
