@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
+import hashlib
 import os
 import queue
+import shutil
 import socket
 import subprocess
 import sys
@@ -12,7 +14,10 @@ RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp"))
 SOCKET = Path(os.environ.get("LISTEN_SOCKET", RUNTIME / "listen.sock"))
 FROM_SINK = os.environ.get("LISTEN_FROM_SINK")
 MODELS = Path("/etc/expertbook/listen-models")
-PARAKEET = MODELS / "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8"
+ON_PROCESSOR = MODELS / "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8"
+ON_NPU = MODELS / "parakeet-tdt-0.6b-v2-onnx"
+COMPILED = Path.home() / ".cache/listen-npu"
+NPU_SECONDS = (5, 10, 20)
 RATE = 16000
 CHUNK = 512
 SILENCE_TO_SEND = 3.0
@@ -67,23 +72,122 @@ class Session:
         caption(self.shown[1], self.shown[0])
 
 
+class ProcessorModel:
+    def __init__(self):
+        import sherpa_onnx
+
+        options = RUNTIME / "listen-onnxruntime.config"
+        options.write_text("SessionConfig.session.intra_op.allow_spinning=0\nSessionConfig.session.inter_op.allow_spinning=0\n")
+        self.recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(
+            encoder=str(ON_PROCESSOR / "encoder.int8.onnx"),
+            decoder=str(ON_PROCESSOR / "decoder.int8.onnx"),
+            joiner=str(ON_PROCESSOR / "joiner.int8.onnx"),
+            tokens=str(ON_PROCESSOR / "tokens.txt"),
+            model_type="nemo_transducer",
+            num_threads=4,
+            provider=f"cpu:{options}",
+        )
+
+    def transcribe(self, audio):
+        stream = self.recognizer.create_stream()
+        stream.accept_waveform(RATE, audio)
+        self.recognizer.decode_stream(stream)
+        return stream.result.text.strip()
+
+
+def npu_encoder(core, seconds, cache):
+    encoder = core.read_model(ON_NPU / "encoder-model.onnx")
+    encoder.reshape({"audio_signal": [1, 128, seconds * 100], "length": [1]})
+    return core.compile_model(encoder, "NPU", {"CACHE_DIR": str(cache), "PERFORMANCE_HINT": "LATENCY"})
+
+
+def compile_for_npu(folder):
+    import openvino
+
+    for seconds in NPU_SECONDS:
+        began = time.time()
+        npu_encoder(openvino.Core(), seconds, folder)
+        log(f"compiled for {seconds} s phrases in {time.time() - began:.1f} s")
+
+
+class NpuModel:
+    def __init__(self):
+        import numpy
+        import onnxruntime
+        import openvino
+
+        self.np = numpy
+        self.words = [line.rsplit(" ", 1)[0] for line in (ON_NPU / "vocab.txt").read_text().splitlines()]
+        self.blank = len(self.words) - 1
+        one_thread = onnxruntime.SessionOptions()
+        one_thread.intra_op_num_threads = 1
+        self.features = onnxruntime.InferenceSession(str(ON_NPU / "nemo128.onnx"), one_thread)
+        core = openvino.Core()
+        decoder = core.read_model(ON_NPU / "decoder_joint-model.onnx")
+        decoder.reshape({"encoder_outputs": [1, 1024, 1], "targets": [1, 1], "target_length": [1],
+                         "input_states_1": [2, 1, 640], "input_states_2": [2, 1, 640]})
+        self.decoder = core.compile_model(decoder, "CPU", {"INFERENCE_NUM_THREADS": 1}).create_infer_request()
+        parts = (openvino.__file__, "/run/opengl-driver/lib/libze_intel_npu.so.1", ON_NPU / "encoder-model.onnx")
+        cache = COMPILED / hashlib.sha256(" ".join(os.path.realpath(p) for p in parts).encode()).hexdigest()[:16]
+        if not cache.exists():
+            shutil.rmtree(COMPILED, ignore_errors=True)
+            fresh = cache.with_suffix(".new")
+            fresh.mkdir(parents=True)
+            subprocess.run([sys.executable, __file__, "compile", str(fresh)], check=True)
+            fresh.rename(cache)
+        self.encoders = {seconds * 100: npu_encoder(core, seconds, cache).create_infer_request() for seconds in NPU_SECONDS}
+
+    def transcribe(self, audio):
+        longest = int((NPU_SECONDS[-1] - 0.1) * RATE)
+        texts = []
+        while len(audio) > longest:
+            step = RATE // 10
+            start = longest - 5 * RATE
+            loudness = [float(self.np.square(audio[i:i + step]).sum()) for i in range(start, longest, step)]
+            cut = start + step * int(self.np.argmin(loudness)) + step // 2
+            texts.append(self.phrase(audio[:cut]))
+            audio = audio[cut:]
+        texts.append(self.phrase(audio))
+        return " ".join(t for t in texts if t)
+
+    def phrase(self, audio):
+        np = self.np
+        features, count = self.features.run(None, {"waveforms": audio[None], "waveforms_lens": np.array([len(audio)], np.int64)})
+        count = int(count[0])
+        frames = min(f for f in self.encoders if f >= count)
+        padded = np.zeros((1, 128, frames), np.float32)
+        padded[:, :, :count] = features[:, :, :count]
+        encoder = self.encoders[frames]
+        encoder.infer({"audio_signal": padded, "length": np.array([count], np.int64)})
+        encoded = encoder.get_output_tensor(0).data
+        steps = int(encoder.get_output_tensor(1).data[0])
+        state = [np.zeros((2, 1, 640), np.float32)] * 2
+        last, words, at, here = self.blank, [], 0, 0
+        while at < steps:
+            answer = self.decoder.infer({
+                "encoder_outputs": encoded[:, :, at:at + 1], "targets": np.array([[last]], np.int32),
+                "target_length": np.array([1], np.int32), "input_states_1": state[0], "input_states_2": state[1]})
+            scores = answer[0].reshape(-1)
+            word, skip = int(scores[:self.blank + 1].argmax()), int(scores[self.blank + 1:].argmax())
+            if word != self.blank:
+                words.append(self.words[word])
+                last, here = word, here + 1
+                state = [answer[2].copy(), answer[3].copy()]
+            if skip == 0 and (word == self.blank or here >= 10):
+                skip = 1
+            if skip:
+                here = 0
+            at += skip
+        return "".join(words).replace("\u2581", " ").strip()
+
+
 class Listener:
     def __init__(self):
         import numpy
         import sherpa_onnx
 
         self.np = numpy
-        options = RUNTIME / "listen-onnxruntime.config"
-        options.write_text("SessionConfig.session.intra_op.allow_spinning=0\nSessionConfig.session.inter_op.allow_spinning=0\n")
-        self.recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(
-            encoder=str(PARAKEET / "encoder.int8.onnx"),
-            decoder=str(PARAKEET / "decoder.int8.onnx"),
-            joiner=str(PARAKEET / "joiner.int8.onnx"),
-            tokens=str(PARAKEET / "tokens.txt"),
-            model_type="nemo_transducer",
-            num_threads=4,
-            provider=f"cpu:{options}",
-        )
+        self.model = NpuModel() if ON_NPU.exists() else ProcessorModel()
         config = sherpa_onnx.VadModelConfig()
         config.silero_vad.model = str(MODELS / "silero_vad.onnx")
         config.silero_vad.min_silence_duration = 0.5
@@ -118,12 +222,6 @@ class Listener:
             self.session.reveal()
         return "shown"
 
-    def transcribe(self, audio):
-        stream = self.recognizer.create_stream()
-        stream.accept_waveform(RATE, audio)
-        self.recognizer.decode_stream(stream)
-        return stream.result.text.strip()
-
     def live(self, session, pieces, phrases, speaking, done, said):
         shown, tail_from = 0, 0
         while True:
@@ -131,7 +229,7 @@ class Listener:
             changed = False
             while not phrases.empty():
                 audio, end = phrases.get()
-                text = self.transcribe(audio)
+                text = self.model.transcribe(audio)
                 if text:
                     said.append(text)
                 tail_from, changed = end, True
@@ -143,7 +241,7 @@ class Listener:
                 shown = count
                 audio = self.np.concatenate(pieces)[tail_from:]
                 if len(audio) >= 0.3 * RATE:
-                    tail = self.transcribe(audio[-LIVE_WINDOW * RATE:])
+                    tail = self.model.transcribe(audio[-LIVE_WINDOW * RATE:])
                 changed = True
             if changed and not done.is_set():
                 session.caption(" ".join(said) + "\t" + tail)
@@ -247,6 +345,8 @@ def serve():
 if __name__ == "__main__":
     if sys.argv[1:] == ["serve"]:
         serve()
+    elif sys.argv[1:2] == ["compile"] and len(sys.argv) == 3:
+        compile_for_npu(Path(sys.argv[2]))
     elif sys.argv[1:2] in (["start"], ["show"], ["send"], ["cancel"]):
         tell(" ".join(sys.argv[1:]))
     else:

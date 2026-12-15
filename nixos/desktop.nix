@@ -111,8 +111,6 @@ in
     };
     "expertbook/piper-venv".source = pkgs.python3.withPackages (p: [ (p.toPythonModule pkgs.piper-tts) ]);
     "expertbook/gfn-redirect.so".source = "${ours.gfn-redirect}/lib/redirect.so";
-    "expertbook/listen-env".source = pkgs.python3.withPackages (p: [ p.sherpa-onnx p.numpy ]);
-    "expertbook/listen-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8".source = ours.parakeet;
     "expertbook/listen-models/silero_vad.onnx".source = ours.silero-vad;
     "expertbook/bin".source = "${pkgs.symlinkJoin {
       name = "expertbook-bin";

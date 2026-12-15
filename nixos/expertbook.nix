@@ -34,6 +34,7 @@ in
     options hid_apple fnmode=2
   '';
   hardware.cpu.intel.updateMicrocode = true;
+  hardware.cpu.intel.npu.enable = true;
   nixpkgs.overlays = [
     (final: prev: {
       sof-firmware = if lib.versionAtLeast prev.sof-firmware.version "2026.09.2" then prev.sof-firmware else prev.sof-firmware.overrideAttrs {
@@ -93,6 +94,8 @@ in
     protontricks
   ];
   environment.etc = {
+    "expertbook/listen-env".source = pkgs.python3.withPackages (p: [ p.sherpa-onnx p.numpy p.onnxruntime p.openvino ]);
+    "expertbook/listen-models/parakeet-tdt-0.6b-v2-onnx".source = ours.parakeet-npu;
     "wireplumber/wireplumber.conf.d/52-disable-bt-sco-offload.conf".source = asus + "/audio-fix/52-disable-bt-sco-offload.conf";
     "expertbook/bin".source = lib.mkForce "${pkgs.symlinkJoin {
       name = "expertbook-bin";
