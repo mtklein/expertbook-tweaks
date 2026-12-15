@@ -12,7 +12,6 @@ resize-overlay = never
 cursor-style = block
 cursor-style-blink = false
 shell-integration-features = no-cursor,ssh-env
-mouse-scroll-multiplier = 3
 scrollback-limit-lines = 100000
 bell-features = no-system,no-audio,no-attention,no-title,no-border
 app-notifications = false
