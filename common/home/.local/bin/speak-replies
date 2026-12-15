@@ -7,6 +7,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections import deque
 from pathlib import Path
 
 HOME = Path.home()
@@ -18,10 +19,15 @@ VOICE = HOME / "piper/voices/en_GB-semaine-medium.onnx"
 MAIN, QUOTE = 0, 1
 PACE = {MAIN: 0.87, QUOTE: 1.0}
 RATE = 22050
+HOLD_MEDIA = 2
 
 CONTEXT = (
-    "The user dictated this message, so the reply is spoken. When this turn ends, its final message is read aloud to the user by a "
-    "text-to-speech voice, and is also shown on screen as usual. How it is read: ordinary text is spoken "
+    "The user dictated this message, so the reply is spoken. Everything you write is read aloud by a text-to-speech voice as you "
+    "write it, text between tool calls included; only the final message is also sure to be seen on screen. When the work will take "
+    "more than a few seconds, write one short sentence before the first tool call saying what you are doing. After that, write "
+    "between tool calls only for real news: a finding, a change of direction, the start of a long wait. One sentence each, nothing "
+    "for routine steps. This replaces any instruction to stay silent between tool calls. A progress line still waiting when a newer "
+    "message starts is dropped, so the final message has to carry everything that matters. How it is read: ordinary text is spoken "
     "by the main voice; lines that begin with '>' are spoken by a second voice, meant for quoted material "
     "such as an error message, a log line or the user's own words; code blocks and tables are not read, "
     "the listener only hears that one is on screen; headings, bullets and emphasis marks are dropped; "
@@ -63,47 +69,65 @@ def inline(text):
     return text.strip()
 
 
-def segments(message):
-    lines = message.splitlines()
-    for i, line in enumerate(lines):
-        if re.fullmatch(r"\**Sources:?\**", line.strip()):
-            lines = lines[:i]
-            break
-    out = []
+class Reader:
+    def __init__(self):
+        self.in_code = self.in_table = self.in_sources = False
 
-    def say(speaker, text):
-        text = inline(text)
-        if not text:
-            return
-        if text[-1] not in ".!?:;,":
-            text += "."
-        if out and out[-1][0] == speaker:
-            out[-1][1] += " " + text
-        else:
-            out.append([speaker, text])
+    def segments(self, text):
+        out = []
 
-    in_code = in_table = False
-    for line in lines:
-        stripped = line.strip()
-        if stripped.startswith("```"):
-            in_code = not in_code
-            if in_code:
-                say(MAIN, "There is a code block on screen.")
-            continue
-        if in_code:
-            continue
-        if stripped.startswith("|"):
-            if not in_table:
-                say(MAIN, "There is a table on screen.")
-            in_table = True
-            continue
-        in_table = False
-        if stripped.startswith(">"):
-            say(QUOTE, stripped.lstrip("> "))
-            continue
-        stripped = re.sub(r"^(#+|[-*+]|\d+[.)])\s+", "", stripped)
-        say(MAIN, stripped)
-    return out
+        def say(speaker, line):
+            line = inline(line)
+            if not line:
+                return
+            if line[-1] not in ".!?:;,":
+                line += "."
+            if out and out[-1][0] == speaker:
+                out[-1][1] += " " + line
+            else:
+                out.append([speaker, line])
+
+        for line in text.splitlines():
+            stripped = line.strip()
+            if re.fullmatch(r"\**Sources:?\**", stripped):
+                self.in_sources = True
+            if self.in_sources:
+                break
+            if stripped.startswith("```"):
+                self.in_code = not self.in_code
+                if self.in_code:
+                    say(MAIN, "There is a code block on screen.")
+                continue
+            if self.in_code:
+                continue
+            if stripped.startswith("|"):
+                if not self.in_table:
+                    say(MAIN, "There is a table on screen.")
+                self.in_table = True
+                continue
+            self.in_table = False
+            if stripped.startswith(">"):
+                say(QUOTE, stripped.lstrip("> "))
+                continue
+            say(MAIN, re.sub(r"^(#+|[-*+]|\d+[.)])\s+", "", stripped))
+        return out
+
+
+class Message:
+    def __init__(self, turn):
+        self.turn = turn
+        self.reader = Reader()
+        self.early = {}
+        self.next = 0
+        self.muted = False
+
+    def ready(self, index, text):
+        self.early[index] = text
+        out = []
+        while self.next in self.early:
+            out.append(self.early.pop(self.next))
+            self.next += 1
+        return "".join(out)
 
 
 class Speaker:
@@ -112,63 +136,100 @@ class Speaker:
 
         self.config = SynthesisConfig
         self.voice = PiperVoice.load(VOICE)
-        self.stopped = threading.Event()
-        self.thread = None
+        self.changed = threading.Condition()
+        self.queue = deque()
+        self.hushed = 0
         self.player = None
+        self.holding = False
+        self.messages = {}
+        media("resume", "speech")
+        threading.Thread(target=self.run, daemon=True).start()
 
     def hush(self):
-        self.stopped.set()
-        if self.player:
-            self.player.terminate()
-        if self.thread:
-            self.thread.join()
-        self.thread = self.player = None
-        media("resume", "speech")
+        with self.changed:
+            self.hushed += 1
+            self.queue.clear()
+            for message in self.messages.values():
+                message.muted = True
+            if self.player:
+                self.player.terminate()
+            self.release()
 
-    def say(self, message):
-        asked = time.monotonic()
-        parts = segments(message)
-        if not parts:
+    def release(self):
+        if self.holding:
+            self.holding = False
+            media("resume", "speech")
+
+    def part(self, told):
+        key = told["message_id"]
+        if key not in self.messages:
+            while len(self.messages) >= 8:
+                del self.messages[next(iter(self.messages))]
+            self.messages[key] = Message(told["turn_id"])
+        message = self.messages[key]
+        parts = message.reader.segments(message.ready(told["index"], told["delta"]))
+        if message.muted or not parts:
             return
-        self.hush()
+        if subprocess.run(["dictation-key", "recording"]).returncode == 0:
+            message.muted = True
+            return
+        self.add(parts, message)
+
+    def add(self, parts, message):
+        with self.changed:
+            self.queue = deque(p for p in self.queue if p[0] is message or p[0].turn != message.turn)
+            self.queue.extend((message, speaker, text, time.monotonic()) for speaker, text in parts)
+            self.changed.notify()
+
+    def start_player(self):
         try:
             sink = subprocess.run(["screen-audio", "console-sink"], capture_output=True, text=True, timeout=3).stdout.strip()
         except (OSError, subprocess.SubprocessError):
             sink = ""
-        self.player = subprocess.Popen(
+        return subprocess.Popen(
             ["pw-cat", "-p", "--raw", "--format", "s16", "--rate", str(RATE), "--channels", "1",
              "--properties", '{ application.name = "Spoken replies" }'] + (["--target", sink] if sink else []) + ["-"],
             stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        media("pause", "speech")
-        self.stopped = threading.Event()
-        self.thread = threading.Thread(target=self.play, args=(parts, self.player, self.stopped, asked), daemon=True)
-        self.thread.start()
 
-    def play(self, parts, player, stopped, asked):
-        pause = bytes(2 * (RATE // 4))
-        first = True
-        try:
-            for speaker, text in parts:
-                for chunk in self.voice.synthesize(text, self.config(speaker_id=speaker, length_scale=PACE[speaker])):
-                    if stopped.is_set():
-                        return
-                    if first:
-                        print(f"first audio {time.monotonic() - asked:.3f} s after the request", file=sys.stderr, flush=True)
-                        first = False
-                    player.stdin.write(chunk.audio_int16_bytes)
-                    player.stdin.flush()
-                player.stdin.write(pause)
-            player.stdin.close()
-            player.wait()
-        except BrokenPipeError:
-            pass
-        finally:
+    def run(self):
+        while True:
+            with self.changed:
+                if not self.changed.wait_for(lambda: self.queue, timeout=HOLD_MEDIA if self.holding else None):
+                    self.release()
+                    continue
+                _, speaker, text, asked = self.queue.popleft()
+                mine = self.hushed
+                if not self.holding:
+                    self.holding = True
+                    media("pause", "speech")
+                fresh = self.player is None
+                if fresh:
+                    self.player = self.start_player()
+            self.play(speaker, text, mine, asked if fresh else None)
+            with self.changed:
+                if self.queue and self.hushed == mine:
+                    continue
             try:
-                player.stdin.close()
+                self.player.stdin.close()
             except BrokenPipeError:
                 pass
-            if not stopped.is_set():
-                media("resume", "speech")
+            self.player.wait()
+            with self.changed:
+                self.player = None
+
+    def play(self, speaker, text, mine, asked):
+        try:
+            for chunk in self.voice.synthesize(text, self.config(speaker_id=speaker, length_scale=PACE[speaker])):
+                if self.hushed != mine:
+                    return
+                if asked is not None:
+                    print(f"first audio {time.monotonic() - asked:.3f} s after the request", file=sys.stderr, flush=True)
+                    asked = None
+                self.player.stdin.write(chunk.audio_int16_bytes)
+                self.player.stdin.flush()
+            self.player.stdin.write(bytes(2 * (RATE // 4)))
+        except BrokenPipeError:
+            pass
 
 
 def serve():
@@ -183,7 +244,9 @@ def serve():
         with conn:
             verb, _, body = conn.makefile().read().partition("\n")
         if verb == "say":
-            speaker.say(body)
+            speaker.add(Reader().segments(body), Message(None))
+        elif verb == "part":
+            speaker.part(json.loads(body))
         elif verb == "hush":
             speaker.hush()
 
@@ -214,19 +277,15 @@ def main():
             SPOKEN.write_text(mine)
             print(json.dumps({"hookSpecificOutput": {
                 "hookEventName": "UserPromptSubmit", "additionalContext": CONTEXT}}))
-    elif command == "say":
-        if len(sys.argv) > 2:
-            message = " ".join(sys.argv[2:])
-        else:
-            told = event()
-            if not SPOKEN.exists() or SPOKEN.read_text() != str(told.get("session_id") or ""):
-                return
-            message = told.get("last_assistant_message") or ""
-        if subprocess.run(["dictation-key", "recording"]).returncode == 0:
+    elif command == "display":
+        told = event()
+        if told.get("agent_id") or not SPOKEN.exists() or SPOKEN.read_text() != str(told.get("session_id") or ""):
             return
-        tell("say", message)
+        tell("part", json.dumps({key: told[key] for key in ("turn_id", "message_id", "index", "delta")}))
+    elif command == "say" and len(sys.argv) > 2:
+        tell("say", " ".join(sys.argv[2:]))
     else:
-        sys.exit("usage: speak-replies serve | hush | dictating | context | say [text]")
+        sys.exit("usage: speak-replies serve | hush | dictating | context | display | say TEXT")
 
 
 if __name__ == "__main__":
