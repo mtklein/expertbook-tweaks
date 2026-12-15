@@ -22,7 +22,6 @@ RATE = 16000
 CHUNK = 512
 SILENCE_TO_SEND = 3.0
 CAPTION = RUNTIME / "listen-caption"
-LIVE_EVERY = 0.4
 LIVE_WINDOW = 30
 LONGEST = 600
 
@@ -73,6 +72,8 @@ class Session:
 
 
 class ProcessorModel:
+    caption_pause = 0.4
+
     def __init__(self):
         import sherpa_onnx
 
@@ -111,6 +112,8 @@ def compile_for_npu(folder):
 
 
 class NpuModel:
+    caption_pause = 0.1
+
     def __init__(self):
         import numpy
         import onnxruntime
@@ -225,7 +228,7 @@ class Listener:
     def live(self, session, pieces, phrases, speaking, done, said):
         shown, tail_from = 0, 0
         while True:
-            finished = done.wait(LIVE_EVERY)
+            finished = done.wait(self.model.caption_pause)
             changed = False
             while not phrases.empty():
                 audio, end = phrases.get()
@@ -237,7 +240,7 @@ class Listener:
                 return
             count = len(pieces)
             tail = ""
-            if speaking.is_set() and count - shown >= 0.3 * RATE / CHUNK:
+            if speaking.is_set() and count - shown >= self.model.caption_pause * RATE / CHUNK:
                 shown = count
                 audio = self.np.concatenate(pieces)[tail_from:]
                 if len(audio) >= 0.3 * RATE:
