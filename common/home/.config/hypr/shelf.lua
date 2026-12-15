@@ -175,5 +175,7 @@ local function track(axis)
   }
 end
 
-hl.gesture({ fingers = 3, direction = "horizontal", action = track("x") })
-hl.gesture({ fingers = 3, direction = "vertical", action = track("y") })
+for _, fingers in ipairs({ 3, 4 }) do
+  hl.gesture({ fingers = fingers, direction = "horizontal", action = track("x") })
+  hl.gesture({ fingers = fingers, direction = "vertical", action = track("y") })
+end
