@@ -194,4 +194,12 @@ Column {
     note: Sound.wakeWord ? "on" : "off"
     onClicked: Quickshell.execDetached(["wake-word", "toggle"])
   }
+  PanelRow {
+    visible: Sound.wakeWord
+    icon: "󰍩"
+    label: "Reply without it"
+    strong: Sound.replies !== "off"
+    note: ({ always: "after anything said", done: "after the last word", off: "off" })[Sound.replies] || ""
+    onClicked: Quickshell.execDetached(["wake-word", "replies"])
+  }
 }

@@ -24,6 +24,7 @@ ensure("UserPromptSubmit", "$HOME/.local/bin/speak-replies context")
 hooks["Stop"] = [g for g in hooks.get("Stop", [])
                  if all(h.get("command") != "$HOME/.local/bin/speak-replies say" for h in g.get("hooks", []))]
 ensure("MessageDisplay", "$HOME/.local/bin/speak-replies display", **{"async": True})
+ensure("Stop", "$HOME/.local/bin/speak-replies turn-end", **{"async": True})
 ensure("UserPromptSubmit", "$HOME/.local/bin/claude-busy on", **{"async": True})
 ensure("Stop", "$HOME/.local/bin/claude-busy off", **{"async": True})
 ensure("SessionEnd", "$HOME/.local/bin/claude-busy off", **{"async": True})

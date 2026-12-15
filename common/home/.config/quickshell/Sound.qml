@@ -44,6 +44,15 @@ Singleton {
   }
 
   property bool wakeWord: false
+  property string replies: "always"
+
+  FileView {
+    id: repliesFile
+    path: Quickshell.env("HOME") + "/.local/state/listen-for-replies"
+    printErrors: false
+    onLoaded: root.replies = text().trim()
+    onLoadFailed: root.replies = "always"
+  }
 
   FileView {
     id: wakeWordFile
@@ -55,7 +64,7 @@ Singleton {
 
   IpcHandler {
     target: "wakeword"
-    function refresh(): void { wakeWordFile.reload() }
+    function refresh(): void { wakeWordFile.reload(); repliesFile.reload() }
   }
 
   property string picked: ""

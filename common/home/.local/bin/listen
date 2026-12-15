@@ -34,6 +34,8 @@ NAME_EVERY = 0.25
 BEFORE_SPEECH = 0.6
 LEAD_IN = 0.3
 WAIT_FOR_REQUEST = 7.0
+REPLY_WITHIN = 8.0
+FILLER = re.compile(r"\W*(?:(?:u+h+|u+m+|h*m+|mm+-?hmm+|ah|oh)\W*)*", re.I)
 
 
 def log(*words):
@@ -53,6 +55,15 @@ def caption(text, state="listening"):
         fresh.replace(CAPTION)
 
 
+def close_caption():
+    with CAPTION_LOCK:
+        try:
+            if CAPTION.read_text().startswith("open\n"):
+                CAPTION.unlink()
+        except OSError:
+            pass
+
+
 def tell(command):
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
         s.connect(str(SOCKET))
@@ -62,11 +73,11 @@ def tell(command):
 
 
 class Session:
-    def __init__(self, hold, visible, woken=False):
+    def __init__(self, hold, visible, woken=False, reply=False):
         self.hold = hold
         self.woken = woken
         self.named = not woken
-        self.answered = False
+        self.reply = self.answered = reply
         self.visible = visible
         self.end = threading.Event()
         self.send = False
@@ -224,6 +235,7 @@ class Listener:
         self.lock = threading.Lock()
         self.session = None
         self.poked = threading.Event()
+        self.reply_until = 0
         threading.Thread(target=self.await_name, daemon=True).start()
 
     def wake_wanted(self):
@@ -232,6 +244,19 @@ class Listener:
         except OSError:
             on = False
         return on and not LOCKED.exists() and self.session is None
+
+    def open_for_reply(self):
+        with self.lock:
+            if not self.wake_wanted():
+                return "not listening"
+            self.reply_until = time.time() + REPLY_WITHIN
+            caption("", "open")
+        return "open"
+
+    def close_for_reply(self):
+        self.reply_until = 0
+        close_caption()
+        return "closed"
 
     def await_name(self):
         while True:
@@ -249,7 +274,7 @@ class Listener:
         recorder = self.record()
         vad = self.sherpa.VoiceActivityDetector(self.vad_config, buffer_size_in_seconds=30)
         recent = collections.deque(maxlen=int(BEFORE_SPEECH * RATE / CHUNK))
-        phrase, checked = None, 0
+        phrase, checked, reply = None, 0, False
         try:
             while True:
                 if self.poked.is_set():
@@ -264,6 +289,8 @@ class Listener:
                 while not vad.empty():
                     vad.pop()
                 speaking = vad.is_speech_detected()
+                if self.reply_until and phrase is None and time.time() > self.reply_until:
+                    self.close_for_reply()
                 if phrase is None:
                     if not speaking:
                         continue
@@ -277,12 +304,14 @@ class Listener:
                 if checked < len(phrase):
                     checked = len(phrase)
                     heard = self.model.transcribe(self.samples(b"".join(phrase)))
-                    if NAME.match(heard):
+                    reply = self.reply_until > 0 and not NAME.match(heard) and not FILLER.fullmatch(heard)
+                    if reply or NAME.match(heard):
                         with self.lock:
                             if self.session:
                                 return
-                            session = self.session = Session(False, True, woken=True)
-                        log(f"woken by {heard!r}")
+                            session = self.session = Session(False, True, woken=True, reply=reply)
+                            self.reply_until = 0
+                        log(f"{'reply begins' if reply else 'woken by'} {heard!r}")
                         threading.Thread(target=subprocess.run, args=(["hyprctl", "eval", "listen_woken()"],),
                                          kwargs={"capture_output": True}, daemon=True).start()
                         self.run(session, recorder, phrase)
@@ -290,6 +319,7 @@ class Listener:
                 if not speaking:
                     phrase = None
         finally:
+            self.close_for_reply()
             recorder.terminate()
             recorder.wait()
 
@@ -411,6 +441,8 @@ class Listener:
         if reason != "key":
             session.send = True
         text = " ".join(said) if session.send else ""
+        if session.reply and FILLER.fullmatch(text):
+            text = ""
         log(f"stopped by {reason} after {time.time() - began:.1f} s, text ready {time.time() - t:.3f} s later: {text!r}")
         with self.lock:
             self.session = None
@@ -426,7 +458,7 @@ class Listener:
         subprocess.run(["hyprctl", "eval", f"listen_done({sent}, {shown})"], capture_output=True)
 
 
-USAGE = "usage: listen serve | start [hold] [hidden] | show | send | cancel | wake-word"
+USAGE = "usage: listen serve | start [hold] [hidden] | show | send | cancel | wake-word | open | close"
 
 
 def serve():
@@ -448,6 +480,10 @@ def serve():
                 answer = listener.show()
             elif verb in ("send", "cancel"):
                 answer = listener.finish(verb == "send")
+            elif verb == "open":
+                answer = listener.open_for_reply()
+            elif verb == "close":
+                answer = listener.close_for_reply()
             elif verb == "wake-word":
                 listener.poked.set()
                 answer = "checked"
@@ -461,7 +497,7 @@ if __name__ == "__main__":
         serve()
     elif sys.argv[1:2] == ["compile"] and len(sys.argv) == 3:
         compile_for_npu(Path(sys.argv[2]))
-    elif sys.argv[1:2] in (["start"], ["show"], ["send"], ["cancel"], ["wake-word"]):
+    elif sys.argv[1:2] in (["start"], ["show"], ["send"], ["cancel"], ["wake-word"], ["open"], ["close"]):
         tell(" ".join(sys.argv[1:]))
     else:
         print(USAGE, file=sys.stderr)

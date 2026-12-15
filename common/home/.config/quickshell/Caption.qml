@@ -24,7 +24,7 @@ Scope {
       var all = text()
       root.listening = all.length > 0
       var lines = all.split("\n")
-      root.hearing = lines[0] === "listening"
+      root.hearing = lines[0] === "listening" || lines[0] === "open"
       var parts = lines.slice(1).join("\n").split("\t")
       root.locked = parts[0].trim()
       root.pending = parts.length > 1 ? parts[1].trim() : ""
