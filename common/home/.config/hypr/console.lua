@@ -316,6 +316,14 @@ local RIGHT_ALT = 108
 local TALK_AFTER_MS = 200
 local alt_held, alt_chord, alt_press, alt_listening, alt_talking = false, false, 0, false, false
 
+local throw_away
+throw_away = hl.bind("ALT + Escape", function()
+  alt_talking, alt_listening = false, false
+  throw_away:set_enabled(false)
+  listen("cancel")
+end, { description = "Throw the dictation away while Right Alt is held" })
+throw_away:set_enabled(false)
+
 local function alt_key(down)
   if down then
     if alt_held then return end
@@ -329,6 +337,7 @@ local function alt_key(down)
     hl.timer(function()
       if mine == alt_press and alt_held and not alt_chord and alt_listening then
         alt_talking = true
+        throw_away:set_enabled(true)
         listen("show")
         quiet_room()
       end
@@ -340,6 +349,7 @@ local function alt_key(down)
   alt_press = alt_press + 1
   if alt_talking then
     alt_talking, alt_listening = false, false
+    throw_away:set_enabled(false)
     listen("send")
     return
   end
