@@ -132,10 +132,16 @@ class Message:
 
 class Speaker:
     def __init__(self):
-        from piper import PiperVoice, SynthesisConfig
+        import onnxruntime
+        from piper import PiperConfig, PiperVoice, SynthesisConfig
 
+        options = onnxruntime.SessionOptions()
+        options.intra_op_num_threads = 4
+        options.add_session_config_entry("session.intra_op.allow_spinning", "0")
         self.config = SynthesisConfig
-        self.voice = PiperVoice.load(VOICE)
+        self.voice = PiperVoice(
+            session=onnxruntime.InferenceSession(str(VOICE), options, providers=["CPUExecutionProvider"]),
+            config=PiperConfig.from_dict(json.loads(Path(f"{VOICE}.json").read_text())))
         self.changed = threading.Condition()
         self.queue = deque()
         self.hushed = 0
