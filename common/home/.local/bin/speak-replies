@@ -2,20 +2,19 @@
 import json
 import os
 import re
-import signal
+import socket
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 HOME = Path.home()
 RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp"))
-PID = RUNTIME / "speak-replies.pid"
+SOCKET = Path(os.environ.get("SPEAK_REPLIES_SOCKET", RUNTIME / "speak-replies.sock"))
 DICTATED = RUNTIME / "speak-replies.dictated"
 SPOKEN = RUNTIME / "speak-replies.spoken"
-PIPER = HOME / "piper"
-VENV = Path("/etc/expertbook/piper-venv")
-PYTHON = VENV / "bin/python"
-VOICE = PIPER / "voices/en_GB-semaine-medium.onnx"
+VOICE = HOME / "piper/voices/en_GB-semaine-medium.onnx"
 MAIN, QUOTE = 0, 1
 PACE = {MAIN: 0.87, QUOTE: 1.0}
 RATE = 22050
@@ -41,13 +40,13 @@ def media(action, who):
         pass
 
 
-def hush():
+def tell(verb, body=""):
     try:
-        os.killpg(int(PID.read_text()), signal.SIGTERM)
-    except (OSError, ValueError):
-        pass
-    PID.unlink(missing_ok=True)
-    media("resume", "speech")
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.connect(str(SOCKET))
+            s.sendall(f"{verb}\n{body}".encode())
+    except OSError as error:
+        print(f"speak-replies service: {error}", file=sys.stderr)
 
 
 def event():
@@ -107,49 +106,97 @@ def segments(message):
     return out
 
 
-def speak(message):
-    parts = segments(message)
-    if not parts:
-        return
-    if os.fork():
-        return
-    os.setsid()
-    hush()
-    PID.write_text(str(os.getpgrp()))
-    from piper import PiperVoice, SynthesisConfig
-    voice = PiperVoice.load(VOICE)
-    try:
-        sink = subprocess.run(["screen-audio", "console-sink"], capture_output=True, text=True, timeout=3).stdout.strip()
-    except (OSError, subprocess.SubprocessError):
-        sink = ""
-    player = subprocess.Popen(
-        ["pw-cat", "-p", "--raw", "--format", "s16", "--rate", str(RATE), "--channels", "1",
-         "--properties", '{ application.name = "Spoken replies" }'] + (["--target", sink] if sink else []) + ["-"],
-        stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    pause = bytes(2 * (RATE // 4))
-    media("pause", "speech")
-    try:
-        for speaker, text in parts:
-            for chunk in voice.synthesize(text, SynthesisConfig(speaker_id=speaker, length_scale=PACE[speaker])):
-                player.stdin.write(chunk.audio_int16_bytes)
-            player.stdin.write(pause)
-        player.stdin.close()
-        player.wait()
-    except BrokenPipeError:
-        pass
-    if PID.exists() and PID.read_text() == str(os.getpgrp()):
-        PID.unlink(missing_ok=True)
+class Speaker:
+    def __init__(self):
+        from piper import PiperVoice, SynthesisConfig
+
+        self.config = SynthesisConfig
+        self.voice = PiperVoice.load(VOICE)
+        self.stopped = threading.Event()
+        self.thread = None
+        self.player = None
+
+    def hush(self):
+        self.stopped.set()
+        if self.player:
+            self.player.terminate()
+        if self.thread:
+            self.thread.join()
+        self.thread = self.player = None
         media("resume", "speech")
-    os._exit(0)
+
+    def say(self, message):
+        asked = time.monotonic()
+        parts = segments(message)
+        if not parts:
+            return
+        self.hush()
+        try:
+            sink = subprocess.run(["screen-audio", "console-sink"], capture_output=True, text=True, timeout=3).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            sink = ""
+        self.player = subprocess.Popen(
+            ["pw-cat", "-p", "--raw", "--format", "s16", "--rate", str(RATE), "--channels", "1",
+             "--properties", '{ application.name = "Spoken replies" }'] + (["--target", sink] if sink else []) + ["-"],
+            stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        media("pause", "speech")
+        self.stopped = threading.Event()
+        self.thread = threading.Thread(target=self.play, args=(parts, self.player, self.stopped, asked), daemon=True)
+        self.thread.start()
+
+    def play(self, parts, player, stopped, asked):
+        pause = bytes(2 * (RATE // 4))
+        first = True
+        try:
+            for speaker, text in parts:
+                for chunk in self.voice.synthesize(text, self.config(speaker_id=speaker, length_scale=PACE[speaker])):
+                    if stopped.is_set():
+                        return
+                    if first:
+                        print(f"first audio {time.monotonic() - asked:.3f} s after the request", file=sys.stderr, flush=True)
+                        first = False
+                    player.stdin.write(chunk.audio_int16_bytes)
+                    player.stdin.flush()
+                player.stdin.write(pause)
+            player.stdin.close()
+            player.wait()
+        except BrokenPipeError:
+            pass
+        finally:
+            try:
+                player.stdin.close()
+            except BrokenPipeError:
+                pass
+            if not stopped.is_set():
+                media("resume", "speech")
+
+
+def serve():
+    speaker = Speaker()
+    SOCKET.unlink(missing_ok=True)
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    server.bind(str(SOCKET))
+    server.listen()
+    print("ready", file=sys.stderr, flush=True)
+    while True:
+        conn, _ = server.accept()
+        with conn:
+            verb, _, body = conn.makefile().read().partition("\n")
+        if verb == "say":
+            speaker.say(body)
+        elif verb == "hush":
+            speaker.hush()
 
 
 def main():
     command = sys.argv[1] if len(sys.argv) > 1 else ""
-    if command == "hush":
-        hush()
+    if command == "serve":
+        serve()
+    elif command == "hush":
+        tell("hush")
     elif command == "dictating":
         media("pause", "dictation")
-        hush()
+        tell("hush")
         DICTATED.touch()
     elif command == "context":
         told = event()
@@ -162,28 +209,24 @@ def main():
         dictated = DICTATED.exists()
         DICTATED.unlink(missing_ok=True)
         SPOKEN.unlink(missing_ok=True)
-        hush()
+        tell("hush")
         if dictated:
             SPOKEN.write_text(mine)
             print(json.dumps({"hookSpecificOutput": {
                 "hookEventName": "UserPromptSubmit", "additionalContext": CONTEXT}}))
     elif command == "say":
-        if len(sys.argv) == 2 and "SPEAK_REPLIES_MESSAGE" not in os.environ:
-            told = event()
-            if not SPOKEN.exists() or SPOKEN.read_text() != str(told.get("session_id") or ""):
-                return
-            os.environ["SPEAK_REPLIES_MESSAGE"] = told.get("last_assistant_message") or ""
-        if subprocess.run(["dictation-key", "recording"]).returncode == 0:
-            return
-        if os.path.realpath(sys.prefix) != os.path.realpath(VENV):
-            os.execv(PYTHON, [str(PYTHON), __file__, *sys.argv[1:]])
         if len(sys.argv) > 2:
             message = " ".join(sys.argv[2:])
         else:
-            message = os.environ.get("SPEAK_REPLIES_MESSAGE", "")
-        speak(message)
+            told = event()
+            if not SPOKEN.exists() or SPOKEN.read_text() != str(told.get("session_id") or ""):
+                return
+            message = told.get("last_assistant_message") or ""
+        if subprocess.run(["dictation-key", "recording"]).returncode == 0:
+            return
+        tell("say", message)
     else:
-        sys.exit("usage: speak-replies hush | dictating | context | say [text]")
+        sys.exit("usage: speak-replies serve | hush | dictating | context | say [text]")
 
 
 if __name__ == "__main__":

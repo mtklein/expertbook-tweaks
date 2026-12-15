@@ -1,0 +1,13 @@
+[Unit]
+Description=Voice for spoken replies (Piper), kept loaded: speak-replies say | hush
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+
+[Service]
+ExecStart=/etc/expertbook/piper-venv/bin/python %h/.local/bin/speak-replies serve
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target
