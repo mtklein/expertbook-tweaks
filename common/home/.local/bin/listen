@@ -73,6 +73,8 @@ class Listener:
         import sherpa_onnx
 
         self.np = numpy
+        options = RUNTIME / "listen-onnxruntime.config"
+        options.write_text("SessionConfig.session.intra_op.allow_spinning=0\nSessionConfig.session.inter_op.allow_spinning=0\n")
         self.recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(
             encoder=str(PARAKEET / "encoder.int8.onnx"),
             decoder=str(PARAKEET / "decoder.int8.onnx"),
@@ -80,6 +82,7 @@ class Listener:
             tokens=str(PARAKEET / "tokens.txt"),
             model_type="nemo_transducer",
             num_threads=4,
+            provider=f"cpu:{options}",
         )
         config = sherpa_onnx.VadModelConfig()
         config.silero_vad.model = str(MODELS / "silero_vad.onnx")
