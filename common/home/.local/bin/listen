@@ -2,6 +2,7 @@
 import collections
 import fcntl
 import hashlib
+import json
 import os
 import queue
 import re
@@ -39,6 +40,8 @@ LONGEST = 600
 WAKE_WORD = Path.home() / ".local/state/wake-word"
 LOCKED = RUNTIME / "shell-locked"
 NAME = re.compile(r"^\W*(?:(?:hey|hi|oh|ok|okay)\W+)?sha(?:nn?[aeo]n|nn?a|n)\b[\s,.?!]*", re.I)
+GO_ON = re.compile(r"^\W*(?:ok(?:ay)?|got(?:cha| ?ya| you))\b\W*(?:sha(?:nn?[aeo]n|nn?a|n)\b\W*)?", re.I)
+SPEECH = RUNTIME / "speech-caption"
 NAME_WITHIN = 3.0
 NAME_EVERY = 0.25
 BEFORE_SPEECH = 0.6
@@ -128,6 +131,14 @@ def close_caption():
             pass
 
 
+def speaking_aloud():
+    try:
+        times = json.loads(SPEECH.read_text()).get("at", [])
+    except (OSError, ValueError):
+        return False
+    return bool(times) and (None in times or max(times) + 1000 > time.time() * 1000)
+
+
 def tell(command):
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
         s.connect(str(SOCKET))
@@ -137,8 +148,9 @@ def tell(command):
 
 
 class Session:
-    def __init__(self, hold, visible, woken=False, reply=False):
+    def __init__(self, hold, visible, woken=False, reply=False, opener=NAME):
         self.hold = hold
+        self.opener = opener
         self.voice_from = 0
         self.tail = collections.deque(maxlen=int(BEFORE_SPEECH * RATE / CHUNK))
         self.woken = woken
@@ -161,7 +173,7 @@ class Session:
     def request(self, text, seconds):
         if self.named or not text:
             return text
-        rest = NAME.sub("", text, count=1)
+        rest = self.opener.sub("", text, count=1)
         first, self.answered = not self.answered, True
         if not rest or (first and rest == text and seconds < 1.3 and len(text.split()) <= 2):
             return ""
@@ -459,13 +471,14 @@ class Listener:
                     checked = len(phrase)
                     heard = self.model.transcribe(self.samples(b"".join(phrase)))
                     reply = self.reply_until > 0 and not NAME.match(heard) and not FILLER.fullmatch(heard)
-                    if reply or NAME.match(heard):
+                    interrupts = not NAME.match(heard) and GO_ON.match(heard) and speaking_aloud() and self.is_owner(phrase)
+                    if reply or NAME.match(heard) or interrupts:
                         with self.lock:
                             if self.session:
                                 return
-                            session = self.session = Session(False, True, woken=True, reply=reply)
+                            session = self.session = Session(False, True, woken=True, reply=reply, opener=GO_ON if interrupts else NAME)
                             self.reply_until = 0
-                        log(f"{'reply begins' if reply else 'woken by'} {heard!r}")
+                        log(f"{'reply begins' if reply else 'interrupted by' if interrupts else 'woken by'} {heard!r}")
                         threading.Thread(target=subprocess.run, args=(["hyprctl", "eval", "listen_woken()"],),
                                          kwargs={"capture_output": True}, daemon=True).start()
                         self.run(session, recorder, phrase)
@@ -482,6 +495,13 @@ class Listener:
             self.close_for_reply()
             recorder.terminate()
             recorder.wait()
+
+    def is_owner(self, phrase):
+        if not self.speaker or not VOICEPRINT.exists():
+            return False
+        match = self.speaker.match(self.samples(b"".join(phrase)))
+        log(f"go-on word while speaking, voice match {match:.2f}")
+        return match >= LEAST_MATCH
 
     def samples(self, raw):
         return self.np.frombuffer(raw, self.np.int16).astype(self.np.float32) / 32768
@@ -565,7 +585,7 @@ class Listener:
                     if len(audio) < GUESSES_UNTIL * RATE and GUESS.fullmatch(tail):
                         tail = ""
                     if not session.named:
-                        tail = NAME.sub("", tail, count=1)
+                        tail = session.opener.sub("", tail, count=1)
                 changed = True
             if changed and not done.is_set():
                 session.caption(" ".join(said) + "\t" + tail)
