@@ -12,4 +12,5 @@ ShellRoot {
   Polkit {}
   Lock {}
   Caption {}
+  SpeechCaption {}
 }

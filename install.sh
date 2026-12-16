@@ -50,6 +50,8 @@ for f in en_GB-semaine-medium.onnx en_GB-semaine-medium.onnx.json; do
   [[ -s ~/piper/voices/$f ]] ||
     curl -fsSL --create-dirs -o ~/piper/voices/"$f" "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/semaine/medium/$f"
 done
+[[ -s ~/piper/voices/en_GB-semaine-medium.timings.onnx ]] ||
+  /etc/expertbook/piper-venv/bin/python -m piper.patch_voice_with_alignment --output ~/piper/voices/en_GB-semaine-medium.timings.onnx ~/piper/voices/en_GB-semaine-medium.onnx
 "$R/tools/claude-settings"
 
 if [[ ! -e $R/geforcenow-hdr/sdl/lib/libSDL2-2.0.so.0 ]] && sdk=$(flatpak info --user --show-sdk com.nvidia.geforcenow 2>/dev/null); then

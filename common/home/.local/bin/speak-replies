@@ -1,4 +1,5 @@
 #!/usr/bin/python3
+import difflib
 import json
 import os
 import re
@@ -16,6 +17,8 @@ SOCKET = Path(os.environ.get("SPEAK_REPLIES_SOCKET", RUNTIME / "speak-replies.so
 DICTATED = RUNTIME / "speak-replies.dictated"
 SPOKEN = RUNTIME / "speak-replies.spoken"
 VOICE = HOME / "piper/voices/en_GB-semaine-medium.onnx"
+VOICE_WITH_TIMINGS = VOICE.with_suffix(".timings.onnx")
+CAPTION = RUNTIME / "speech-caption"
 MAIN, QUOTE = 0, 1
 PACE = {MAIN: 0.87, QUOTE: 1.0}
 RATE = 22050
@@ -136,6 +139,8 @@ class Reader:
 
 class Message:
     def __init__(self, turn):
+        self.words = []
+        self.at = []
         self.turn = turn
         self.reader = Reader()
         self.early = {}
@@ -161,13 +166,15 @@ class Speaker:
         options.add_session_config_entry("session.intra_op.allow_spinning", "0")
         self.config = SynthesisConfig
         self.voice = PiperVoice(
-            session=onnxruntime.InferenceSession(str(VOICE), options, providers=["CPUExecutionProvider"]),
+            session=onnxruntime.InferenceSession(str(VOICE_WITH_TIMINGS if VOICE_WITH_TIMINGS.exists() else VOICE), options, providers=["CPUExecutionProvider"]),
             config=PiperConfig.from_dict(json.loads(Path(f"{VOICE}.json").read_text())))
         self.changed = threading.Condition()
         self.queue = deque()
         self.hushed = 0
         self.player = None
+        self.plays_at = 0
         self.holding = False
+        CAPTION.unlink(missing_ok=True)
         self.messages = {}
         self.turn_over = True
         self.spoke = self.opened = False
@@ -200,6 +207,7 @@ class Speaker:
         self.opened = listener("open") == "open"
 
     def release(self):
+        CAPTION.unlink(missing_ok=True)
         if self.holding:
             self.holding = False
             media("resume", "speech")
@@ -222,7 +230,10 @@ class Speaker:
     def add(self, parts, message):
         with self.changed:
             self.queue = deque(p for p in self.queue if p[0] is message or p[0].turn != message.turn)
-            self.queue.extend((message, speaker, text, time.monotonic()) for speaker, text in parts)
+            for speaker, text in parts:
+                self.queue.append((message, speaker, text, time.monotonic(), len(message.words)))
+                message.words += text.split()
+                message.at += [None] * len(text.split())
             self.changed.notify()
 
     def start_player(self):
@@ -241,7 +252,7 @@ class Speaker:
                 if not self.changed.wait_for(lambda: self.queue, timeout=(HOLD_MEDIA_FOR_REPLY if self.opened else HOLD_MEDIA) if self.holding else None):
                     self.release()
                     continue
-                _, speaker, text, asked = self.queue.popleft()
+                message, speaker, text, asked, word = self.queue.popleft()
                 mine = self.hushed
                 if not self.holding:
                     self.holding = True
@@ -252,7 +263,7 @@ class Speaker:
                         self.opened = False
                         listener("close")
                     self.player = self.start_player()
-            self.play(speaker, text, mine, asked if fresh else None)
+            self.play(message, word, speaker, text, mine, asked if fresh else None)
             with self.changed:
                 if self.queue and self.hushed == mine:
                     continue
@@ -267,17 +278,64 @@ class Speaker:
                     self.spoke = True
                     self.offer_reply()
 
-    def play(self, speaker, text, mine, asked):
+    def sounds_of(self, text):
+        sounds = [s for sentence in self.voice.phonemize(text) for s in sentence]
+        alone = [[s for sentence in self.voice.phonemize(word) for s in sentence] for word in text.split()]
+        flat = [s for word in alone for s in word]
+        place = [0] * (len(flat) + 1)
+        for _, i, i_end, j, j_end in difflib.SequenceMatcher(None, flat, sounds, False).get_opcodes():
+            for k in range(i, i_end):
+                place[k] = j + (k - i) * (j_end - j) // (i_end - i)
+        place[len(flat)] = len(sounds)
+        starts, k = [], 0
+        for word in alone:
+            starts.append(place[k])
+            k += len(word)
+        return starts
+
+    def show(self, message, mine):
+        with self.changed:
+            if self.hushed != mine:
+                return
+            fresh = CAPTION.with_suffix(".new")
+            fresh.write_text(json.dumps({"words": message.words, "at": message.at}))
+            fresh.replace(CAPTION)
+
+    def schedule(self, message, word, starts, before, chunk):
+        samples = len(chunk.audio_float_array)
+        count = len(chunk.phonemes)
+        if chunk.phoneme_alignments:
+            lengths = [a.num_samples for a in chunk.phoneme_alignments]
+            begins, total = [], lengths[0]
+            for length in lengths[1:-1]:
+                begins.append(total)
+                total += length
+        else:
+            begins = [samples * i // count for i in range(count)]
+        self.plays_at = max(self.plays_at, time.time())
+        for i, start in enumerate(starts):
+            if before <= start < before + count:
+                message.at[word + i] = round(1000 * (self.plays_at + int(begins[start - before]) / RATE))
+        self.plays_at += samples / RATE
+        return before + count
+
+    def play(self, message, word, speaker, text, mine, asked):
+        starts, before = self.sounds_of(text), 0
+        if asked is not None:
+            self.plays_at = 0
         try:
-            for chunk in self.voice.synthesize(text, self.config(speaker_id=speaker, length_scale=PACE[speaker])):
+            for chunk in self.voice.synthesize(text, self.config(speaker_id=speaker, length_scale=PACE[speaker]), include_alignments=True):
                 if self.hushed != mine:
                     return
+                before = self.schedule(message, word, starts, before, chunk)
+                self.show(message, mine)
                 if asked is not None:
                     print(f"first audio {time.monotonic() - asked:.3f} s after the request", file=sys.stderr, flush=True)
                     asked = None
                 self.player.stdin.write(chunk.audio_int16_bytes)
                 self.player.stdin.flush()
             self.player.stdin.write(bytes(2 * (RATE // 4)))
+            self.plays_at += 0.25
         except BrokenPipeError:
             pass
 
