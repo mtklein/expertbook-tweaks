@@ -38,7 +38,8 @@ NAME_EVERY = 0.25
 BEFORE_SPEECH = 0.6
 LEAD_IN = 0.3
 GUESSES_UNTIL = 1.5
-FAINT = 0.04
+LEAST_VOICE = 0.08
+SURE_OF_SPEECH = 0.7
 GUESS = re.compile(r"(?:(?:yeah|yes|mm-?hmm|h*mm+|okay|ok|sure|wow|uh|um|oh|question|that's it)\W*)+", re.I)
 WAIT_FOR_REQUEST = 7.0
 REPLY_WITHIN = 8.0
@@ -83,7 +84,6 @@ class Session:
     def __init__(self, hold, visible, woken=False, reply=False):
         self.hold = hold
         self.voice_from = 0
-        self.loudest = 0.0
         self.tail = collections.deque(maxlen=int(BEFORE_SPEECH * RATE / CHUNK))
         self.woken = woken
         self.named = not woken
@@ -273,8 +273,11 @@ class Listener:
         config.silero_vad.model = str(MODELS / "silero_vad.onnx")
         config.silero_vad.min_silence_duration = 0.5
         config.silero_vad.window_size = CHUNK
+        config.silero_vad.threshold = SURE_OF_SPEECH
         config.sample_rate = RATE
         self.vad_config = config
+        self.window = numpy.hanning(1024)
+        self.window_echo = numpy.fft.irfft(abs(numpy.fft.rfft(self.window, 2048)) ** 2)
         self.sherpa = sherpa_onnx
         self.lock = threading.Lock()
         self.session = None
@@ -376,6 +379,16 @@ class Listener:
     def samples(self, raw):
         return self.np.frombuffer(raw, self.np.int16).astype(self.np.float32) / 32768
 
+    def seconds_of_voice(self, audio):
+        np, count = self.np, 0
+        for i in range(0, len(audio) - 1024, 256):
+            piece = audio[i:i + 1024] - audio[i:i + 1024].mean()
+            if np.sqrt((piece ** 2).mean()) < 0.01:
+                continue
+            echo = np.fft.irfft(abs(np.fft.rfft(piece * self.window, 2048)) ** 2)[:214]
+            count += (echo[40:] / self.window_echo[40:214]).max() > 0.6 * echo[0] / self.window_echo[0]
+        return count * 256 / RATE
+
     def record(self):
         source = ["--target", FROM_SINK, "-P", "{ stream.capture.sink = true }"] if FROM_SINK else []
         return subprocess.Popen(
@@ -473,7 +486,6 @@ class Listener:
                     log(f"first audio after {time.time() - began:.3f} s, peak {float(abs(samples).max()):.4f}")
                     first = False
                 pieces.append(samples)
-                session.loudest = max(session.loudest, float(self.np.sqrt((samples ** 2).mean())))
                 vad.accept_waveform(samples)
                 finished_phrases()
                 now = time.time()
@@ -511,10 +523,12 @@ class Listener:
         if reason != "key":
             session.send = True
         text = " ".join(said) if session.send else ""
-        if session.reply and (FILLER.fullmatch(text) or session.loudest < FAINT and GUESS.fullmatch(text)):
-            log(f"dropped {text!r}, loudest {session.loudest:.4f}")
-            text = ""
-        log(f"stopped by {reason} after {time.time() - began:.1f} s, text ready {time.time() - t:.3f} s later, judged {finished if finished is None else round(finished, 2)} finished, loudest {session.loudest:.4f}: {text!r}")
+        if session.reply and GUESS.fullmatch(text):
+            voice = self.seconds_of_voice(self.np.concatenate(pieces))
+            log(f"{text!r} alone, with {voice:.2f} s of voice")
+            if voice < LEAST_VOICE or FILLER.fullmatch(text):
+                text = ""
+        log(f"stopped by {reason} after {time.time() - began:.1f} s, text ready {time.time() - t:.3f} s later, judged {finished if finished is None else round(finished, 2)} finished: {text!r}")
         with self.lock:
             self.session = None
         self.poked.set()
