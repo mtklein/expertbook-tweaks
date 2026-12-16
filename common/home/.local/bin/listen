@@ -313,7 +313,7 @@ class Listener:
         recorder = self.record()
         vad = self.sherpa.VoiceActivityDetector(self.vad_config, buffer_size_in_seconds=30)
         recent = collections.deque(maxlen=int(BEFORE_SPEECH * RATE / CHUNK))
-        phrase, checked, reply, woken = None, 0, False, False
+        phrase, checked, reply = None, 0, False
         try:
             while True:
                 if self.poked.is_set():
@@ -353,14 +353,15 @@ class Listener:
                         log(f"{'reply begins' if reply else 'woken by'} {heard!r}")
                         threading.Thread(target=subprocess.run, args=(["hyprctl", "eval", "listen_woken()"],),
                                          kwargs={"capture_output": True}, daemon=True).start()
-                        woken = True
                         self.run(session, recorder, phrase)
-                        return
+                        vad.reset()
+                        recent.clear()
+                        phrase = None
+                        continue
                 if not speaking:
                     phrase = None
         finally:
-            if not woken:
-                self.close_for_reply()
+            self.close_for_reply()
             recorder.terminate()
             recorder.wait()
 
@@ -427,6 +428,7 @@ class Listener:
 
     def run(self, session, recorder=None, already=()):
         began = time.time()
+        borrowed = recorder is not None
         recorder = recorder or self.record()
         already = collections.deque(already)
         vad = self.sherpa.VoiceActivityDetector(self.vad_config, buffer_size_in_seconds=LONGEST)
@@ -483,8 +485,9 @@ class Listener:
                     reason = "too long"
                     break
         finally:
-            recorder.terminate()
-            recorder.wait()
+            if not borrowed:
+                recorder.terminate()
+                recorder.wait()
             t = time.time()
             vad.flush()
             finished_phrases()
