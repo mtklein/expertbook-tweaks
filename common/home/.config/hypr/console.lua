@@ -11,8 +11,15 @@ local TILED = (function()
 end)()
 local box = o.console_box
 
+local started_at = 0
+
+hl.on("hyprland.start", function()
+  started_at = os.time()
+  hl.exec_cmd(o.launch(START_CONSOLE), { workspace = (TILED and "special:shelf" or SPECIAL) .. " silent" })
+end)
+
 hl.on("workspace.created", function(ws)
-  if not TILED and ws and ws.name == SPECIAL and ws.is_empty then
+  if not TILED and ws and ws.name == SPECIAL and ws.is_empty and os.time() - started_at > 30 then
     hl.exec_cmd(o.launch(START_CONSOLE), { workspace = SPECIAL .. " silent" })
   end
 end)

@@ -40,7 +40,7 @@ LONGEST = 600
 WAKE_WORD = Path.home() / ".local/state/wake-word"
 LOCKED = RUNTIME / "shell-locked"
 NAME = re.compile(r"^\W*(?:(?:hey|hi|oh|ok|okay)\W+)?sha(?:nn?[aeo]n|nn?a|n)\b[\s,.?!]*", re.I)
-GO_ON = re.compile(r"^\W*(?:ok(?:ay)?|got(?:cha| ?ya| you))\b\W*(?:sha(?:nn?[aeo]n|nn?a|n)\b\W*)?", re.I)
+GO_ON = re.compile(r"^\W*(?:ok(?:ay)?|got(?:cha| ?ya| you| it))\b\W*(?:sha(?:nn?[aeo]n|nn?a|n)\b\W*)?", re.I)
 SPEECH = RUNTIME / "speech-caption"
 NAME_WITHIN = 3.0
 NAME_EVERY = 0.25
@@ -394,6 +394,7 @@ class Listener:
         self.session = None
         self.poked = threading.Event()
         self.reply_until = 0
+        self.reply_from = 0
         threading.Thread(target=self.await_name, daemon=True).start()
 
     def detector(self, sure):
@@ -417,6 +418,7 @@ class Listener:
             if not self.wake_wanted():
                 return "not listening"
             self.reply_until = time.time() + REPLY_WITHIN
+            self.reply_from = time.time()
             caption("", "open")
         return "open"
 
@@ -441,7 +443,7 @@ class Listener:
         recorder = self.record()
         vad = self.sherpa.VoiceActivityDetector(self.waiting_vad_config, buffer_size_in_seconds=30)
         recent = collections.deque(maxlen=int(BEFORE_SPEECH * RATE / CHUNK))
-        phrase, checked, reply = None, 0, False
+        phrase, checked, reply, began = None, 0, False, 0
         try:
             while True:
                 if self.poked.is_set():
@@ -462,6 +464,7 @@ class Listener:
                     if not speaking:
                         continue
                     phrase, checked = list(recent), 0
+                    began = time.time()
                 elif len(phrase) * CHUNK / RATE < NAME_WITHIN + BEFORE_SPEECH:
                     phrase.append(raw)
                 elif speaking:
@@ -471,7 +474,7 @@ class Listener:
                 if checked < len(phrase):
                     checked = len(phrase)
                     heard = self.model.transcribe(self.samples(b"".join(phrase)))
-                    reply = self.reply_until > 0 and not NAME.match(heard) and not FILLER.fullmatch(heard)
+                    reply = self.reply_until > 0 and began >= self.reply_from and not NAME.match(heard) and not FILLER.fullmatch(heard)
                     interrupts = not NAME.match(heard) and GO_ON.match(heard) and speaking_aloud() and self.is_owner(phrase)
                     if reply or NAME.match(heard) or interrupts:
                         with self.lock:
