@@ -38,6 +38,9 @@ NAME_WITHIN = 3.0
 NAME_EVERY = 0.25
 BEFORE_SPEECH = 0.6
 LEAD_IN = 0.3
+GUESSES_UNTIL = 1.5
+FAINT = 0.04
+GUESS = re.compile(r"(?:(?:yeah|yes|mm-?hmm|h*mm+|okay|ok|sure|wow|uh|um|oh|question|that's it)\W*)+", re.I)
 WAIT_FOR_REQUEST = 7.0
 REPLY_WITHIN = 8.0
 FILLER = re.compile(r"\W*(?:(?:u+h+|u+m+|h*m+|mm+-?hmm+|ah|oh)\W*)*", re.I)
@@ -80,6 +83,8 @@ def tell(command):
 class Session:
     def __init__(self, hold, visible, woken=False, reply=False):
         self.hold = hold
+        self.voice_from = 0
+        self.loudest = 0.0
         self.tail = collections.deque(maxlen=int(BEFORE_SPEECH * RATE / CHUNK))
         self.woken = woken
         self.named = not woken
@@ -421,9 +426,11 @@ class Listener:
             tail = ""
             if speaking.is_set() and count - shown >= self.model.caption_pause * RATE / CHUNK:
                 shown = count
-                audio = self.np.concatenate(pieces)[tail_from:]
+                audio = self.np.concatenate(pieces)[max(tail_from, session.voice_from):]
                 if len(audio) >= 0.3 * RATE:
                     tail = self.model.transcribe(audio[-LIVE_WINDOW * RATE:])
+                    if len(audio) < GUESSES_UNTIL * RATE and GUESS.fullmatch(tail):
+                        tail = ""
                     if not session.named:
                         tail = NAME.sub("", tail, count=1)
                 changed = True
@@ -451,6 +458,7 @@ class Listener:
                 start = max(ended, start - int(LEAD_IN * RATE)) // CHUNK
                 phrases.put((self.np.concatenate(pieces[start:-(-end // CHUNK)]), end))
                 ended = end
+                speaking.clear()
 
         reason = "key"
         try:
@@ -466,6 +474,7 @@ class Listener:
                     log(f"first audio after {time.time() - began:.3f} s, peak {float(abs(samples).max()):.4f}")
                     first = False
                 pieces.append(samples)
+                session.loudest = max(session.loudest, float(self.np.sqrt((samples ** 2).mean())))
                 vad.accept_waveform(samples)
                 finished_phrases()
                 now = time.time()
@@ -473,7 +482,9 @@ class Listener:
                     if finished is not None:
                         log(f"went on after a pause of {now - last_voice:.1f} s, judged {finished:.2f} finished")
                     heard, last_voice, finished = True, now, None
-                    speaking.set()
+                    if not speaking.is_set():
+                        session.voice_from = max(0, len(pieces) * CHUNK - int(BEFORE_SPEECH * RATE))
+                        speaking.set()
                 elif self.turn and heard and not session.hold and not already and now - judged >= JUDGE_EVERY:
                     judged = now
                     finished = self.turn.finished(self.np.concatenate(pieces[-TurnModel.SAMPLES // CHUNK:]))
@@ -501,9 +512,10 @@ class Listener:
         if reason != "key":
             session.send = True
         text = " ".join(said) if session.send else ""
-        if session.reply and FILLER.fullmatch(text):
+        if session.reply and (FILLER.fullmatch(text) or session.loudest < FAINT and GUESS.fullmatch(text)):
+            log(f"dropped {text!r}, loudest {session.loudest:.4f}")
             text = ""
-        log(f"stopped by {reason} after {time.time() - began:.1f} s, text ready {time.time() - t:.3f} s later, judged {finished if finished is None else round(finished, 2)} finished: {text!r}")
+        log(f"stopped by {reason} after {time.time() - began:.1f} s, text ready {time.time() - t:.3f} s later, judged {finished if finished is None else round(finished, 2)} finished, loudest {session.loudest:.4f}: {text!r}")
         with self.lock:
             self.session = None
         self.poked.set()

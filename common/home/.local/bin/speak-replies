@@ -61,6 +61,33 @@ def tell(verb, body=""):
         print(f"speak-replies service: {error}", file=sys.stderr)
 
 
+UNSURE = re.compile(r"(?:(?:yeah|yes|mm-?hmm|okay|ok|sure)\W*)+", re.I)
+UNSURE_NOTE = (
+    " This message is only a short word that the speech model also produces from background noise. Take it as the user's answer for "
+    "harmless next steps, but not as permission for anything destructive, costly or hard to undo: ask for that again in other words."
+)
+
+
+def unspoken():
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(1)
+            s.connect(str(SOCKET))
+            s.sendall(b"unspoken\n")
+            s.shutdown(socket.SHUT_WR)
+            openings = json.loads(s.makefile().read() or "[]")
+    except (OSError, ValueError):
+        return ""
+    if not openings:
+        return ""
+    return (
+        " Not spoken since the user's previous message, because the user was talking when it arrived: your message(s) beginning "
+        + "; ".join(json.dumps(o, ensure_ascii=False) for o in openings)
+        + ". The text was shown in a box on screen while the user talked, so it may have been missed. This message was probably "
+        "said without knowing it: work what still matters of it into this reply, briefly."
+    )
+
+
 def listener(verb):
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
@@ -146,6 +173,8 @@ class Message:
         self.early = {}
         self.next = 0
         self.muted = False
+        self.silent = False
+        self.text = ""
 
     def ready(self, index, text):
         self.early[index] = text
@@ -178,6 +207,7 @@ class Speaker:
         self.messages = {}
         self.turn_over = True
         self.spoke = self.opened = False
+        self.unspoken = []
         media("resume", "speech")
         threading.Thread(target=self.run, daemon=True).start()
 
@@ -219,13 +249,40 @@ class Speaker:
                 del self.messages[next(iter(self.messages))]
             self.messages[key] = Message(told["turn_id"])
         message = self.messages[key]
-        parts = message.reader.segments(message.ready(told["index"], told["delta"]))
-        if message.muted or not parts:
+        text = message.ready(told["index"], told["delta"])
+        if message.muted:
+            return
+        if not message.words and not message.silent:
+            message.silent = subprocess.run(["dictation-key", "recording"]).returncode == 0
+            if message.silent:
+                self.unspoken.append(message)
+        if message.silent:
+            self.show_silently(message, text)
+            return
+        parts = message.reader.segments(text)
+        if not parts:
             return
         if subprocess.run(["dictation-key", "recording"]).returncode == 0:
             message.muted = True
             return
         self.add(parts, message)
+
+    def show_silently(self, message, text):
+        lines = [" ".join(said for _, said in message.reader.segments(line)) for line in text.splitlines()]
+        message.text = "\n".join(filter(None, [message.text, *lines]))
+        if message.text:
+            seconds = 10 + len(message.text.split()) / 3
+            self.write_caption({"silent": message.text, "until": round(1000 * (time.time() + seconds))})
+
+    def write_caption(self, shown):
+        fresh = CAPTION.with_suffix(".new")
+        fresh.write_text(json.dumps(shown))
+        fresh.replace(CAPTION)
+
+    def take_unspoken(self):
+        openings = [" ".join(m.text.split()[:12]) for m in self.unspoken if m.text]
+        self.unspoken = []
+        return json.dumps(openings)
 
     def add(self, parts, message):
         with self.changed:
@@ -296,9 +353,7 @@ class Speaker:
         with self.changed:
             if self.hushed != mine:
                 return
-            fresh = CAPTION.with_suffix(".new")
-            fresh.write_text(json.dumps({"words": message.words, "at": message.at}))
-            fresh.replace(CAPTION)
+            self.write_caption({"words": message.words, "at": message.at})
 
     def schedule(self, message, word, starts, before, chunk):
         samples = len(chunk.audio_float_array)
@@ -350,6 +405,8 @@ def serve():
         conn, _ = server.accept()
         with conn:
             verb, _, body = conn.makefile().read().partition("\n")
+            if verb == "unspoken":
+                conn.sendall(speaker.take_unspoken().encode())
         if verb == "say":
             speaker.add(Reader().segments(body), Message(None))
         elif verb == "part":
@@ -379,6 +436,8 @@ def main():
                 print(json.dumps({"hookSpecificOutput": {
                     "hookEventName": "UserPromptSubmit", "additionalContext": CONTEXT}}))
             return
+        missed = unspoken()
+        unsure = UNSURE_NOTE if UNSURE.fullmatch(str(told.get("prompt") or "").strip()) else ""
         dictated = DICTATED.exists()
         DICTATED.unlink(missing_ok=True)
         SPOKEN.unlink(missing_ok=True)
@@ -386,7 +445,7 @@ def main():
         if dictated:
             SPOKEN.write_text(mine)
             print(json.dumps({"hookSpecificOutput": {
-                "hookEventName": "UserPromptSubmit", "additionalContext": CONTEXT}}))
+                "hookEventName": "UserPromptSubmit", "additionalContext": CONTEXT + missed + unsure}}))
     elif command == "display":
         told = event()
         if told.get("agent_id") or not SPOKEN.exists() or SPOKEN.read_text() != str(told.get("session_id") or ""):
