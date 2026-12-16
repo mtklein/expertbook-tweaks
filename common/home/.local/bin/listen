@@ -49,6 +49,7 @@ LEAD_IN = 0.3
 GUESSES_UNTIL = 1.5
 LEAST_VOICE = 0.08
 LEAST_MATCH = 0.15
+LEAST_MATCH_TO_INTERRUPT = 0.08
 SURE_OF_SPEECH = 0.7
 LEAD_OUT = 0.3
 GUESS = re.compile(r"(?:(?:yeah|yes|mm-?hmm|h*mm+|okay|ok|sure|wow|uh|um|oh|question|that's it)\W*)+", re.I)
@@ -501,7 +502,7 @@ class Listener:
             return False
         match = self.speaker.match(self.samples(b"".join(phrase)))
         log(f"go-on word while speaking, voice match {match:.2f}")
-        return match >= LEAST_MATCH
+        return match >= LEAST_MATCH_TO_INTERRUPT
 
     def samples(self, raw):
         return self.np.frombuffer(raw, self.np.int16).astype(self.np.float32) / 32768
