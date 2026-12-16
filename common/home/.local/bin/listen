@@ -23,6 +23,11 @@ NPU_SECONDS = (5, 10, 20)
 RATE = 16000
 CHUNK = 512
 SILENCE_TO_SEND = 3.0
+SILENCE_WHEN_FINISHED = 0.7
+FINISHED = 0.8
+JUDGE_EVERY = 0.3
+TURN = MODELS / "smart-turn-v3.2-cpu.onnx"
+REPLIES = Path.home() / ".local/state/listen-for-replies"
 CAPTION = RUNTIME / "listen-caption"
 LIVE_WINDOW = 30
 LONGEST = 600
@@ -218,6 +223,39 @@ class NpuModel:
         return "".join(words).replace("\u2581", " ").strip()
 
 
+class TurnModel:
+    SAMPLES = 8 * RATE
+
+    def __init__(self):
+        import numpy as np
+        import onnxruntime
+
+        self.np = np
+        options = onnxruntime.SessionOptions()
+        options.intra_op_num_threads = 2
+        options.add_session_config_entry("session.intra_op.allow_spinning", "0")
+        self.session = onnxruntime.InferenceSession(str(TURN), options, providers=["CPUExecutionProvider"])
+        self.window = np.hanning(401)[:-1].astype(np.float32)
+        top = 15 + 27 * np.log(8) / np.log(6.4)
+        mels = np.linspace(0, top, 82)
+        edges = np.where(mels < 15, mels * 200 / 3, 1000 * np.exp((mels - 15) * np.log(6.4) / 27))
+        slopes = edges[:, None] - np.linspace(0, RATE / 2, 201)[None]
+        widths = np.diff(edges)[:, None]
+        bands = np.maximum(0, np.minimum(-slopes[:-2] / widths[:-1], slopes[2:] / widths[1:]))
+        self.bands = (bands * 2 / (edges[2:] - edges[:-2])[:, None]).astype(np.float32)
+
+    def finished(self, audio):
+        np = self.np
+        audio = audio[-self.SAMPLES:]
+        audio = np.pad(audio, (self.SAMPLES - len(audio), 0))
+        audio = (audio - audio.mean()) / np.sqrt(audio.var() + 1e-7)
+        frames = np.lib.stride_tricks.sliding_window_view(np.pad(audio, 200, mode="reflect"), 400)[::160][:800]
+        power = np.abs(np.fft.rfft(frames * self.window, axis=1)) ** 2
+        loud = np.log10(np.maximum(self.bands @ power.T, 1e-10))
+        loud = (np.maximum(loud, loud.max() - 8) + 4) / 4
+        return float(self.session.run(None, {"input_features": loud.astype(np.float32)[None]})[0].ravel()[0])
+
+
 class Listener:
     def __init__(self):
         import numpy
@@ -225,6 +263,7 @@ class Listener:
 
         self.np = numpy
         self.model = NpuModel() if ON_NPU.exists() else ProcessorModel()
+        self.turn = TurnModel() if TURN.exists() else None
         config = sherpa_onnx.VadModelConfig()
         config.silero_vad.model = str(MODELS / "silero_vad.onnx")
         config.silero_vad.min_silence_duration = 0.5
@@ -274,7 +313,7 @@ class Listener:
         recorder = self.record()
         vad = self.sherpa.VoiceActivityDetector(self.vad_config, buffer_size_in_seconds=30)
         recent = collections.deque(maxlen=int(BEFORE_SPEECH * RATE / CHUNK))
-        phrase, checked, reply = None, 0, False
+        phrase, checked, reply, woken = None, 0, False, False
         try:
             while True:
                 if self.poked.is_set():
@@ -314,12 +353,14 @@ class Listener:
                         log(f"{'reply begins' if reply else 'woken by'} {heard!r}")
                         threading.Thread(target=subprocess.run, args=(["hyprctl", "eval", "listen_woken()"],),
                                          kwargs={"capture_output": True}, daemon=True).start()
+                        woken = True
                         self.run(session, recorder, phrase)
                         return
                 if not speaking:
                     phrase = None
         finally:
-            self.close_for_reply()
+            if not woken:
+                self.close_for_reply()
             recorder.terminate()
             recorder.wait()
 
@@ -392,6 +433,7 @@ class Listener:
         pieces, said, heard, last_voice, first = [], [], False, None, True
         phrases, speaking, done = queue.Queue(), threading.Event(), threading.Event()
         ended = 0
+        judged, finished = 0, None
         watcher = threading.Thread(target=self.live, args=(session, pieces, phrases, speaking, done, said), daemon=True)
         watcher.start()
 
@@ -421,9 +463,19 @@ class Listener:
                 finished_phrases()
                 now = time.time()
                 if vad.is_speech_detected():
-                    heard, last_voice = True, now
+                    if finished is not None:
+                        log(f"went on after a pause of {now - last_voice:.1f} s, judged {finished:.2f} finished")
+                    heard, last_voice, finished = True, now, None
                     speaking.set()
-                patience = WAIT_FOR_REQUEST if session.woken and not said else SILENCE_TO_SEND
+                elif self.turn and heard and not session.hold and not already and now - judged >= JUDGE_EVERY:
+                    judged = now
+                    finished = self.turn.finished(self.np.concatenate(pieces[-TurnModel.SAMPLES // CHUNK:]))
+                if session.woken and not said:
+                    patience = WAIT_FOR_REQUEST
+                elif finished is not None and finished >= FINISHED:
+                    patience = SILENCE_WHEN_FINISHED
+                else:
+                    patience = SILENCE_TO_SEND
                 if not session.hold and heard and now - last_voice >= patience:
                     reason = "silence"
                     break
@@ -443,11 +495,19 @@ class Listener:
         text = " ".join(said) if session.send else ""
         if session.reply and FILLER.fullmatch(text):
             text = ""
-        log(f"stopped by {reason} after {time.time() - began:.1f} s, text ready {time.time() - t:.3f} s later: {text!r}")
+        log(f"stopped by {reason} after {time.time() - began:.1f} s, text ready {time.time() - t:.3f} s later, judged {finished if finished is None else round(finished, 2)} finished: {text!r}")
         with self.lock:
             self.session = None
         self.poked.set()
         self.deliver(text, session.visible)
+        if reason == "silence" and text and self.replies_wanted():
+            self.open_for_reply()
+
+    def replies_wanted(self):
+        try:
+            return REPLIES.read_text().strip() != "off"
+        except OSError:
+            return True
 
     def deliver(self, text, visible):
         caption(None)

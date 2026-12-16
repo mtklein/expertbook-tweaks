@@ -37,7 +37,7 @@ in
   };
 
   environment.systemPackages = [ pkgs.ryzenadj ];
-  environment.etc."expertbook/listen-env".source = pkgs.python3.withPackages (p: [ p.sherpa-onnx p.numpy ]);
+  environment.etc."expertbook/listen-env".source = pkgs.python3.withPackages (p: [ p.sherpa-onnx p.numpy p.onnxruntime ]);
   environment.etc."expertbook/listen-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8".source = ours.parakeet;
   environment.etc."expertbook/llama".source = newer.legacyPackages.${pkgs.stdenv.hostPlatform.system}.llama-cpp-vulkan;
   systemd.services.fan-curve = {

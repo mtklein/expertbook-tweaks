@@ -259,9 +259,8 @@ class Speaker:
                     media("pause", "speech")
                 fresh = self.player is None
                 if fresh:
-                    if self.opened:
-                        self.opened = False
-                        listener("close")
+                    self.opened = False
+                    listener("close")
                     self.player = self.start_player()
             self.play(message, word, speaker, text, mine, asked if fresh else None)
             with self.changed:

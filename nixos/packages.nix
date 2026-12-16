@@ -147,6 +147,11 @@
     hash = "sha256-niRJ4Qh0ltjUyrqQfyPgvT942R+lUkebucI6wJy7H9Y=";
   };
 
+  smart-turn = pkgs.fetchurl {
+    url = "https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/f766f81d3cfdf7737ac64aad813d91bbfd56bf93/smart-turn-v3.2-cpu.onnx";
+    hash = "sha256-K7AmMWsUpmBIanWxczzT+6uML9AxTcmve+SfjMqWfk8=";
+  };
+
   user-units = pkgs.runCommand "expertbook-user-units" { } ''
     mkdir -p $out/lib/systemd/user
     cp ${repo + "/common/home/.config/systemd/user"}/* $out/lib/systemd/user/
