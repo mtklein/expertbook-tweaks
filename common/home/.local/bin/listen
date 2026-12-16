@@ -26,6 +26,8 @@ SILENCE_TO_SEND = 3.0
 SILENCE_WHEN_FINISHED = 0.7
 FINISHED = 0.8
 JUDGE_EVERY = 0.3
+SPEAKER = MODELS / "speaker.onnx"
+VOICEPRINT = Path.home() / ".local/state/listen-voiceprint.npy"
 TURN = MODELS / "smart-turn-v3.2-cpu.onnx"
 CAPTION = RUNTIME / "listen-caption"
 LIVE_WINDOW = 30
@@ -261,6 +263,37 @@ class TurnModel:
         return float(self.session.run(None, {"input_features": loud.astype(np.float32)[None]})[0].ravel()[0])
 
 
+class SpeakerModel:
+    def __init__(self):
+        import numpy
+        import sherpa_onnx
+
+        self.np = numpy
+        self.model = sherpa_onnx.SpeakerEmbeddingExtractor(
+            sherpa_onnx.SpeakerEmbeddingExtractorConfig(model=str(SPEAKER), num_threads=2))
+
+    def print_of(self, audio):
+        stream = self.model.create_stream()
+        stream.accept_waveform(RATE, audio)
+        stream.input_finished()
+        found = self.np.array(self.model.compute(stream))
+        return found / self.np.linalg.norm(found)
+
+    def learn(self, recording, spans):
+        audio = self.np.fromfile(recording, self.np.int16).astype(self.np.float32) / 32768
+        prints = []
+        for span in spans:
+            start, end = (int(float(t) * RATE) for t in span.split("-"))
+            prints.append(self.print_of(audio[start:end]))
+        mean = self.np.mean(prints, 0)
+        VOICEPRINT.parent.mkdir(parents=True, exist_ok=True)
+        self.np.save(VOICEPRINT, mean / self.np.linalg.norm(mean))
+        VOICEPRINT.chmod(0o600)
+
+    def match(self, audio):
+        return float(self.np.load(VOICEPRINT) @ self.print_of(audio))
+
+
 class Listener:
     def __init__(self):
         import numpy
@@ -269,6 +302,7 @@ class Listener:
         self.np = numpy
         self.model = NpuModel() if ON_NPU.exists() else ProcessorModel()
         self.turn = TurnModel() if TURN.exists() else None
+        self.speaker = SpeakerModel() if SPEAKER.exists() else None
         config = sherpa_onnx.VadModelConfig()
         config.silero_vad.model = str(MODELS / "silero_vad.onnx")
         config.silero_vad.min_silence_duration = 0.5
@@ -458,6 +492,7 @@ class Listener:
         pieces, said, heard, last_voice, first = [], [], False, None, True
         phrases, speaking, done = queue.Queue(), threading.Event(), threading.Event()
         ended = 0
+        voices = []
         judged, finished = 0, None
         watcher = threading.Thread(target=self.live, args=(session, pieces, phrases, speaking, done, said), daemon=True)
         watcher.start()
@@ -468,7 +503,9 @@ class Listener:
                 start, end = vad.front.start, vad.front.start + len(vad.front.samples)
                 vad.pop()
                 start = max(ended, start - int(LEAD_IN * RATE)) // CHUNK
-                phrases.put((self.np.concatenate(pieces[start:-(-end // CHUNK)]), end))
+                phrase = self.np.concatenate(pieces[start:-(-end // CHUNK)])
+                phrases.put((phrase, end))
+                voices.append(phrase)
                 ended = end
                 speaking.clear()
 
@@ -533,6 +570,14 @@ class Listener:
             self.session = None
         self.poked.set()
         self.deliver(text, session.visible)
+        if self.speaker and voices and VOICEPRINT.exists():
+            threading.Thread(target=self.note_speaker, args=(session, voices, text), daemon=True).start()
+
+    def note_speaker(self, session, voices, text):
+        audio = self.np.concatenate(voices)
+        how = "key" if session.hold else "reply" if session.reply else "name"
+        log(f"voice match {self.speaker.match(audio):.2f} over {len(audio) / RATE:.1f} s, "
+            f"first phrase {self.speaker.match(voices[0]):.2f} over {len(voices[0]) / RATE:.1f} s, by {how}: {text[:40]!r}")
 
     def deliver(self, text, visible):
         caption(None)
@@ -580,6 +625,8 @@ def serve():
 if __name__ == "__main__":
     if sys.argv[1:] == ["serve"]:
         serve()
+    elif sys.argv[1:2] == ["voiceprint"] and len(sys.argv) > 3:
+        SpeakerModel().learn(sys.argv[2], sys.argv[3:])
     elif sys.argv[1:2] == ["compile"] and len(sys.argv) == 3:
         compile_for_npu(Path(sys.argv[2]))
     elif sys.argv[1:2] in (["start"], ["show"], ["send"], ["cancel"], ["wake-word"], ["open"], ["close"]):
