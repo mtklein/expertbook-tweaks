@@ -27,7 +27,6 @@ SILENCE_WHEN_FINISHED = 0.7
 FINISHED = 0.8
 JUDGE_EVERY = 0.3
 TURN = MODELS / "smart-turn-v3.2-cpu.onnx"
-REPLIES = Path.home() / ".local/state/listen-for-replies"
 CAPTION = RUNTIME / "listen-caption"
 LIVE_WINDOW = 30
 LONGEST = 600
@@ -520,14 +519,6 @@ class Listener:
             self.session = None
         self.poked.set()
         self.deliver(text, session.visible)
-        if reason == "silence" and text and self.replies_wanted():
-            self.open_for_reply()
-
-    def replies_wanted(self):
-        try:
-            return REPLIES.read_text().strip() != "off"
-        except OSError:
-            return True
 
     def deliver(self, text, visible):
         caption(None)
