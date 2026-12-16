@@ -3,6 +3,44 @@ old=${BOOTED_SYSTEM:-/run/booted-system}
 new=${CURRENT_SYSTEM:-/run/current-system}
 differs() { [ "$(readlink -f "$old/$1")" != "$(readlink -f "$new/$1")" ]; }
 version() { basename "$(echo "$1"/kernel-modules/lib/modules/*)"; }
+same_files() {
+  images=$(readlink -f "$old/$1" "$new/$1")
+  known=${XDG_RUNTIME_DIR:-/tmp}/reboot-needed.$(echo "$images" | sha256sum | cut -c1-32)
+  [ -e "$known" ] || { /usr/bin/python3 - $images >"$known.new" <<'EOF' && mv "$known.new" "$known"; }
+import hashlib, re, sys
+from compression import zstd
+
+ADDRESS = re.compile(rb"(/nix/store/|^nix/store/)[0-9a-z]{32}-")
+
+
+def files(data):
+    at, found = 0, []
+    while at < len(data):
+        if data[at] == 0:
+            at += 1
+            continue
+        if data[at:at + 4] == b"\x28\xb5\x2f\xfd":
+            return found + files(zstd.decompress(data[at:]))
+        if data[at:at + 6] != b"070701":
+            raise ValueError("unknown startup image format")
+        mode, size, length = (int(data[at + i:at + i + 8], 16) for i in (14, 54, 94))
+        name = data[at + 110:at + 110 + length - 1]
+        start = at + (110 + length + 3 & ~3)
+        at = start + (size + 3 & ~3)
+        content = ADDRESS.sub(rb"\1", data[start:start + size])
+        if name != b"TRAILER!!!":
+            found.append((ADDRESS.sub(rb"\1", name), mode, hashlib.sha256(content).digest()))
+    return found
+
+
+try:
+    was, now = (sorted(files(open(image, "rb").read())) for image in sys.argv[1:])
+    print("same" if was == now else "different")
+except ValueError:
+    print("different")
+EOF
+  [ "$(cat "$known")" = same ]
+}
 because() { echo "$1"; exit 0; }
 
 if [ -e "$old" ] && [ -e "$new" ]; then
@@ -11,7 +49,7 @@ if [ -e "$old" ] && [ -e "$new" ]; then
   differs kernel && because "kernel $now was rebuilt"
   differs kernel-modules && because "kernel drivers changed"
   cmp -s "$old/kernel-params" "$new/kernel-params" || because "kernel options changed"
-  differs initrd && because "the startup image changed"
+  differs initrd && ! same_files initrd && because "the startup image changed"
   exit 1
 fi
 exit 1

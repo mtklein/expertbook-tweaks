@@ -34,7 +34,6 @@ in
     options hid_apple fnmode=2
   '';
   hardware.cpu.intel.updateMicrocode = true;
-  hardware.cpu.intel.npu.enable = true;
   nixpkgs.overlays = [
     (final: prev: {
       sof-firmware = if lib.versionAtLeast prev.sof-firmware.version "2026.09.2" then prev.sof-firmware else prev.sof-firmware.overrideAttrs {
@@ -47,7 +46,7 @@ in
     })
   ];
   hardware.firmware = [ ours.ish-firmware ];
-  hardware.graphics.extraPackages = with pkgs; [ intel-media-driver vpl-gpu-rt ];
+  hardware.graphics.extraPackages = with pkgs; [ intel-media-driver vpl-gpu-rt intel-npu-driver ];
 
   boot.initrd.luks.devices.root = {
     device = "/dev/disk/by-partuuid/f6a358a7-b8a7-409a-b92a-8fa1377ab9db";
