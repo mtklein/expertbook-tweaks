@@ -80,6 +80,7 @@ def tell(command):
 class Session:
     def __init__(self, hold, visible, woken=False, reply=False):
         self.hold = hold
+        self.tail = collections.deque(maxlen=int(BEFORE_SPEECH * RATE / CHUNK))
         self.woken = woken
         self.named = not woken
         self.reply = self.answered = reply
@@ -356,6 +357,9 @@ class Listener:
                         self.run(session, recorder, phrase)
                         vad.reset()
                         recent.clear()
+                        recent.extend(session.tail)
+                        for kept in recent:
+                            vad.accept_waveform(self.samples(kept))
                         phrase = None
                         continue
                 if not speaking:
@@ -455,6 +459,7 @@ class Listener:
                 if not raw:
                     reason = "recorder ended"
                     break
+                session.tail.append(raw)
                 samples = self.samples(raw)
                 if first:
                     session.caption("")
