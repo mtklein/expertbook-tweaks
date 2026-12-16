@@ -1,5 +1,6 @@
 #!/usr/bin/python3
 import difflib
+import fcntl
 import json
 import os
 import re
@@ -43,6 +44,41 @@ CONTEXT = (
     "no announcing what you are about to say, no restating the question, no recap of what was already said, "
     "no closing offer or question. If one sentence answers it, send one sentence."
 )
+
+STILL_TALKING = (
+    "The user is dictating and still talking. This is only the next part of what they are saying; more follows by itself, and the "
+    "last part is the first one that does not end in '...'. Until then, do not answer. Use the time only to read, search and look "
+    "things up for what is already clear: change nothing, start nothing that has effects, ask nothing, and leave alone whatever the "
+    "next sentence could turn around. The latest correction wins, and the user may take everything back at the end. Words can be "
+    "misheard and a sentence can be cut in the wrong place. Work that an earlier, finished message already asked for goes on as "
+    "before. If there is nothing to look up, reply with only '...', which is not read aloud."
+)
+WHOLE = (
+    " This is the last part of a dictation that arrived in pieces: the messages just before it that end in '...' belong to it. Take "
+    "them together as one message, where later words correct earlier ones, and answer all of it. If it says only \"Cancel all of "
+    "that.\", the user pressed Escape: drop what the pieces asked for and reply with only '...'."
+)
+PIECES = RUNTIME / "speak-replies.pieces"
+
+
+def letters(text):
+    return re.sub(r"[^a-z0-9.]", "", text.lower())
+
+
+def was_dictated(prompt):
+    try:
+        with open(DICTATED, "r+") as file:
+            fcntl.flock(file, fcntl.LOCK_EX)
+            waiting = file.read().splitlines()
+            for i, text in enumerate(waiting):
+                if letters(prompt).endswith(letters(text)):
+                    file.seek(0)
+                    file.truncate()
+                    file.writelines(line + "\n" for line in waiting[i + 1:])
+                    return True
+    except OSError:
+        pass
+    return False
 
 
 def media(action, who):
@@ -129,7 +165,7 @@ class Reader:
 
         def say(speaker, line):
             line = inline(line)
-            if not line:
+            if not re.search(r"\w", line):
                 return
             if line[-1] not in ".!?:;,":
                 line += "."
@@ -426,7 +462,6 @@ def main():
     elif command == "dictating":
         media("pause", "dictation")
         tell("hush")
-        DICTATED.touch()
     elif command == "context":
         told = event()
         mine = str(told.get("session_id") or "")
@@ -436,10 +471,18 @@ def main():
                 print(json.dumps({"hookSpecificOutput": {
                     "hookEventName": "UserPromptSubmit", "additionalContext": CONTEXT}}))
             return
+        prompt = str(told.get("prompt") or "").strip()
+        dictated = was_dictated(prompt)
+        if dictated and prompt.endswith(" ..."):
+            SPOKEN.write_text(mine)
+            PIECES.touch()
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": STILL_TALKING}}))
+            return
         missed = unspoken()
-        unsure = UNSURE_NOTE if UNSURE.fullmatch(str(told.get("prompt") or "").strip()) else ""
-        dictated = DICTATED.exists()
-        DICTATED.unlink(missing_ok=True)
+        unsure = UNSURE_NOTE if UNSURE.fullmatch(prompt) else ""
+        if PIECES.exists():
+            PIECES.unlink()
+            unsure = WHOLE
         SPOKEN.unlink(missing_ok=True)
         tell("hush")
         if dictated:

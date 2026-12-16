@@ -311,7 +311,6 @@ function listen_done(sent, shown)
   never_mind:set_enabled(false)
   if not shown then return end
   hl.exec_cmd("dictation-key unhush")
-  if not sent then hl.exec_cmd("rm -f \"$XDG_RUNTIME_DIR/speak-replies.dictated\"") end
 end
 
 o.bind("code:192", "Wake word on or off", "wake-word toggle")

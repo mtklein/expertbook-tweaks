@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import collections
+import fcntl
 import hashlib
 import os
 import queue
@@ -22,6 +23,9 @@ COMPILED = Path.home() / ".cache/listen-npu"
 NPU_SECONDS = (5, 10, 20)
 RATE = 16000
 CHUNK = 512
+FRAME = 0.08
+LEAST_SOUND = 0.2
+LONGEST_PHRASE = NPU_SECONDS[-1] - 0.1
 SILENCE_TO_SEND = 3.0
 SILENCE_WHEN_FINISHED = 0.7
 FINISHED = 0.8
@@ -44,9 +48,57 @@ LEAST_VOICE = 0.08
 SURE_OF_SPEECH = 0.7
 LEAD_OUT = 0.3
 GUESS = re.compile(r"(?:(?:yeah|yes|mm-?hmm|h*mm+|okay|ok|sure|wow|uh|um|oh|question|that's it)\W*)+", re.I)
+DICTATED = RUNTIME / "speak-replies.dictated"
+MORE = " ..."
+NOTHING_LEFT = "That's all."
+TAKEN_BACK = "Cancel all of that."
+LEAST_WORDS = 4
+WORDS_AFTER = 2
+BETWEEN_MESSAGES = 0.6
+OPENERS = re.compile(r"\W*(?:(?:no|wait|actually|sorry|i mean|instead|scratch that|well|so|okay|ok|yeah|yes|um+|uh+)\W+)+", re.I)
+UNFINISHED = set("the a an to on in at of and or but with for into from my your our their his her its this these those under "
+                 "next then should would could can will say be is are was were need want make add like because if when that".split())
 WAIT_FOR_REQUEST = 7.0
 REPLY_WITHIN = 8.0
 FILLER = re.compile(r"\W*(?:(?:u+h+|u+m+|h*m+|mm+-?hmm+|ah|oh)\W*)*", re.I)
+
+
+def plain(word):
+    return re.sub(r"[^\w']", "", word).lower()
+
+
+def whole_sentences(words):
+    for i in range(len(words) - 1, 0, -1):
+        ends = words[i - 1][-1] in ".?!" and not words[i][0].islower()
+        if ends and (words[i - 1][-1] in "?!" or plain(words[i - 1]) not in UNFINISHED) and not OPENERS.fullmatch(last_sentence(words[:i]) + " "):
+            return i
+    return 0
+
+
+def last_sentence(words):
+    start = next((i for i in range(len(words) - 1, 0, -1) if words[i - 1][-1] in ".?!"), 0)
+    return " ".join(words[start:])
+
+
+def spoken_words(pieces):
+    words = []
+    for piece, at in pieces:
+        if piece[:1] in " \u2581" or not words:
+            words.append([piece.strip(" \u2581"), at, at])
+        else:
+            words[-1][0] += piece
+            words[-1][2] = at
+    return [w for w in words if w[0]]
+
+
+def settled_sentences(before, now):
+    same = 0
+    while same < min(len(before), len(now)) and plain(before[same][0]) == plain(now[same][0]):
+        same += 1
+    for i in range(same - WORDS_AFTER, 0, -1):
+        if before[i - 1][0][-1] in ".?!" and whole_sentences([w[0] for w in now[:i + 1]]) == i:
+            return i
+    return 0
 
 
 def log(*words):
@@ -95,6 +147,8 @@ class Session:
         self.end = threading.Event()
         self.send = False
         self.shown = ("starting", "")
+        self.sent = self.pieces = 0
+        self.typed_at = 0
         if visible:
             caption("", "starting")
 
@@ -137,10 +191,17 @@ class ProcessorModel:
         )
 
     def transcribe(self, audio):
+        return self.recognize(audio).text.strip()
+
+    def words_in(self, audio):
+        result = self.recognize(audio)
+        return spoken_words(zip(result.tokens, result.timestamps))
+
+    def recognize(self, audio):
         stream = self.recognizer.create_stream()
         stream.accept_waveform(RATE, audio)
         self.recognizer.decode_stream(stream)
-        return stream.result.text.strip()
+        return stream.result
 
 
 def npu_encoder(core, seconds, cache):
@@ -188,7 +249,7 @@ class NpuModel:
         self.encoders = {seconds * 100: npu_encoder(core, seconds, cache).create_infer_request() for seconds in NPU_SECONDS}
 
     def transcribe(self, audio):
-        longest = int((NPU_SECONDS[-1] - 0.1) * RATE)
+        longest = int(LONGEST_PHRASE * RATE)
         texts = []
         while len(audio) > longest:
             step = RATE // 10
@@ -201,6 +262,12 @@ class NpuModel:
         return " ".join(t for t in texts if t)
 
     def phrase(self, audio):
+        return "".join(piece for piece, _ in self.timed(audio)).replace("\u2581", " ").strip()
+
+    def words_in(self, audio):
+        return spoken_words(self.timed(audio))
+
+    def timed(self, audio):
         np = self.np
         features, count = self.features.run(None, {"waveforms": audio[None], "waveforms_lens": np.array([len(audio)], np.int64)})
         count = int(count[0])
@@ -220,7 +287,7 @@ class NpuModel:
             scores = answer[0].reshape(-1)
             word, skip = int(scores[:self.blank + 1].argmax()), int(scores[self.blank + 1:].argmax())
             if word != self.blank:
-                words.append(self.words[word])
+                words.append((self.words[word], at * FRAME))
                 last, here = word, here + 1
                 state = [answer[2].copy(), answer[3].copy()]
             if skip == 0 and (word == self.blank or here >= 10):
@@ -228,7 +295,7 @@ class NpuModel:
             if skip:
                 here = 0
             at += skip
-        return "".join(words).replace("\u2581", " ").strip()
+        return words
 
 
 class TurnModel:
@@ -461,25 +528,39 @@ class Listener:
         return "shown"
 
     def live(self, session, pieces, phrases, speaking, done, said):
-        shown, tail_from = 0, 0
+        shown, tail_from, before = 0, 0, []
         while True:
             finished = done.wait(self.model.caption_pause)
             changed = False
             while not phrases.empty():
-                audio, end = phrases.get()
-                text = session.request(self.model.transcribe(audio), len(audio) / RATE)
+                start, end = phrases.get()
+                audio = self.np.concatenate(pieces)[max(start, tail_from):end]
+                text = session.request(self.model.transcribe(audio), len(audio) / RATE) if len(audio) >= LEAST_SOUND * RATE else ""
                 if text:
                     said.append(text)
-                tail_from, changed = end, True
+                tail_from, changed, before = end, True, []
             if finished:
                 return
             count = len(pieces)
             tail = ""
             if speaking.is_set() and count - shown >= self.model.caption_pause * RATE / CHUNK:
                 shown = count
-                audio = self.np.concatenate(pieces)[max(tail_from, session.voice_from):]
+                begins = max(tail_from, session.voice_from)
+                audio = self.np.concatenate(pieces)[begins:]
                 if len(audio) >= 0.3 * RATE:
-                    tail = self.model.transcribe(audio[-LIVE_WINDOW * RATE:])
+                    if len(audio) <= LONGEST_PHRASE * RATE:
+                        words = self.model.words_in(audio)
+                        done_with = settled_sentences(before, words)
+                        if done_with:
+                            tail_from = begins + self.gap(audio, words[done_with - 1][2], words[done_with][1])
+                            text = session.request(" ".join(w[0] for w in words[:done_with]), (tail_from - begins) / RATE)
+                            if text:
+                                said.append(text)
+                            words = words[done_with:]
+                        before = words
+                        tail = " ".join(w[0] for w in words)
+                    else:
+                        tail = self.model.transcribe(audio[-LIVE_WINDOW * RATE:])
                     if len(audio) < GUESSES_UNTIL * RATE and GUESS.fullmatch(tail):
                         tail = ""
                     if not session.named:
@@ -487,6 +568,35 @@ class Listener:
                 changed = True
             if changed and not done.is_set():
                 session.caption(" ".join(said) + "\t" + tail)
+                if tail:
+                    self.send_sentences(session, said, tail)
+
+    def gap(self, audio, after, before):
+        step = RATE // 50
+        start, end = int(after * RATE), int((before + FRAME) * RATE)
+        loudness = [float(self.np.square(audio[i:i + 3 * step]).sum()) for i in range(start, max(start + 1, end - 3 * step), step)]
+        return start + step * int(self.np.argmin(loudness)) + 3 * step // 2
+
+    def send_sentences(self, session, said, tail):
+        if session.hold or not session.named and session.woken:
+            return
+        waiting = " ".join(said).split()[session.sent:]
+        count = whole_sentences(waiting + tail.split()[:1])
+        if count >= LEAST_WORDS and not session.end.is_set() and time.time() - session.typed_at >= BETWEEN_MESSAGES:
+            session.sent += count
+            session.pieces += 1
+            text = " ".join(waiting[:count])
+            log(f"sent while talking: {text!r}")
+            self.type(session, text + MORE)
+
+    def type(self, session, text):
+        time.sleep(max(0, session.typed_at + BETWEEN_MESSAGES - time.time()))
+        text = text.replace("]==]", "] ==]")
+        with open(DICTATED, "a") as dictated:
+            fcntl.flock(dictated, fcntl.LOCK_EX)
+            dictated.write(text + "\n")
+        subprocess.run(["hyprctl", "eval", f"console_type([==[{text}]==])"], capture_output=True)
+        session.typed_at = time.time()
 
     def run(self, session, recorder=None, already=()):
         began = time.time()
@@ -509,9 +619,8 @@ class Listener:
                 vad.pop()
                 start = max(ended, start - int(LEAD_IN * RATE)) // CHUNK
                 end = min(len(pieces) * CHUNK, end + int(LEAD_OUT * RATE))
-                phrase = self.np.concatenate(pieces[start:-(-end // CHUNK)])
-                phrases.put((phrase, end))
-                voices.append(phrase)
+                phrases.put((start * CHUNK, end))
+                voices.append(self.np.concatenate(pieces[start:-(-end // CHUNK)]))
                 ended = end
                 speaking.clear()
 
@@ -575,7 +684,10 @@ class Listener:
         with self.lock:
             self.session = None
         self.poked.set()
-        self.deliver(text, session.visible)
+        if session.pieces:
+            log(f"{session.pieces} pieces went out early, the last one {time.time() - session.typed_at:.1f} s before the end")
+            text = " ".join(text.split()[session.sent:]) or NOTHING_LEFT if text else TAKEN_BACK
+        self.deliver(text, session.visible, session)
         if self.speaker and voices and VOICEPRINT.exists():
             threading.Thread(target=self.note_speaker, args=(session, voices, text), daemon=True).start()
 
@@ -585,11 +697,10 @@ class Listener:
         log(f"voice match {self.speaker.match(audio):.2f} over {len(audio) / RATE:.1f} s, "
             f"first phrase {self.speaker.match(voices[0]):.2f} over {len(voices[0]) / RATE:.1f} s, by {how}: {text[:40]!r}")
 
-    def deliver(self, text, visible):
+    def deliver(self, text, visible, session=None):
         caption(None)
         if text:
-            text = text.replace("]==]", "] ==]")
-            subprocess.run(["hyprctl", "eval", f"console_type([==[{text}]==])"], capture_output=True)
+            self.type(session, re.sub(r"\.\.+$", ".", text))
         sent, shown = ("true" if text else "false"), ("true" if visible else "false")
         subprocess.run(["hyprctl", "eval", f"listen_done({sent}, {shown})"], capture_output=True)
 
@@ -625,7 +736,10 @@ def serve():
                 answer = "checked"
             else:
                 answer = USAGE
-            conn.sendall(answer.encode() + b"\n")
+            try:
+                conn.sendall(answer.encode() + b"\n")
+            except BrokenPipeError:
+                pass
 
 
 if __name__ == "__main__":
