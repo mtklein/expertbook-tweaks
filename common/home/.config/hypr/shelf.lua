@@ -130,26 +130,6 @@ hl.on("window.minimize", function(window, state)
   if state == nil or state == true or state == 1 then minimize(window) end
 end)
 
-local veiled = {}
-local function veil(on)
-  if on then
-    local ws = current()
-    if not ws then return end
-    for _, window in ipairs(hl.get_workspace_windows(ws.name)) do
-      opacity("address:" .. window.address, "0")
-      table.insert(veiled, window.address)
-    end
-  else
-    for _, address in ipairs(veiled) do
-      if hl.get_window("address:" .. address) then
-        opacity("address:" .. address, "1")
-      end
-    end
-    veiled = {}
-  end
-end
-
-function shelf_veil(on) veil(on) end
 function shelf_bring(address, quiet) bring(address, quiet) end
 function shelf_show(address)
   opacity("address:" .. address, "1")

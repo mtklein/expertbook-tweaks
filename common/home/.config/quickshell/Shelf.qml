@@ -1065,42 +1065,22 @@ Scope {
   onShelfPrimedChanged: if (shelfPrimed && overviewOpen) primeOverview()
 
   function primeOverview() {
-    if (!overviewOpen || overviewPrimed || veiling.running || unveiled.running || overviewShown < cards.length) return
+    if (!overviewOpen || overviewPrimed || overviewShown < cards.length) return
     if (shelfAlong && !shelfPrimed) return
-    veiling.restart()
-  }
-
-  Timer {
-    id: veiling
-    interval: 50
-    onTriggered: {
-      root.hypr("shelf_veil(true)")
-      unveiled.restart()
-    }
-  }
-
-  Timer {
-    id: unveiled
-    interval: 34
-    onTriggered: {
-      root.catchUp()
-      root.overviewPrimed = true
-      root.apply()
-      if (root.held >= 0) {
-        var target = root.held
-        root.held = -1
-        root.settleTo(target)
-      }
+    catchUp()
+    overviewPrimed = true
+    apply()
+    if (held >= 0) {
+      var target = held
+      held = -1
+      settleTo(target)
     }
   }
 
   function finishOverview() {
-    veiling.stop()
-    unveiled.stop()
     overviewPrimed = false
-    if (chosen) hypr("shelf_bring('" + chosen.address + "'); shelf_veil(false)")
-    else if (desks && destination !== currentWorkspace()) hypr("hl.dispatch(hl.dsp.focus({ workspace = '" + destination + "', on_current_monitor = true })); shelf_veil(false)")
-    else hypr("shelf_veil(false)")
+    if (chosen) hypr("shelf_bring('" + chosen.address + "')")
+    else if (desks && destination !== currentWorkspace()) hypr("hl.dispatch(hl.dsp.focus({ workspace = '" + destination + "', on_current_monitor = true }))")
     hide.restart()
   }
 
