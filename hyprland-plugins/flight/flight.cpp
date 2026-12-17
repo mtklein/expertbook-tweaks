@@ -9,6 +9,8 @@
 #include <hyprland/src/desktop/view/window/WindowPresentation.hpp>
 #include <hyprland/src/render/transformer/TransformerList.hpp>
 #include <hyprland/src/event/EventBus.hpp>
+#include <hyprland/src/desktop/view/WLSurface.hpp>
+#include <hyprland/src/protocols/core/Compositor.hpp>
 #include <hyprland/src/managers/SessionLockManager.hpp>
 #include <hyprland/src/helpers/time/Time.hpp>
 #include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
@@ -38,6 +40,23 @@ class CFlight : public Render::IWindowTransformer {
     int          m_order = 0;
     bool         m_on   = false;
     bool         m_late = false;
+
+    std::vector<CHyprSignalListener> m_commits;
+
+    void redrawOnCommit() {
+        m_commits.clear();
+        const auto w = m_window.lock();
+        if (!w || !w->wlSurface() || !w->wlSurface()->resource())
+            return;
+        w->wlSurface()->resource()->breadthfirst(
+            [this](SP<CWLSurfaceResource> surface, const Vector2D&, void*) {
+                m_commits.emplace_back(surface->m_events.commit.listen([this] {
+                    if (m_on)
+                        g_pHyprRenderer->damageBox(m_target.copy().expand(64));
+                }));
+            },
+            nullptr);
+    }
 
     struct SFrame {
         Vector2D extent;
@@ -201,6 +220,7 @@ static void onStage(const Event::SRenderStageEvent& e) {
         Render::SWindowRenderPresentation presentation;
         presentation.alpha = f->m_alpha;
         g_pHyprRenderer->renderWindow(e.context->get(), w, e.monitor, presentation, Time::steadyNow(), true, Render::RENDER_PASS_MAIN);
+        f->redrawOnCommit();
     }
 }
 
