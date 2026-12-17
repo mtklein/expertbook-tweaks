@@ -74,8 +74,6 @@ ROOM_LEAST = 3
 OCCUPIED = 0.3
 NOISY = 0.5
 OCCUPYING = {"Speech", "Conversation", "Narration, monologue", "Speech synthesizer", "Singing", "Music", "Television", "Radio"}
-OURS = "Spoken replies"
-PLAYING = 1e-4
 FILLER = re.compile(r"\W*(?:(?:u+h+|u+m+|h*m+|mm+-?hmm+|ah|oh)\W*)*", re.I)
 
 
@@ -472,32 +470,8 @@ class Listener:
             fresh.write_text("noisy\n" if noisy else "quiet\n")
             fresh.replace(ROOM)
 
-    def playing(self):
-        try:
-            nodes = [n.get("info", {}) for n in json.loads(subprocess.run(["pw-dump"], capture_output=True, timeout=2).stdout)
-                     if n.get("type") == "PipeWire:Interface:Node"]
-        except (OSError, ValueError, subprocess.SubprocessError):
-            return False
-        running = [(n.get("props", {}).get("media.class"), n.get("props", {})) for n in nodes if n.get("state") == "running"]
-        if not any(kind == "Stream/Output/Audio" and props.get("application.name") != OURS for kind, props in running):
-            return False
-        for kind, props in running:
-            if kind != "Audio/Sink":
-                continue
-            recorder = subprocess.Popen(
-                ["pw-record", "--raw", "--target", props.get("node.name", ""), "-P", "{ stream.capture.sink = true }",
-                 "--rate", str(RATE), "--channels", "1", "--format", "s16", "-"], stdout=subprocess.PIPE)
-            try:
-                audio = self.samples(recorder.stdout.read(int(0.3 * RATE) * 2))
-            finally:
-                recorder.terminate()
-                recorder.wait()
-            if len(audio) and float(self.np.sqrt((audio ** 2).mean())) >= PLAYING:
-                return True
-        return False
-
     def room_now(self):
-        return "noisy" if self.noisy or self.playing() else "quiet"
+        return "noisy" if self.noisy else "quiet"
 
     def open_for_reply(self):
         if self.room_now() == "noisy":
@@ -575,7 +549,7 @@ class Listener:
                     heard = self.model.transcribe(self.samples(b"".join(phrase)))
                     reply = self.reply_until > 0 and began >= self.reply_from and not NAME.match(heard) and not FILLER.fullmatch(heard)
                     interrupts = not NAME.match(heard) and GO_ON.match(heard) and speaking_aloud() and self.is_owner(phrase)
-                    if (reply or NAME.match(heard) or interrupts) and not self.playing():
+                    if reply or NAME.match(heard) or interrupts:
                         with self.lock:
                             if self.session:
                                 return
