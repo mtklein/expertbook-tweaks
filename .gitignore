@@ -1,5 +1,3 @@
 __pycache__/
 geforcenow-hdr/sdl/
-common/system/usr/local/share/expertbook-tweaks/*.f16
-common/system/usr/local/share/expertbook-tweaks/*.curves.json
 echo/test/*.wav

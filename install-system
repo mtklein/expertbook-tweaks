@@ -1,4 +1,0 @@
-#!/bin/bash
-set -euo pipefail
-share=usr/local/share/expertbook-tweaks
-install -Dm644 -t "/$share" "$1/common/system/$share"/*.{f16,curves.json}

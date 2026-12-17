@@ -10,7 +10,7 @@ PanelWindow {
   readonly property var flow: agent.flow
   readonly property bool fingerWaiting: flow !== null && !flow.supplementaryIsError && !flow.failed && /finger/i.test(flow.supplementaryMessage)
 
-  readonly property bool grant: flow !== null && flow.actionId === "org.expertbook.root-grant"
+  readonly property bool grant: flow !== null && request.command !== undefined
   property var request: ({})
   onFlowChanged: if (flow) requestFile.reload()
   else request = ({})
