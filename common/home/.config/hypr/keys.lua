@@ -109,6 +109,15 @@ for _, mods in ipairs({ "SUPER", "SUPER + SHIFT" }) do
   o.bind(mods .. " + code:51", "Even left/right split", function() move_split(0) end)
 end
 
+function swap_tile(direction)
+  local window = hl.get_active_window()
+  if not window or window.floating or window.fullscreen > 0 then return end
+  hl.dispatch(hl.dsp.window.swap({ direction = direction }))
+end
+for _, direction in ipairs({ "left", "right", "up", "down" }) do
+  o.bind("SUPER + " .. direction, "Move window one tile " .. direction, function() swap_tile(direction) end)
+end
+
 o.bind("SUPER + C", "Copy", function() tap(in_terminal() and "CTRL SHIFT" or "CTRL", "C") end)
 o.bind("SUPER + V", "Paste", function() tap(in_terminal() and "CTRL SHIFT" or "CTRL", "V") end)
 
