@@ -15,7 +15,7 @@ Panel {
 
   function hourLabel(stamp) {
     var h = Number(stamp.slice(11, 13))
-    return (h % 12 === 0 ? 12 : h % 12) + (h < 12 ? " AM" : " PM")
+    return (h % 12 === 0 ? 12 : h % 12) + (h < 12 ? "a" : "p")
   }
 
   function load() {
@@ -54,8 +54,16 @@ Panel {
         var now = Qt.formatDateTime(new Date(), "yyyy-MM-ddTHH:00")
         var first = h.time.indexOf(now)
         if (first < 0) return
+        var t = h.temperature_2m
+        var end = Math.min(h.time.length, first + root.span + 1)
+        var lo = Math.min.apply(null, t.slice(first, end)), hi = Math.max.apply(null, t.slice(first, end))
+        while (end < h.time.length && (t[end] < lo || t[end] > hi)) {
+          lo = Math.min(lo, t[end])
+          hi = Math.max(hi, t[end])
+          end++
+        }
         var list = []
-        for (var i = first; i < Math.min(h.time.length, first + root.span + 1); i++)
+        for (var i = first; i < end; i++)
           list.push({ time: h.time[i], temp: h.temperature_2m[i], rain: h.precipitation_probability[i], dew: h.dew_point_2m[i] })
         root.hours = list
         root.fetched = Date.now()
@@ -103,12 +111,13 @@ Panel {
       ctx.font = "11px '" + Theme.textFont + "'"
       ctx.fillStyle = String(Theme.dimText)
       ctx.textAlign = "center"
-      for (i = 0; i < list.length; i += 6) ctx.fillText(root.hourLabel(list[i].time), Math.min(width - 22, Math.max(22, x(i))), height - 2)
       var most = 0, least = 0
       for (i = 1; i < list.length; i++) {
         if (list[i].temp > list[most].temp) most = i
         if (list[i].temp < list[least].temp) least = i
       }
+      ctx.fillText(root.hourLabel(list[most].time), Math.min(width - 14, Math.max(14, x(most))), height - 2)
+      ctx.fillText(root.hourLabel(list[least].time), Math.min(width - 14, Math.max(14, x(least))), height - 2)
       ctx.fillStyle = String(Theme.barText)
       ctx.fillText(Math.round(list[most].temp) + "°", Math.min(width - 14, Math.max(14, x(most))), y(list[most].temp) - 4)
       ctx.fillText(Math.round(list[least].temp) + "°", Math.min(width - 14, Math.max(14, x(least))), Math.min(bottom + 12, y(list[least].temp) + 13))
