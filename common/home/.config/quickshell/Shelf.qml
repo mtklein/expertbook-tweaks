@@ -714,9 +714,9 @@ Scope {
 
     Caption {
       anchors.horizontalCenter: frame.horizontalCenter
-      anchors.bottom: frame.bottom
-      anchors.bottomMargin: 8
-      maxWidth: frame.width - 12
+      anchors.top: frame.bottom
+      anchors.topMargin: 2
+      maxWidth: thumb.boxWidth
       text: thumb.win.title
       shown: thumbArea.containsMouse
     }
