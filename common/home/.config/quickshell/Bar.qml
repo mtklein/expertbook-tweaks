@@ -72,6 +72,7 @@ Variants {
       anchors.horizontalCenter: parent.horizontalCenter
       height: parent.height
       width: attention.active && attention.item && attention.item.on ? Theme.slot + 16 : 0
+      Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
       color: Theme.barBackground
       bottomLeftRadius: bar.corner
       bottomRightRadius: bar.corner

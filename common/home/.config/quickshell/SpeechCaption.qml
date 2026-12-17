@@ -86,7 +86,7 @@ Scope {
     anchors.top: true
     margins.top: Theme.barHeight + 14
     implicitWidth: Math.min(900, (screen ? screen.width : 1200) - 80)
-    implicitHeight: box.height
+    implicitHeight: Math.ceil(20 * 15 * 1.35) + 2 * Theme.pad + 4
     mask: Region {}
 
     Rectangle {
@@ -94,6 +94,8 @@ Scope {
       anchors.horizontalCenter: parent.horizontalCenter
       width: Math.min(parent.width, full.implicitWidth + 2 * Theme.pad)
       height: view.height + 2 * Theme.pad
+      Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+      Behavior on height { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
       radius: Theme.radius * 2
       color: Theme.panelBackground
       opacity: 0.94

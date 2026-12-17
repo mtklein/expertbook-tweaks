@@ -33,7 +33,7 @@ PanelWindow {
     id: cardRegion
     item: card
   }
-  implicitHeight: card.height
+  implicitHeight: root.modal ? card.height : (screen ? screen.height - Theme.barHeight - 2 * root.gap : 800)
   exclusionMode: ExclusionMode.Ignore
   WlrLayershell.layer: WlrLayer.Overlay
   WlrLayershell.namespace: "shell-panel"
@@ -53,6 +53,8 @@ PanelWindow {
     width: root.panelWidth
     Behavior on width { enabled: !root.modal; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
     height: body.implicitHeight + 2 * Theme.pad
+    Behavior on height { enabled: !root.modal; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+    clip: !root.modal
     color: Theme.panelBackground
     radius: Theme.radius
 

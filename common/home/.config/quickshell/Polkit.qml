@@ -23,7 +23,8 @@ PanelWindow {
   WlrLayershell.namespace: "shell-polkit"
   WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
   implicitWidth: 380
-  implicitHeight: card.height
+  implicitHeight: 420
+  mask: Region { item: card }
 
   onVisibleChanged: {
     answer.text = ""
@@ -39,7 +40,9 @@ PanelWindow {
   Rectangle {
     id: card
     width: parent.width
+    y: (parent.height - height) / 2
     height: column.height + 2 * 16
+    Behavior on height { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
     color: Theme.panelBackground
     radius: Theme.radius
 

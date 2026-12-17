@@ -76,7 +76,7 @@ Scope {
       WlrLayershell.namespace: "shell-osd"
       WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
       mask: Region {}
-      implicitWidth: card.width
+      implicitWidth: 420
       implicitHeight: card.height
 
       Timer {
@@ -87,8 +87,10 @@ Scope {
 
       Rectangle {
         id: card
+        anchors.horizontalCenter: parent.horizontalCenter
         width: row.width + 32
         height: 44
+        Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
         color: Theme.panelBackground
         radius: Theme.radius
 
