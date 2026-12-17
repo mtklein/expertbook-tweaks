@@ -6,7 +6,6 @@ Panel {
   id: root
   name: "weather"
   panelWidth: Math.max(240, Panels.reach - gap)
-  modal: false
 
   property var hours: []
   property double fetched: 0

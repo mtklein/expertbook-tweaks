@@ -9,7 +9,7 @@ Singleton {
   property string sent: "{}"
 
   function add(view) {
-    views = views.concat([view])
+    if (views.indexOf(view) < 0) views = views.concat([view])
   }
 
   function remove(view) {

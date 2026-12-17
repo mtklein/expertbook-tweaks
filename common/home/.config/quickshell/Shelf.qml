@@ -51,12 +51,7 @@ Scope {
   }
   readonly property real reach: 280
 
-  function address(t) {
-    var a = String(t.address)
-    return a.indexOf("0x") === 0 ? a : "0x" + a
-  }
-
-  function hypr(code) { Quickshell.execDetached(["hyprctl", "eval", code]) }
+  function hypr(code) { Hyprland.dispatch("function() " + code + " end") }
 
   property string after: ""
 
@@ -184,7 +179,7 @@ Scope {
       return
     }
     ready = true
-    if (what === "minimize" || what === "overview") catchUp()
+    if (fingers && (what === "minimize" || what === "overview")) catchUp()
     apply()
     if (!fingers || released) settle()
   }
@@ -307,9 +302,9 @@ Scope {
       if (what === "begin") root.begin(words[1], Number(words[2]), Number(words[3]))
       else if (what === "at") root.pointer = Qt.point(Number(words[1]), Number(words[2]))
       else if (what === "move") root.track(Number(words[1]))
-      else if (what === "end") root.release(Number(words[1]), words[2] === "cancelled")
-      else if (what === "send") root.send(root.address({ address: words[1] }))
-      else if (what === "return") root.giveBack(root.address({ address: words[1] }))
+      else if (what === "end") root.release(words[2] === "cancelled")
+      else if (what === "send") root.send(words[1])
+      else if (what === "return") root.giveBack(words[1])
       else if (what === "brought" && root.mode === "depart" && !root.ready) root.load("depart")
       else if (what === "lost" && root.mode === "depart" && !root.ready) {
         root.mode = ""
@@ -387,7 +382,7 @@ Scope {
     samples = kept
   }
 
-  function release(sum, cancelled) {
+  function release(cancelled) {
     if (axis === "" || !fingers || released) return
     axis = ""
     released = true
@@ -408,6 +403,7 @@ Scope {
     var count = shelved().length
     var emptied = count === 0 && shelvedBefore > 0
     shelvedBefore = count
+    if (incoming && !busy() && shelved().some(function(w) { return w.address === incoming.address })) incoming = null
     if (returning !== "" && shelved().some(function(w) { return w.address === returning })) {
       returning = ""
       if (!busy()) {
@@ -445,7 +441,7 @@ Scope {
     flight.win = w
     flight.screen = where
     linger.stop()
-    incoming = { address: w.address, title: w.title, shelved: true, w: w.w, h: w.h, incoming: true }
+    incoming = { address: w.address, title: w.title, shelved: true, w: w.w, h: w.h }
     here = where
     passing = !shelfOpen
     if (passing) shelfT = 0
@@ -534,11 +530,7 @@ Scope {
       closeOverview(w)
       return
     }
-    if (!busy()) {
-      giveBack(w.address)
-      return
-    }
-    hypr("shelf_bring('" + w.address + "')")
+    giveBack(w.address)
   }
 
   PanelWindow {
@@ -595,7 +587,7 @@ Scope {
     function minimize(): void { root.start("minimize", false) }
   }
 
-  component Caption: Rectangle {
+  component Title: Rectangle {
     id: caption
     property string text: ""
     property real maxWidth: 200
@@ -648,7 +640,7 @@ Scope {
       Component.onDestruction: if (root.hovered === thumb.win.address) root.hovered = ""
     }
 
-    Caption {
+    Title {
       anchors.horizontalCenter: frame.horizontalCenter
       anchors.top: frame.bottom
       anchors.topMargin: 2
@@ -748,31 +740,22 @@ Scope {
     var byKey = {}, order = []
     for (var i = 0; i < cards.length; i++) {
       var w = cards[i]
-      var key = w.shelved ? "shelf" : String(w.workspace)
+      var key = String(w.workspace)
       if (!byKey[key]) {
-        byKey[key] = { key: key, label: w.shelved ? "" : String(w.workspace), members: [], shelf: w.shelved, id: w.shelved ? 1e9 : w.workspace }
+        byKey[key] = { label: key, members: [], id: w.workspace }
         order.push(byKey[key])
       }
       byKey[key].members.push(w)
     }
     order.sort(function(a, b) { return a.id - b.id })
-    var single = order.length === 1
-    if (single) {
+    if (order.length === 1) {
       placeAlone(order[0].members, areaWidth, areaHeight, margin)
       return
     }
 
     function shape(n) {
-      if (!single) {
-        var c = Math.ceil(Math.sqrt(n))
-        return { cols: c, rows: Math.ceil(n / c) }
-      }
-      var best = 1, bestSize = 0
-      for (var c2 = 1; c2 <= Math.max(1, n); c2++) {
-        var size = Math.min(areaWidth / c2, areaHeight / Math.ceil(n / c2) * aspect)
-        if (size > bestSize) { bestSize = size; best = c2 }
-      }
-      return { cols: best, rows: Math.ceil(n / best) }
+      var cols = Math.ceil(Math.sqrt(n))
+      return { cols: cols, rows: Math.ceil(n / cols) }
     }
 
     function layout(cw) {
@@ -780,8 +763,8 @@ Scope {
       var lines = [], line = null
       for (var g = 0; g < order.length; g++) {
         var sh = shape(order[g].members.length)
-        var bw = sh.cols * cw + (single ? 0 : 2 * pad)
-        var bh = sh.rows * ch + (single ? 0 : top + pad)
+        var bw = sh.cols * cw + 2 * pad
+        var bh = sh.rows * ch + top + pad
         if (bw > areaWidth) return null
         if (!line || line.width + gap + bw > areaWidth) {
           line = { width: bw, height: bh, blocks: [] }
@@ -816,8 +799,8 @@ Scope {
       for (var bi = 0; bi < ln.blocks.length; bi++) {
         var bl = ln.blocks[bi]
         var by = y + (ln.height - bl.h) / 2
-        if (!single) panels.push({ x: x, y: by, w: bl.w, h: bl.h, label: bl.group.label })
-        var ox = x + (single ? 0 : pad), oy = by + (single ? 0 : top)
+        panels.push({ x: x, y: by, w: bl.w, h: bl.h, label: bl.group.label })
+        var ox = x + pad, oy = by + top
         var n = bl.group.members.length, cols = bl.shape.cols
         var slotsHere = []
         for (var k = 0; k < n; k++) {
@@ -828,7 +811,7 @@ Scope {
         var pairs = [], done = {}, taken = {}
         for (var m = 0; m < n; m++) {
           var win = bl.group.members[m]
-          if (win.shelved || win.workspace !== destination || win.monitor !== monitor) continue
+          if (win.workspace !== destination || win.monitor !== monitor) continue
           var hx = win.x - here.x + win.w / 2, hy = win.y - here.y + win.h / 2
           for (var j = 0; j < n; j++)
             pairs.push({ win: m, cell: j, d: Math.pow(slotsHere[j].x + fitted.cw / 2 - hx, 2) + Math.pow(slotsHere[j].y + fitted.ch / 2 - hy, 2) })
@@ -1059,7 +1042,7 @@ Scope {
           readonly property real gridH: root.desks ? cell.h : win.h * fit
           readonly property real gridX: root.desks ? cell.x : cell.x + (cell.w - gridW) / 2
           readonly property real gridY: root.desks ? cell.y : cell.y + (cell.h - 24 - gridH) / 2
-          readonly property bool home: !win.shelved && win.workspace === root.destination && win.monitor === overview.monitorId && root.here
+          readonly property bool home: win.workspace === root.destination && win.monitor === overview.monitorId && root.here
           readonly property real homeX: home ? win.x - root.here.x : gridX
           readonly property real homeY: home ? win.y - root.here.y : gridY
           readonly property real homeW: home ? win.w : gridW
@@ -1083,7 +1066,7 @@ Scope {
             }
           }
 
-          Caption {
+          Title {
             x: card.gridX + (card.gridW - width) / 2
             y: card.gridY + card.gridH + 6
             maxWidth: card.cell.w - 16

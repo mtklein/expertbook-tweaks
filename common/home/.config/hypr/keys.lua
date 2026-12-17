@@ -80,7 +80,7 @@ local function off_centre(windows, window)
   return math.floor(distance + 0.5)
 end
 
-function move_split(direction)
+local function move_split(direction)
   local monitor = hl.get_active_monitor()
   local here = monitor and monitor.active_workspace
   if not here then return end
@@ -109,7 +109,7 @@ for _, mods in ipairs({ "SUPER", "SUPER + SHIFT" }) do
   o.bind(mods .. " + code:51", "Even left/right split", function() move_split(0) end)
 end
 
-function swap_tile(direction)
+local function swap_tile(direction)
   local window = hl.get_active_window()
   if not window or window.floating or window.fullscreen > 0 then return end
   hl.dispatch(hl.dsp.window.swap({ direction = direction }))

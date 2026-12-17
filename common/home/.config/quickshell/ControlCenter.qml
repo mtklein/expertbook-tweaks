@@ -179,7 +179,6 @@ Item {
     name: "control"
     anchorItem: root
     panelWidth: Math.max(240, Panels.reach - gap)
-    modal: false
 
     WifiSection {
       id: wifi

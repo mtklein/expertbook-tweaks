@@ -295,8 +295,6 @@ function display_scale_tie(on)
   end
 end
 
-edp_cycle_scale = nil
-
 report_scale()
 
 write_number(state .. "hdr-sdr-white", edp_sdr_white)

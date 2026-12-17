@@ -4,16 +4,14 @@ o.window({ class = "^$", title = "^$", xwayland = true, float = true, fullscreen
 o.window("(com\\.mitchellh\\.ghostty|expertbook\\.console)", { tag = "+terminal" })
 
 o.window({ tag = "floating-window" }, { float = true, center = true, size = { 875, 600 } })
-o.window("(org.gnome.NautilusPreviewer|org.gnome.Evince|About|TUI.float|imv|mpv)", { tag = "+floating-window" })
+o.window("(org.gnome.NautilusPreviewer|imv|mpv)", { tag = "+floating-window" })
 o.window("xdg-desktop-portal-gtk", { tag = "+floating-window" })
 o.window({
   class = "org.gnome.Nautilus",
   title = "^(Open.*Files?|Open [F|f]older.*|Save.*Files?|Save.*As|Save|All Files|.*wants to [open|save].*|[C|c]hoose.*)",
 }, { tag = "+floating-window" })
-o.window({ tag = "noidle" }, { idle_inhibit = "always" })
 
-o.window("((google-)?[cC]hrom(e|ium))", { tag = "+chromium-based-browser" })
-o.window({ tag = "chromium-based-browser" }, { tile = true })
+o.window("chromium-browser", { tile = true })
 o.window({ title = "(Picture.?in.?[Pp]icture)" }, {
   float = true,
   pin = true,
@@ -40,8 +38,7 @@ o.window({ class = "GeForceNOW", fullscreen = true }, { tag = "+touch_mouse" })
 o.window({ title = "^Arrange Displays$" }, { float = true, center = true, size = { 820, 560 } })
 
 hl.layer_rule({ match = { namespace = "^shell-.*$" }, no_anim = true, animation = "none" })
-local AROUND_BAR = o.patched("tile_around")
-if AROUND_BAR then hl.layer_rule({ match = { namespace = "^shell-bar$" }, tile_around = true }) end
+hl.layer_rule({ match = { namespace = "^shell-bar$" }, tile_around = true })
 
 local function empty_workspace(from)
   local order = {}
@@ -95,10 +92,8 @@ local function comfortable(window)
   hl.dispatch(hl.dsp.window.center())
 end
 
-local STRIPS = (os.getenv("XDG_RUNTIME_DIR") or "/tmp") .. "/bar-strips"
-local REACH = (os.getenv("XDG_RUNTIME_DIR") or "/tmp") .. "/bar-reach"
+local REACH = os.getenv("XDG_RUNTIME_DIR") .. "/bar-reach"
 local fitted = {}
-local bare = {}
 local reach = {}
 do
   local f = io.open(REACH)
@@ -106,11 +101,6 @@ do
     local name, width = line:match("^(%S+) (%d+)$")
     if name then reach[name] = tonumber(width) end
   end
-  if f then f:close() end
-end
-do
-  local f = io.open(STRIPS)
-  for name in f and f:lines() or function() end do bare[name] = true end
   if f then f:close() end
 end
 
@@ -126,26 +116,15 @@ local function fit_screens()
     local side = math.max(10, math.floor((width - wide) / 2))
     local right = math.max(side, clear)
     local left = math.max(10, width - wide - right)
-    local top = (AROUND_BAR or bare[monitor.name]) and 10 or 36
-    local key = left .. " " .. right .. " " .. top
+    local key = left .. " " .. right
     if fitted[monitor.name] ~= key then
       fitted[monitor.name] = key
       changed = true
-      hl.workspace_rule({ workspace = "m[" .. monitor.name .. "] s[false]", gaps_out = { top = top, right = 10, bottom = 10, left = 10 } })
-      hl.workspace_rule({ workspace = "m[" .. monitor.name .. "] s[false] w[tv1]", gaps_out = { top = top, right = right, bottom = 10, left = left } })
+      hl.workspace_rule({ workspace = "m[" .. monitor.name .. "] s[false]", gaps_out = 10 })
+      hl.workspace_rule({ workspace = "m[" .. monitor.name .. "] s[false] w[tv1]", gaps_out = { top = 10, right = right, bottom = 10, left = left } })
     end
   end
   if changed then hl.exec_scheduled_prop_refresh_immediately() end
-end
-
-function bar_strip(name, shown)
-  bare[name] = not shown or nil
-  local f = io.open(STRIPS, "w")
-  if f then
-    for monitor in pairs(bare) do f:write(monitor, "\n") end
-    f:close()
-  end
-  fit_screens()
 end
 
 function bar_reach(name, width)

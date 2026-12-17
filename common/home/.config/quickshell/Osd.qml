@@ -34,7 +34,6 @@ Scope {
     model: Quickshell.screens
 
     PanelWindow {
-      Swallow {}
       id: window
       required property var modelData
       property string icon: ""
@@ -45,7 +44,7 @@ Scope {
       Connections {
         target: root
         function onPopped(screen, name, amount, text) {
-          if (screen !== "*" && screen !== String(window.modelData.name)) return
+          if (screen !== String(window.modelData.name)) return
           var glyphs = {
             "brightness": "󰃠",
             "white-point": "󰔏",

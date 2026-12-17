@@ -70,7 +70,6 @@ Scope {
   }
 
   PanelWindow {
-    Swallow {}
     visible: root.words.length > 0 || root.silent !== ""
     screen: {
       var monitor = Hyprland.focusedMonitor

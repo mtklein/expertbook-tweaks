@@ -26,7 +26,7 @@ end)
 
 hl.config({ decoration = { dim_special = 0.6 } })
 o.window({ class = "expertbook\\.console", workspace = SPECIAL }, { stay_focused = true })
-o.window({ class = "expertbook\\.console", workspace = SPECIAL }, o.patched("square_top") and { rounding = 10, square_top = true } or { rounding = 0 })
+o.window({ class = "expertbook\\.console", workspace = SPECIAL }, { rounding = 10, square_top = true })
 
 local beside, below = nil, nil
 local function cover(side, bottom)

@@ -26,8 +26,6 @@ Variants {
     color: "transparent"
     readonly property int corner: 10
     readonly property int rightWidth: status.active && status.item ? Math.ceil(status.item.width + 12 + 12) : 0
-    readonly property bool strip: rightWidth > 0 || middlePart.width > 0
-    readonly property int reach: rightWidth
     property bool fitPending: false
     function fit() {
       if (fitter.running) {
@@ -35,18 +33,17 @@ Variants {
         return
       }
       fitPending = false
-      fitter.command = ["hyprctl", "eval", "bar_strip('" + modelData.name + "', " + (strip ? "true" : "false") + "); bar_reach('" + modelData.name + "', " + reach + ")"]
+      fitter.command = ["hyprctl", "eval", "bar_reach('" + modelData.name + "', " + rightWidth + ")"]
       fitter.running = true
     }
-    onStripChanged: fit()
     readonly property bool main: String(modelData.name) === bars.main
-    onReachChanged: {
+    onRightWidthChanged: {
       fit()
-      if (main) Panels.reach = reach
+      if (main) Panels.reach = rightWidth
     }
     Component.onCompleted: {
       fit()
-      if (main) Panels.reach = reach
+      if (main) Panels.reach = rightWidth
     }
     Process {
       id: fitter

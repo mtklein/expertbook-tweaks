@@ -38,7 +38,6 @@ Scope {
   }
 
   PanelWindow {
-    Swallow {}
     visible: root.listening
     screen: {
       var monitor = Hyprland.focusedMonitor

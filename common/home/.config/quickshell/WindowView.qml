@@ -19,9 +19,10 @@ Item {
     var oy = anchors.top ? screen.y : anchors.bottom ? screen.y + screen.height - panel.height : screen.y + (screen.height - panel.height) / 2
     var from = mapToItem(null, 0, 0)
     var to = mapToItem(null, width, height)
-    return { view: root, address: address, level: level, x: ox + from.x, y: oy + from.y, w: to.x - from.x, h: to.y - from.y, a: a }
+    return { address: address, level: level, x: ox + from.x, y: oy + from.y, w: to.x - from.x, h: to.y - from.y, a: a }
   }
 
-  Component.onCompleted: Claims.add(root)
+  onAddressChanged: address === "" ? Claims.remove(root) : Claims.add(root)
+  Component.onCompleted: if (address !== "") Claims.add(root)
   Component.onDestruction: Claims.remove(root)
 }

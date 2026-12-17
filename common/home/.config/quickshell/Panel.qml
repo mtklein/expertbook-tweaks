@@ -10,7 +10,6 @@ PanelWindow {
   required property string name
   default property alias content: body.data
   property int panelWidth: 280
-  property bool modal: true
   readonly property int gap: 8
   readonly property bool open: Panels.open === name && Panels.owner === anchorItem
   property real centre: 0
@@ -21,34 +20,21 @@ PanelWindow {
   visible: open
   color: "transparent"
   anchors {
-    left: root.modal
     right: true
     top: true
-    bottom: root.modal
   }
-  margins.top: root.modal ? 0 : Theme.barHeight
-  implicitWidth: root.modal ? root.panelWidth : 480
-  mask: root.modal ? null : cardRegion
-  Region {
-    id: cardRegion
-    item: card
-  }
-  implicitHeight: root.modal ? card.height : (screen ? screen.height - Theme.barHeight - root.gap : 800)
+  margins.top: Theme.barHeight
+  implicitWidth: 480
+  mask: Region { item: card }
+  implicitHeight: screen ? screen.height - Theme.barHeight - root.gap : 800
   exclusionMode: ExclusionMode.Ignore
   WlrLayershell.layer: WlrLayer.Overlay
   WlrLayershell.namespace: "shell-panel"
-  WlrLayershell.keyboardFocus: root.modal ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
-
-  MouseArea {
-    anchors.fill: parent
-    enabled: root.modal
-    acceptedButtons: Qt.AllButtons
-    onClicked: Panels.close()
-  }
+  WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
 
   Shape {
     id: tail
-    readonly property real tip: root.modal || !root.screen ? root.centre : root.centre - root.screen.width + root.width
+    readonly property real tip: root.screen ? root.centre - root.screen.width + root.width : root.centre
     readonly property real half: 9
     readonly property real lean: tip < card.x + card.width / 2 ? 7 : -7
     readonly property real base: Math.max(card.x + Theme.radius + half, Math.min(card.x + card.width - Theme.radius - half, tip + lean))
@@ -70,13 +56,13 @@ PanelWindow {
 
   Rectangle {
     id: card
-    x: root.modal ? Math.max(root.gap, Math.min(root.width - width - root.gap, root.centre - width / 2)) : root.width - width - root.gap
-    y: (root.modal ? Theme.barHeight : 0) + root.gap
+    x: root.width - width - root.gap
+    y: root.gap
     width: root.panelWidth
-    Behavior on width { enabled: !root.modal; Ease {} }
+    Behavior on width { Ease {} }
     height: body.implicitHeight + 2 * Theme.pad
-    Behavior on height { enabled: !root.modal; Ease {} }
-    clip: !root.modal
+    Behavior on height { Ease {} }
+    clip: true
     color: Theme.panelBackground
     radius: Theme.radius
 

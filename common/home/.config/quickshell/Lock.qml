@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Pam
@@ -16,7 +15,7 @@ Scope {
   property double fingerStarted: 0
   property string pending: ""
   property bool dark: false
-  property string pamDir: "pam"
+  readonly property string pamDir: "/etc/expertbook/pam"
 
   readonly property string flag: Quickshell.env("XDG_RUNTIME_DIR") + "/shell-locked"
 
@@ -76,16 +75,12 @@ Scope {
   }
 
   Process {
-    command: ["sh", "-c", "if [ -d /etc/expertbook/pam ]; then echo /etc/expertbook/pam; [ -e /etc/expertbook/pam/fingerprint ] && echo reader; else echo pam; [ -e /usr/lib/security/pam_fprintd.so ] && echo reader; fi; true"]
+    command: ["test", "-e", root.pamDir + "/fingerprint"]
     running: true
-    stdout: StdioCollector {
-      onStreamFinished: {
-        var lines = text.trim().split("\n")
-        root.pamDir = lines[0]
-        root.hasReader = lines.indexOf("reader") > 0
-        wasLocked.running = true
-        root.startFinger()
-      }
+    onExited: function(code) {
+      root.hasReader = code === 0
+      wasLocked.running = true
+      root.startFinger()
     }
   }
 
@@ -103,7 +98,6 @@ Scope {
       root.lock()
     }
     function reveal(): void { root.dark = false }
-    function locked(): bool { return session.locked && session.secure }
   }
 
   PamContext {
@@ -158,7 +152,6 @@ Scope {
 
       MouseArea {
         anchors.fill: parent
-        hoverEnabled: true
         onClicked: {
           root.nudge()
           input.forceActiveFocus()
@@ -169,7 +162,7 @@ Scope {
         width: 381
         height: 67
         anchors.centerIn: parent
-        color: Qt.rgba(0x16 / 255, 0x16 / 255, 0x18 / 255, 0.8)
+        color: Theme.panelBackground
         radius: Theme.radius
         border.width: root.failure !== "" ? 3 : 0
         border.color: Theme.active

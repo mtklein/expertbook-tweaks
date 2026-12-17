@@ -90,7 +90,7 @@ local typing_guard = true
 local function is_game(window)
   if not window then return false end
   local class = window.class or ""
-  return window.fullscreen >= 2 or class:match("^steam_app_") ~= nil or class == "GeForceNOW" or class == "gamescope"
+  return window.fullscreen >= 2 or class:match("^steam_app_") ~= nil or class == "GeForceNOW"
 end
 local function guard_touchpad()
   local wanted = not is_game(hl.get_active_window())
