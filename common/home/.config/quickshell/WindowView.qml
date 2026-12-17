@@ -1,60 +1,31 @@
 import QtQuick
-import QtQuick.Effects
-import Quickshell.Wayland
+import Quickshell
 
 Item {
   id: root
-  property var toplevel: null
-  property url picture: ""
-  property bool live: true
-  readonly property real radius: 6
-  property real focused: 0
-  readonly property bool hasContent: picture != "" || copy.hasContent
-  readonly property alias copy: copy
+  property string address: ""
+  property int level: 0
+  property bool shown: false
+  readonly property bool hasContent: shown
+  readonly property var panel: QsWindow.window
 
-  RectangularShadow {
-    anchors.fill: parent
-    visible: root.hasContent
-    offset.y: 6
-    blur: 11
-    spread: 10
-    radius: root.radius
-    color: Qt.rgba(0, 0, 0, (0x28 + (0x55 - 0x28) * root.focused) / 255)
+  onAddressChanged: shown = false
+
+  function box() {
+    if (address === "" || !visible || !panel || !panel.visible || width < 1 || height < 1) return null
+    var screen = panel.screen
+    if (!screen) return null
+    var a = 1
+    for (var item = root; item; item = item.parent) a *= item.opacity
+    if (a < 0.004) return null
+    var anchors = panel.anchors
+    var ox = anchors.left ? screen.x : anchors.right ? screen.x + screen.width - panel.width : screen.x + (screen.width - panel.width) / 2
+    var oy = anchors.top ? screen.y : anchors.bottom ? screen.y + screen.height - panel.height : screen.y + (screen.height - panel.height) / 2
+    var from = mapToItem(null, 0, 0)
+    var to = mapToItem(null, width, height)
+    return { view: root, address: address, level: level, x: ox + from.x, y: oy + from.y, w: to.x - from.x, h: to.y - from.y, a: a }
   }
 
-  ScreencopyView {
-    id: copy
-    anchors.fill: parent
-    captureSource: root.picture == "" ? root.toplevel : null
-    live: root.live
-    visible: false
-    layer.enabled: true
-  }
-
-  Image {
-    id: still
-    anchors.fill: parent
-    source: root.picture
-    smooth: true
-    mipmap: true
-    visible: false
-    layer.enabled: true
-  }
-
-  Rectangle {
-    id: shape
-    anchors.fill: parent
-    radius: root.radius
-    visible: false
-    layer.enabled: true
-  }
-
-  MultiEffect {
-    anchors.fill: parent
-    source: root.picture == "" ? copy : still
-    maskEnabled: true
-    maskSource: shape
-    maskThresholdMin: 0.5
-    maskSpreadAtMin: 1
-  }
+  Component.onCompleted: Pictures.add(root)
+  Component.onDestruction: Pictures.remove(root)
 }

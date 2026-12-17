@@ -591,9 +591,8 @@ Scope {
       y: flight.from.y + (flight.to.y - flight.from.y) * flight.t
       width: flight.from.width + (flight.to.width - flight.from.width) * flight.t
       height: flight.from.height + (flight.to.height - flight.from.height) * flight.t
-      toplevel: flight.win ? flight.win.top : null
-      live: false
-      focused: 1 - flight.t
+      address: flight.win ? flight.win.address : ""
+      level: 2
       onHasContentChanged: if (hasContent && root.mode === "depart") root.departShown()
       else if (hasContent && flight.win && !flight.hidden) cover.restart()
     }
@@ -696,7 +695,8 @@ Scope {
       anchors.centerIn: parent
       width: thumb.win.w * thumb.fit
       height: thumb.win.h * thumb.fit
-      toplevel: thumb.win.top
+      address: thumb.win.address
+      level: 1
       opacity: (!thumb.win.incoming || root.arrived) && !(root.outgoingGone && thumb.win.address === root.outgoing) ? 1 : 0
       onHasContentChanged: if (hasContent) {
         root.shelfShown++
@@ -1169,8 +1169,7 @@ Scope {
             width: card.homeW + (card.gridW - card.homeW) * card.t
             height: card.homeH + (card.gridH - card.homeH) * card.t
             opacity: card.home ? 1 : card.t
-            focused: card.home && card.win.seen === 0 ? 1 - card.t : 0
-            toplevel: card.win.top
+            address: card.win.address
             onHasContentChanged: if (hasContent) root.overviewContent()
 
             MouseArea {

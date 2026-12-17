@@ -1,3 +1,10 @@
+local FLIGHT = os.getenv("HOME") .. "/expertbook-tweaks/hyprland-plugins/flight/flight.so"
+local built = io.open(FLIGHT)
+if built then
+  built:close()
+  hl.plugin.load(FLIGHT)
+end
+
 local SHELF = "special:shelf"
 local SHELL_EVENT = "shelf"
 
