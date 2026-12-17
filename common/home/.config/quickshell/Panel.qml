@@ -27,7 +27,12 @@ PanelWindow {
   }
   margins.right: root.modal ? 0 : root.gap
   margins.top: root.modal ? 0 : Theme.barHeight + root.gap
-  implicitWidth: root.panelWidth
+  implicitWidth: root.modal ? root.panelWidth : 480
+  mask: root.modal ? null : cardRegion
+  Region {
+    id: cardRegion
+    item: card
+  }
   implicitHeight: card.height
   exclusionMode: ExclusionMode.Ignore
   WlrLayershell.layer: WlrLayer.Overlay
@@ -43,9 +48,10 @@ PanelWindow {
 
   Rectangle {
     id: card
-    x: root.modal ? Math.max(root.gap, Math.min(root.width - width - root.gap, root.centre - width / 2)) : 0
+    x: root.modal ? Math.max(root.gap, Math.min(root.width - width - root.gap, root.centre - width / 2)) : root.width - width
     y: root.modal ? Theme.barHeight + root.gap : 0
     width: root.panelWidth
+    Behavior on width { enabled: !root.modal; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
     height: body.implicitHeight + 2 * Theme.pad
     color: Theme.panelBackground
     radius: Theme.radius

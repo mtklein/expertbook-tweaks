@@ -25,8 +25,9 @@ Variants {
     WlrLayershell.layer: WlrLayer.Top
     color: "transparent"
     readonly property int corner: 10
-    readonly property bool strip: rightPart.width > 0 || middlePart.width > 0
-    readonly property int reach: Math.ceil(rightPart.width)
+    readonly property int rightWidth: status.active && status.item ? Math.ceil(status.item.width + 12 + 12) : 0
+    readonly property bool strip: rightWidth > 0 || middlePart.width > 0
+    readonly property int reach: rightWidth
     property bool fitPending: false
     function fit() {
       if (fitter.running) {
@@ -60,7 +61,8 @@ Variants {
       id: rightPart
       anchors.right: parent.right
       height: parent.height
-      width: status.active && status.item ? status.item.width + 12 + 12 : 0
+      width: bar.rightWidth
+      Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
       color: Theme.barBackground
       bottomLeftRadius: bar.corner
     }
