@@ -25,6 +25,9 @@ o.bind("SUPER + SHIFT + code:201", "Menu", shell("menu"))
 o.bind("SUPER + W", "Close window", hl.dsp.window.close())
 o.bind("SUPER + Q", "Close window", hl.dsp.window.close())
 o.bind("SUPER + mouse:272", "Move window", hl.dsp.window.drag(), { mouse = true })
+for _, button in ipairs({ "mouse:272", "mouse:273", "mouse:274" }) do
+  o.bind(button, "Close an open panel on a click outside it", hl.dsp.event("panel click"), { non_consuming = true, ignore_mods = true })
+end
 o.bind("SUPER + F", "Full screen", hl.dsp.window.fullscreen({ mode = "fullscreen" }))
 o.bind("SUPER + T", "Float or tile window", function() toggle_tiling(false) end)
 o.bind("SUPER + O", "Pop window out, on every workspace", function() toggle_tiling(true) end)

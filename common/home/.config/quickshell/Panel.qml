@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Shapes
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Wayland
 
 PanelWindow {
@@ -15,6 +16,20 @@ PanelWindow {
   property real centre: 0
 
   onOpenChanged: if (open) centre = Panels.root
+
+  HoverHandler {
+    id: overOpener
+    parent: root.anchorItem
+  }
+
+  Connections {
+    target: Hyprland
+    enabled: root.open
+    function onRawEvent(event) {
+      if (String(event.name) !== "custom" || String(event.data) !== "panel click") return
+      if (!overCard.hovered && !overOpener.hovered) Panels.close()
+    }
+  }
 
   screen: anchorItem.QsWindow.window ? anchorItem.QsWindow.window.screen : null
   visible: open
@@ -65,6 +80,8 @@ PanelWindow {
     clip: true
     color: Theme.panelBackground
     radius: Theme.radius
+
+    HoverHandler { id: overCard }
 
     MouseArea {
       anchors.fill: parent
