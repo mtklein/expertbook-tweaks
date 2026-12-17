@@ -183,7 +183,7 @@ Column {
     icon: "󰗋"
     label: "Wake word"
     status: Sound.wakeWord ? "on" : "off"
-    note: !Sound.wakeWord ? "off" : Sound.roomNoisy ? "waiting for a quiet room" : "on"
+    note: !Sound.wakeWord ? "off" : Sound.roomNoisy ? "name only, room not quiet" : "on"
     onClicked: Quickshell.execDetached(["wake-word", "toggle"])
   }
   PanelRow {

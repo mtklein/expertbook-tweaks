@@ -559,9 +559,9 @@ class Listener:
                 if checked < len(phrase):
                     checked = len(phrase)
                     heard = self.model.transcribe(self.samples(b"".join(phrase)))
-                    if not quiet:
-                        if NAME.match(heard):
-                            self.called_by_name(judged_before)
+                    if NAME.match(heard):
+                        self.called_by_name(judged_before)
+                    elif not quiet:
                         heard = ""
                     reply = self.reply_until > 0 and began >= self.reply_from and not NAME.match(heard) and not FILLER.fullmatch(heard)
                     interrupts = not NAME.match(heard) and GO_ON.match(heard) and speaking_aloud() and self.is_owner(phrase)
