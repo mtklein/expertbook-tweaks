@@ -35,6 +35,51 @@ for workspace = 1, 9 do
   o.bind("SUPER + SHIFT + " .. key, "Send window to workspace " .. workspace, hl.dsp.window.move({ workspace = tostring(workspace) }))
 end
 
+local function cut(boxes, low, high)
+  for _, edge in ipairs(boxes) do
+    local at, before, after = edge[low], {}, {}
+    for _, box in ipairs(boxes) do
+      if box[high] <= at then before[#before + 1] = box
+      elseif box[low] >= at then after[#after + 1] = box end
+    end
+    if #before > 0 and #before + #after == #boxes then return before, after end
+  end
+end
+
+local function span(boxes)
+  local left, right = math.huge, -math.huge
+  for _, box in ipairs(boxes) do
+    left, right = math.min(left, box.left), math.max(right, box.right)
+  end
+  return left, right
+end
+
+local function off_centre(windows, window)
+  local boxes = {}
+  for _, w in ipairs(windows) do
+    if not w.floating then
+      boxes[#boxes + 1] = { address = w.address, left = w.at.x, right = w.at.x + w.size.x, top = w.at.y, bottom = w.at.y + w.size.y }
+    end
+  end
+  local distance = 0
+  while #boxes > 1 do
+    local before, after = cut(boxes, "left", "right")
+    if before then
+      local left, inner = span(before)
+      local outer, right = span(after)
+      distance = (left + right - inner - outer) / 2
+    else
+      before, after = cut(boxes, "top", "bottom")
+    end
+    if not before then break end
+    boxes = after
+    for _, box in ipairs(before) do
+      if box.address == window.address then boxes = before end
+    end
+  end
+  return math.floor(distance + 0.5)
+end
+
 function move_split(direction)
   local monitor = hl.get_active_monitor()
   local here = monitor and monitor.active_workspace
@@ -47,13 +92,22 @@ function move_split(direction)
     end
   end
   if not window then return end
-  local step = math.floor(monitor.width / monitor.scale * 0.025 + 0.5)
+  local distance
+  if direction == 0 then
+    distance = off_centre(hl.get_workspace_windows(here), window)
+  else
+    distance = direction * math.floor(monitor.width / monitor.scale * 0.025 + 0.5)
+  end
+  if distance == 0 then return end
   hl.config({ misc = { animate_manual_resizes = true } })
-  hl.dispatch(hl.dsp.window.resize({ x = direction * step, y = 0, relative = true, window = window }))
+  hl.dispatch(hl.dsp.window.resize({ x = distance, y = 0, relative = true, window = window }))
   hl.config({ misc = { animate_manual_resizes = false } })
 end
 o.bind("SUPER + bracketleft", "Move the left/right split left", function() move_split(-1) end, { repeating = true })
 o.bind("SUPER + bracketright", "Move the left/right split right", function() move_split(1) end, { repeating = true })
+for _, mods in ipairs({ "SUPER", "SUPER + SHIFT" }) do
+  o.bind(mods .. " + code:51", "Even left/right split", function() move_split(0) end)
+end
 
 o.bind("SUPER + C", "Copy", function() tap(in_terminal() and "CTRL SHIFT" or "CTRL", "C") end)
 o.bind("SUPER + V", "Paste", function() tap(in_terminal() and "CTRL SHIFT" or "CTRL", "V") end)
