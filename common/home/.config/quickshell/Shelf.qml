@@ -7,20 +7,13 @@ import Quickshell.Wayland
 Scope {
   id: root
   property var windows: []
-  readonly property var toplevels: ToplevelManager.toplevels
   readonly property string shelf: "special:shelf"
-  Component.onCompleted: Hyprland.refreshToplevels()
 
   property bool shelfOpen: false
   property real shelfT: 0
   property bool overviewOpen: false
   property var here: null
-  property int shelfShown: 0
-  property int shelfCount: 0
   readonly property var shelfItems: !shelfOpen ? [] : frozen ? frozen : shelved().filter(function(w) { return !incoming || w.address !== incoming.address }).concat(incoming ? [incoming] : [])
-  readonly property bool shelfPrimed: shelfCount === shelfItems.length && shelfShown >= shelfCount
-  property int overviewShown: 0
-  property bool overviewPrimed: false
   property bool desks: false
   property bool wantDesks: false
   readonly property var cards: windows.filter(function(w) { return !w.shelved })
@@ -30,10 +23,7 @@ Scope {
   property var incoming: null
   property var frozen: null
   property string outgoing: ""
-  property bool outgoingGone: false
   property bool passing: false
-  property bool arrived: false
-  property bool incomingReady: false
 
   property string mode: ""
   property real p: 0
@@ -68,25 +58,6 @@ Scope {
 
   function hypr(code) { Quickshell.execDetached(["hyprctl", "eval", code]) }
 
-  property int flights: 0
-
-  function reveal(code) {
-    revealer.number = flights
-    revealer.exec(["hyprctl", "eval", code])
-  }
-
-  function stayUp() {
-    flights++
-    touchdown.stop()
-    flight.visible = false
-  }
-
-  Process {
-    id: revealer
-    property int number: 0
-    onExited: if (revealer.number === root.flights) touchdown.restart()
-  }
-
   property string after: ""
 
   function load(then) {
@@ -101,16 +72,13 @@ Scope {
       onStreamFinished: {
         var data
         try { data = JSON.parse(String(text)) } catch (e) { data = [] }
-        var tops = {}
-        var all = Hyprland.toplevels.values
-        for (var i = 0; i < all.length; i++) if (all[i].wayland) tops[root.address(all[i])] = all[i].wayland
         var list = []
         for (var j = 0; j < data.length; j++) {
           var c = data[j]
           var ws = c.workspace || {}
           var onShelf = ws.name === root.shelf
-          if (!tops[c.address] || !c.mapped || (!onShelf && !(ws.id > 0))) continue
-          list.push({ top: tops[c.address], address: c.address, title: String(c.title || c.class || ""), shelved: onShelf,
+          if (!c.mapped || (!onShelf && !(ws.id > 0))) continue
+          list.push({ address: c.address, title: String(c.title || c.class || ""), shelved: onShelf,
                       workspace: ws.id, w: Math.max(1, c.size[0]), h: Math.max(1, c.size[1]), seen: c.focusHistoryID,
                       x: c.at[0], y: c.at[1], monitor: c.monitor })
         }
@@ -168,7 +136,6 @@ Scope {
 
   function start(what, byHand, fast) {
     if (busy()) return
-    held = -1
     quick = fast === true || (!byHand && (what === "minimize" || what === "restore"))
     ready = false
     mode = what
@@ -191,10 +158,15 @@ Scope {
     var ok = false
     if (what === "depart") {
       if (!prepareDepart()) {
-        hypr("shelf_show('" + outgoing + "')")
+        hypr("shelf_landed('" + outgoing + "')")
         mode = ""
         shelfOpen = false
+        return
       }
+      ready = true
+      apply()
+      if (!fingers) settleTo(1)
+      else if (released) settle()
       return
     }
     if (what === "minimize") ok = prepareFlight()
@@ -212,6 +184,7 @@ Scope {
       return
     }
     ready = true
+    if (what === "minimize" || what === "overview") catchUp()
     apply()
     if (!fingers || released) settle()
   }
@@ -219,7 +192,7 @@ Scope {
   function apply() {
     if (!ready) return
     if (mode === "minimize") {
-      flight.t = flight.hidden ? p * (1 - lag) : 0
+      flight.t = p * (1 - lag)
       if (passing) shelfT = flight.t
     } else if (mode === "restore") shelfT = p
     else if (mode === "depart") {
@@ -228,7 +201,7 @@ Scope {
     } else if (mode === "shelf") shelfT = p
     else if (mode === "unshelf") shelfT = 1 - p
     else if (mode === "overview") {
-      overview.t = overviewPrimed ? p * (1 - lag) : 0
+      overview.t = p * (1 - lag)
       if (shelfAlong) shelfT = overview.t
     } else if (mode === "unoverview") {
       overview.t = 1 - p
@@ -261,13 +234,7 @@ Scope {
     return 0
   }
 
-  property real held: -1
-
   function settleTo(target) {
-    if ((mode === "overview" && !overviewPrimed) || (mode === "minimize" && !flight.hidden)) {
-      held = target
-      return
-    }
     glide.stop()
     glide.from = p
     glide.to = target
@@ -290,11 +257,11 @@ Scope {
     fingers = false
     if (was === "minimize") {
       if (done) {
-        flight.gone = true
         hypr("shelf_send('" + flight.win.address + "')")
-        if (incomingReady) land()
+        flight.visible = false
+        if (passing) linger.restart()
       } else {
-        reveal("shelf_hide('" + flight.win.address + "', false)")
+        flight.visible = false
         incoming = null
         if (passing) shelfOpen = false
       }
@@ -305,11 +272,11 @@ Scope {
         ready = false
         fingers = hand
         p = hand ? Math.max(0, Math.min(1, sign * total / reach)) : 0
-        settling.restart()
       } else shelfOpen = false
     } else if (was === "depart") {
+      flight.visible = false
       if (done) {
-        reveal("shelf_show('" + outgoing + "')")
+        hypr("shelf_landed('" + outgoing + "')")
         shelfOpen = false
       } else {
         returning = outgoing
@@ -343,6 +310,11 @@ Scope {
       else if (what === "end") root.release(Number(words[1]), words[2] === "cancelled")
       else if (what === "send") root.send(root.address({ address: words[1] }))
       else if (what === "return") root.giveBack(root.address({ address: words[1] }))
+      else if (what === "brought" && root.mode === "depart" && !root.ready) root.load("depart")
+      else if (what === "lost" && root.mode === "depart" && !root.ready) {
+        root.mode = ""
+        root.shelfOpen = false
+      }
       else if (what === "changed" && (root.shelfOpen || root.overviewOpen) && !root.busy()) refresh.restart()
     }
   }
@@ -441,8 +413,6 @@ Scope {
       if (!busy()) {
         frozen = null
         outgoing = ""
-        outgoingGone = false
-        flight.visible = false
       }
     }
     if (shelfOpen && !overviewOpen && !incoming && emptied && !busy()) start("unshelf", false)
@@ -472,27 +442,16 @@ Scope {
     flight.from = Qt.rect(w.x - where.x, w.y - where.y, w.w, w.h)
     flight.to = Qt.rect(where.width - shelfMargin - shelfWidth + (shelfWidth - w.w * fit) / 2, top + (box - w.h * fit) / 2, w.w * fit, w.h * fit)
     flight.t = 0
-    flight.gone = false
-    flight.hidden = false
-    stayUp()
     flight.win = w
     flight.screen = where
     linger.stop()
-    arrived = false
-    incomingReady = false
-    incoming = { top: w.top, address: w.address, title: w.title, shelved: true, w: w.w, h: w.h, incoming: true }
+    incoming = { address: w.address, title: w.title, shelved: true, w: w.w, h: w.h, incoming: true }
     here = where
     passing = !shelfOpen
     if (passing) shelfT = 0
     shelfOpen = true
     flight.visible = true
     return true
-  }
-
-  Timer {
-    id: settling
-    interval: 80
-    onTriggered: if (root.mode === "depart") root.load("depart")
   }
 
   function slotOf(list, w, where) {
@@ -519,7 +478,6 @@ Scope {
     if (!here) return false
     frozen = list
     outgoing = w.address
-    outgoingGone = false
     passing = !shelfOpen
     if (passing) shelfT = 0
     shelfOpen = true
@@ -536,23 +494,10 @@ Scope {
     flight.from = slotOf(frozen, old, here)
     flight.to = Qt.rect(w.x - where.x, w.y - where.y, w.w, w.h)
     flight.t = 0
-    flight.gone = true
-    flight.hidden = true
-    stayUp()
     flight.screen = here
     flight.win = w
     flight.visible = true
     return true
-  }
-
-  function departShown() {
-    if (mode !== "depart" || ready) return
-    outgoingGone = true
-    ready = true
-    apply()
-    if (fingers && !released) return
-    if (fingers) settle()
-    else settleTo(1)
   }
 
   function prepareShelf() {
@@ -560,25 +505,6 @@ Scope {
     shelfT = 0
     shelfOpen = true
     return true
-  }
-
-  function land() {
-    arrived = true
-    touchdown.restart()
-    if (passing) {
-      linger.restart()
-    }
-  }
-
-  Timer {
-    id: touchdown
-    interval: 50
-    onTriggered: flight.visible = false
-  }
-
-  function incomingShown() {
-    incomingReady = true
-    if (flight.visible && flight.gone) land()
   }
 
   Timer {
@@ -598,9 +524,6 @@ Scope {
     incoming = null
     frozen = null
     outgoing = ""
-    outgoingGone = false
-    arrived = false
-    incomingReady = false
     shelfT = 0
     hovered = ""
     returning = ""
@@ -624,8 +547,6 @@ Scope {
     property rect from: Qt.rect(0, 0, 1, 1)
     property rect to: Qt.rect(0, 0, 1, 1)
     property real t: 0
-    property bool gone: false
-    property bool hidden: false
     visible: false
     color: "transparent"
     anchors {
@@ -648,26 +569,6 @@ Scope {
       height: flight.from.height + (flight.to.height - flight.from.height) * flight.t
       address: flight.win ? flight.win.address : ""
       level: 2
-      onHasContentChanged: if (hasContent && root.mode === "depart") root.departShown()
-      else if (hasContent && flight.win && !flight.hidden) root.takeOff()
-    }
-  }
-
-  Timer {
-    interval: 500
-    running: root.mode === "minimize" && !flight.hidden
-    onTriggered: root.takeOff()
-  }
-
-  function takeOff() {
-    if (mode !== "minimize" || flight.hidden) return
-    catchUp()
-    flight.hidden = true
-    apply()
-    if (held >= 0) {
-      var target = held
-      held = -1
-      settleTo(target)
     }
   }
 
@@ -735,12 +636,6 @@ Scope {
       height: thumb.win.h * thumb.fit
       address: thumb.win.address
       level: 1
-      opacity: (!thumb.win.incoming || root.arrived) && !(root.outgoingGone && thumb.win.address === root.outgoing) ? 1 : 0
-      onHasContentChanged: if (hasContent) {
-        root.shelfShown++
-        if (thumb.win.incoming) root.incomingShown()
-      }
-      Component.onDestruction: if (hasContent) root.shelfShown--
     }
 
     MouseArea {
@@ -783,7 +678,7 @@ Scope {
       width: parent.width
       height: parent.height
       x: (1 - root.shelfT) * side.width
-      opacity: root.shelfPrimed ? Math.min(1, root.shelfT * 2) : 0
+      opacity: Math.min(1, root.shelfT * 2)
       focus: true
       Keys.onEscapePressed: if (!root.busy()) root.start("unshelf", false)
 
@@ -801,7 +696,6 @@ Scope {
         anchors.rightMargin: 22
         spacing: 12
         Repeater {
-          onCountChanged: root.shelfCount = count
           model: ScriptModel {
             objectProp: "address"
             values: root.shelfItems
@@ -814,7 +708,7 @@ Scope {
           }
         }
         Item {
-          visible: root.shelfCount === 0
+          visible: root.shelfItems.length === 0
           width: 216
           height: 135
         }
@@ -840,8 +734,6 @@ Scope {
     if (desks) placeDesks()
     else placeOverview()
     overview.t = 0
-    overviewShown = 0
-    overviewPrimed = false
     overviewOpen = true
     return true
   }
@@ -1057,44 +949,35 @@ Scope {
     start("unoverview", false)
   }
 
-  function overviewContent() {
-    overviewShown++
-    primeOverview()
-  }
+  readonly property int desk: currentWorkspace()
+  property bool closing: false
+  onDeskChanged: if (closing && desk === destination) closed()
 
-  onShelfPrimedChanged: if (shelfPrimed && overviewOpen) primeOverview()
-
-  function primeOverview() {
-    if (!overviewOpen || overviewPrimed || overviewShown < cards.length) return
-    if (shelfAlong && !shelfPrimed) return
-    catchUp()
-    overviewPrimed = true
-    apply()
-    if (held >= 0) {
-      var target = held
-      held = -1
-      settleTo(target)
+  function finishOverview() {
+    if (chosen) hypr("shelf_bring('" + chosen.address + "')")
+    else if (desks && destination !== desk) hypr("hl.dispatch(hl.dsp.focus({ workspace = '" + destination + "', on_current_monitor = true }))")
+    if (desk === destination) closed()
+    else {
+      closing = true
+      unanswered.restart()
     }
   }
 
-  function finishOverview() {
-    overviewPrimed = false
-    if (chosen) hypr("shelf_bring('" + chosen.address + "')")
-    else if (desks && destination !== currentWorkspace()) hypr("hl.dispatch(hl.dsp.focus({ workspace = '" + destination + "', on_current_monitor = true }))")
-    hide.restart()
+  Timer {
+    id: unanswered
+    interval: 500
+    onTriggered: if (root.closing) root.closed()
   }
 
-  Timer {
-    id: hide
-    interval: 80
-    onTriggered: {
-      root.overviewOpen = false
-      root.chosen = null
-      overview.t = 0
-      if (root.shelfAlong) {
-        root.shelfAlong = false
-        root.shelfOpen = false
-      }
+  function closed() {
+    closing = false
+    unanswered.stop()
+    overviewOpen = false
+    chosen = null
+    overview.t = 0
+    if (shelfAlong) {
+      shelfAlong = false
+      shelfOpen = false
     }
   }
 
@@ -1104,7 +987,7 @@ Scope {
     visible: root.overviewOpen && root.here !== null
     screen: root.here
     color: Qt.rgba(0, 0, 0, 0.35 * t)
-    mask: Region { item: root.overviewPrimed ? overviewArea : null }
+    mask: Region { item: overviewArea }
     anchors {
       top: true
       bottom: true
@@ -1114,7 +997,7 @@ Scope {
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.namespace: "shell-overview"
-    WlrLayershell.keyboardFocus: root.overviewPrimed ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
     readonly property real margin: 60
     readonly property int monitorId: Hyprland.focusedMonitor ? Hyprland.focusedMonitor.id : -1
@@ -1191,7 +1074,6 @@ Scope {
             height: card.homeH + (card.gridH - card.homeH) * card.t
             opacity: card.home ? 1 : card.t
             address: card.win.address
-            onHasContentChanged: if (hasContent) root.overviewContent()
 
             MouseArea {
               id: cardArea

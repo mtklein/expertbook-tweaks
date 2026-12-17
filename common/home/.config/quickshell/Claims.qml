@@ -36,7 +36,6 @@ Singleton {
       return "{window='address:" + b.address + "',x=" + b.x.toFixed(2) + ",y=" + b.y.toFixed(2) + ",w=" + b.w.toFixed(2) + ",h=" + b.h.toFixed(2) + ",a=" + b.a.toFixed(3) + "}"
     }).join(",") + "}"
     if (text !== sent) send(text)
-    for (var i = 0; i < views.length; i++) if (views[i].address !== "" && !views[i].shown) views[i].shown = true
   }
 
   function send(text) {

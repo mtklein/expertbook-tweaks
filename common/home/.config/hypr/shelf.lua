@@ -31,11 +31,7 @@ local function prop(target, name, value)
   hl.dispatch(hl.dsp.window.set_prop({ window = target, prop = name, value = value }))
 end
 
-local function opacity(target, value)
-  for _, name in ipairs({ "opacity", "opacity_inactive", "opacity_fullscreen" }) do prop(target, name, value) end
-end
-
-local function minimize(window, quiet)
+local function minimize(window)
   if not window or shelved(window) or not window.workspace or window.workspace.id == nil or window.workspace.id < 1 then return end
   local target = "address:" .. window.address
   if window.fullscreen and window.fullscreen > 0 then
@@ -48,24 +44,19 @@ local function minimize(window, quiet)
     hl.dispatch(hl.dsp.window.resize({ window = target, x = w, y = h }))
     hl.dispatch(hl.dsp.window.move({ window = target, x = x, y = y }))
   end
-  if quiet then
-    opacity(target, "0")
-    prop(target, "no_anim", "1")
-  end
   hl.dispatch(hl.dsp.window.move({ window = target, workspace = SHELF, follow = false }))
 end
 
-local function bring(address, quiet)
+local function bring(address, flown)
   local window = hl.get_window("address:" .. address)
-  if not window then return end
+  local ws = current()
+  if not window or (shelved(window) and not ws) then
+    if flown then tell("lost " .. address) end
+    return
+  end
   local target = "address:" .. address
   if shelved(window) then
-    local ws = current()
-    if not ws then return end
-    if not quiet then
-      opacity(target, "1")
-      prop(target, "no_anim", "0")
-    end
+    prop(target, "no_anim", flown and "1" or "0")
     hl.dispatch(hl.dsp.window.move({ window = target, workspace = tostring(ws.id), follow = false }))
     if tagged(window) then
       hl.dispatch(hl.dsp.window.tag({ window = target, tag = "-" .. TILED }))
@@ -73,6 +64,7 @@ local function bring(address, quiet)
     end
   end
   hl.dispatch(hl.dsp.focus({ window = target }))
+  if flown then tell("brought " .. address) end
 end
 
 local function repack()
@@ -130,18 +122,9 @@ hl.on("window.minimize", function(window, state)
   if state == nil or state == true or state == 1 then minimize(window) end
 end)
 
-function shelf_bring(address, quiet) bring(address, quiet) end
-function shelf_show(address)
-  opacity("address:" .. address, "1")
-  prop("address:" .. address, "no_anim", "0")
-end
-function shelf_minimize() minimize(hl.get_active_window()) end
-function shelf_send(address) minimize(hl.get_window("address:" .. address), true) end
-function shelf_hide(address, on)
-  if not on then return shelf_show(address) end
-  prop("address:" .. address, "no_anim", "1")
-  opacity("address:" .. address, "0")
-end
+function shelf_bring(address, flown) bring(address, flown) end
+function shelf_landed(address) prop("address:" .. address, "no_anim", "0") end
+function shelf_send(address) minimize(hl.get_window("address:" .. address)) end
 
 local pointer_at = ""
 local pointer = hl.timer(function()

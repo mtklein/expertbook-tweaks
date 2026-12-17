@@ -5,11 +5,7 @@ Item {
   id: root
   property string address: ""
   property int level: 0
-  property bool shown: false
-  readonly property bool hasContent: shown
   readonly property var panel: QsWindow.window
-
-  onAddressChanged: shown = false
 
   function box() {
     if (address === "" || !visible || !panel || !panel.visible || width < 1 || height < 1) return null
@@ -26,6 +22,6 @@ Item {
     return { view: root, address: address, level: level, x: ox + from.x, y: oy + from.y, w: to.x - from.x, h: to.y - from.y, a: a }
   }
 
-  Component.onCompleted: Pictures.add(root)
-  Component.onDestruction: Pictures.remove(root)
+  Component.onCompleted: Claims.add(root)
+  Component.onDestruction: Claims.remove(root)
 }
