@@ -5,7 +5,7 @@ After=graphical-session.target
 ConditionEnvironment=WAYLAND_DISPLAY
 
 [Service]
-ExecStart=/etc/expertbook/bin/deep-wallpaper
+ExecStart=/run/current-system/sw/bin/deep-wallpaper
 Restart=on-failure
 RestartSec=5
 

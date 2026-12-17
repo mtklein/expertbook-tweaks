@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-# List (default) or wipe (--clear) the templates stored on a match-on-chip
-# fingerprint sensor. Run as root; stops fprintd first so it can claim the USB device.
 import subprocess, sys
 import gi
 gi.require_version("FPrint", "2.0")

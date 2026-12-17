@@ -1,11 +1,3 @@
-# PocketPad (github.com/Dathaze20/PocketPad), an Android app that makes a
-# phone/handheld (here a Retroid Pocket Nova) a Bluetooth HID gamepad.
-# It declares 16 anonymous buttons, so hid-generic names them in order
-# (BTN_SOUTH, BTN_EAST, BTN_C, BTN_NORTH, ...) and SDL's automatic mapping,
-# which Steam and native games use, puts X/Y, bumpers, Select/Start and the
-# stick clicks on the wrong functions. Rename them to the standard codes.
-# Scancodes are HID usages (Button page 0x09). Apply:
-#   sudo systemd-hwdb update && sudo udevadm trigger -s input
 evdev:input:b0005v001Dp1200*
  KEYBOARD_KEY_90001=btn_south
  KEYBOARD_KEY_90002=btn_east

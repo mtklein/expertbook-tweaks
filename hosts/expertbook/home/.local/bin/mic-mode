@@ -14,10 +14,6 @@ COMPRESSOR = "name='Microphone Capture DRC switch'"
 CHOICE = os.path.expanduser("~/.local/state/mic-choice")
 
 
-def native(name):
-    return "/etc/expertbook/bin/" + name
-
-
 def listed(kind):
     out = subprocess.run(["pactl", "-f", "json", "list", kind], capture_output=True, text=True).stdout
     try:
@@ -73,9 +69,8 @@ def wire():
             subprocess.run(["pw-link"] + ([] if source["name"] == microphone else ["-d"]) + list(pair), capture_output=True)
     if ports("-i", "mic.echo.reference:input_"):
         every = listed("sources")
-        names = {s["name"] for s in every}
         mine = next((s for s in every if s["name"] == microphone), {})
-        warm = "mic.echo" if "mic.echo" in names else "mic.processed"
+        warm = "mic.processed"
         tags = set()
         for sink in listed("sinks"):
             if not real(sink):
@@ -84,7 +79,7 @@ def wire():
             tags.add(tag)
             if systemctl("is-active", f"clock-bridge-{tag}.service").stdout.strip() != "active":
                 subprocess.run(["systemd-run", "--user", "--quiet", "--collect", f"--unit=clock-bridge-{tag}",
-                                native("clock-bridge"), sink["name"], f"bridge.{tag}", warm], capture_output=True)
+                                "clock-bridge", sink["name"], f"bridge.{tag}", warm], capture_output=True)
                 for _ in range(20):
                     if ports("-o", f"bridge.{tag}:output_"):
                         break

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-args=("$@")
 no_osd=0
 monitor=-
 while (( $# > 0 )); do

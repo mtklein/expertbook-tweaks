@@ -1,0 +1,3 @@
+#!/bin/sh
+[ "$1" = post ] || exit 0
+systemctl --no-block try-restart fprintd.service

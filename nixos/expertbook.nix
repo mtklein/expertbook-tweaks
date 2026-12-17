@@ -25,9 +25,6 @@ in
     "xe.enable_psr=1"
     "resume_offset=102009626"
   ];
-  boot.extraModprobeConfig = ''
-    options hid_apple fnmode=2
-  '';
   hardware.cpu.intel.updateMicrocode = true;
   nixpkgs.overlays = [
     (final: prev: {
@@ -60,8 +57,9 @@ in
   swapDevices = [ { device = "/swap/swapfile"; priority = 0; } ];
 
   environment.systemPackages = with pkgs; [
-    ddcutil
     ours.udev-hid-bpf
+    ours.clock-bridge
+    ours.white-point-ctm
     gcc
     gnumake
     clang
@@ -81,8 +79,6 @@ in
     ripgrep-all
     inetutils
     wayland-utils
-    xinput
-    xrdb
     transmission_4-gtk
     gnome-disk-utility
     protontricks
@@ -91,36 +87,20 @@ in
     "expertbook/listen-env".source = pkgs.python3.withPackages (p: [ p.sherpa-onnx p.numpy p.onnxruntime p.openvino ]);
     "expertbook/listen-models/parakeet-tdt-0.6b-v2-onnx".source = ours.parakeet-npu;
     "wireplumber/wireplumber.conf.d/52-disable-bt-sco-offload.conf".source = asus + "/audio-fix/52-disable-bt-sco-offload.conf";
-    "expertbook/bin".source = lib.mkForce "${pkgs.symlinkJoin {
-      name = "expertbook-bin";
-      paths = [ ours.deep-wallpaper ours.clock-bridge ours.white-point-ctm ];
-    }}/bin";
     "expertbook/spa-0.2".source = pkgs.symlinkJoin {
       name = "expertbook-spa";
       paths = [ "${pkgs.pipewire}/lib/spa-0.2" "${ours.aec-longtail}/lib/spa-0.2" ];
     };
-    "systemd/system-sleep/fprintd-resume".source = pkgs.writeShellScript "fprintd-resume" ''
-      [ "$1" = post ] || exit 0
-      ${pkgs.systemd}/bin/systemctl --no-block try-restart fprintd.service
-    '';
-    "systemd/system-sleep/keyboard-backlight".source = pkgs.writeShellScript "keyboard-backlight" ''
-      [ "$1" = pre ] && [ "''${SYSTEMD_SLEEP_ACTION:-$2}" = hibernate ] || exit 0
-      echo 0 >/sys/class/leds/asus::kbd_backlight/brightness
-    '';
   };
 
   services.udev.extraRules = ''
     ACTION=="add", SUBSYSTEM=="sound", KERNEL=="controlC*", KERNELS!="card*", RUN+="${pkgs.alsa-utils}/bin/alsactl restore $attr{device/number}"
-    ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x8086", ATTR{device}=="0xe445", ATTR{power/control}="on"
     ACTION=="add|bind", SUBSYSTEM=="hid", ENV{MODALIAS}=="hid:b0018g0004v0000093Ap00004F05", RUN+="${ours.udev-hid-bpf}/bin/udev-hid-bpf add $sys$devpath ${ours.touchpad-bpf}/lib/firmware/hid/bpf/0010-expertbook__touchpad-stray-taps.bpf.o"
   '';
 
-  hardware.i2c.enable = true;
-  users.users.mtklein.extraGroups = [ "i2c" ];
   services.udev.extraHwdb = builtins.readFile (asus + "/touchpad-fix/61-pixart-4f05-pressure-fix.hwdb");
   services.hardware.bolt.enable = true;
   services.openssh.openFirewall = false;
-  networking.firewall.allowedTCPPorts = lib.mkForce [ ];
   services.thermald.enable = true;
   systemd.services.fprintd.serviceConfig.TimeoutStopSec = 3;
   systemd.services.power-profiles-daemon.serviceConfig.ExecStart = [ "" "${config.services.power-profiles-daemon.package}/libexec/power-profiles-daemon --block-driver=platform_profile" ];

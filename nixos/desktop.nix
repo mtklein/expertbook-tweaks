@@ -44,7 +44,7 @@
   boot.loader.efi.canTouchEfiVariables = true;
   boot.loader.timeout = 2;
   boot.consoleLogLevel = 0;
-  boot.kernelParams = [ "quiet" "splash" "loglevel=0" "rd.udev.log_level=0" "systemd.show_status=false" "vt.global_cursor_default=0" "zswap.enabled=0" ];
+  boot.kernelParams = [ "quiet" "rd.udev.log_level=0" "systemd.show_status=false" "vt.global_cursor_default=0" "zswap.enabled=0" ];
   boot.kernelModules = [ "uinput" ];
   hardware.enableRedistributableFirmware = true;
 
@@ -89,12 +89,7 @@
         buildPhase = "$CXX -shared -fPIC -O2 -std=c++26 -Wall -Wno-unused -o flight.so flight.cpp $(pkg-config --cflags hyprland lua)";
         installPhase = "install -Dm755 flight.so $out/lib/flight.so";
       }}/lib/flight.so";
-    "expertbook/bin".source = "${pkgs.symlinkJoin {
-      name = "expertbook-bin";
-      paths = [ ours.deep-wallpaper ];
-    }}/bin";
   };
-  systemd.user.settings.Manager.DefaultTimeoutStopSec = "15s";
   systemd.user.services = {
     hypridle.environment.PATH = lib.mkForce null;
     flatpak-update = {
@@ -167,8 +162,6 @@
   networking.firewall = {
     enable = true;
     trustedInterfaces = [ "tailscale0" ];
-    allowedTCPPorts = [ 22 ];
-    allowedUDPPorts = [ 5353 ];
   };
 
   security.rtkit.enable = true;
@@ -206,7 +199,11 @@
   };
   programs.dconf.enable = true;
   programs.dconf.profiles.user.databases = [
-    { settings."org/gnome/desktop/wm/preferences".button-layout = "appmenu:"; }
+    {
+      settings."org/gnome/desktop/wm/preferences".button-layout = "appmenu:";
+      settings."org/gnome/desktop/sound".event-sounds = false;
+      settings."org/gnome/desktop/wm/preferences".audible-bell = false;
+    }
   ];
 
   fonts.packages = with pkgs; [
@@ -222,15 +219,17 @@
   environment.systemPackages = with pkgs; [
     ours.deep-wallpaper
     quickshell
-    hypridle
-    hyprsunset
     (ghostty.overrideAttrs (old: {
       patches = (old.patches or [ ]) ++ (map (f: repo + "/ghostty-patched/${f}")
         (lib.filter (lib.hasSuffix ".patch") (lib.attrNames (builtins.readDir (repo + "/ghostty-patched")))));
     }))
     (chromium.override {
-      commandLineArgs = lib.filter (l: l != "" && !(lib.hasPrefix "#" l))
-        (lib.splitString "\n" (builtins.readFile (./chromium-flags.conf)));
+      commandLineArgs = [
+        "--ozone-platform=wayland"
+        "--password-store=gnome-libsecret"
+        "--enable-features=TouchpadOverscrollHistoryNavigation,OverlayScrollbar"
+        "--no-default-browser-check"
+      ];
     })
     mpv
     imv
@@ -244,7 +243,6 @@
     alsa-utils
     socat
     jq
-    git
     gh
     vim
     btop
@@ -255,7 +253,6 @@
     zip
     _7zz
     imagemagick
-    inotify-tools
     inxi
     iw
     libinput

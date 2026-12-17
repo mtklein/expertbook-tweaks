@@ -1,0 +1,3 @@
+#!/bin/sh
+[ "$1" = pre ] && [ "${SYSTEMD_SLEEP_ACTION:-$2}" = hibernate ] || exit 0
+echo 0 >/sys/class/leds/asus::kbd_backlight/brightness

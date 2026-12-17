@@ -18,20 +18,20 @@ import time
 from pathlib import Path
 
 RUN = Path(os.environ["XDG_RUNTIME_DIR"]) / "tv-mode"
-TV_RULE = RUN / "tv"            # "<connector> <mode>": tv-mode.lua applies it
-ACTIVE = RUN / "active"         # JSON: what TV mode changed, to put back
-SUPPRESS = RUN / "suppressed"   # `tv-mode off` while docked; cleared on undock
-SIM = RUN / "sim.json"          # simulation: {"ac": bool|None, "dry": bool}
+TV_RULE = RUN / "tv"
+ACTIVE = RUN / "active"
+SUPPRESS = RUN / "suppressed"
+SIM = RUN / "sim.json"
 LUA = Path.home() / ".config/hypr/tv-mode.lua"
 PANEL_OFF_FLAG = RUN / "panel-off"
 INTERNAL = "eDP-1"
 SIM_OUTPUT = "TVSIM"
 TV_SIZE = (1920, 1080)
 
-ON_AFTER = 2.0       # s the TV and power must both be there before TV mode starts
-OFF_AFTER = 3.0      # s without power before it ends (docks renegotiate power on plug)
-POLL = 1.0           # s between checks (Hyprland events wake it sooner)
-BP_WAIT = 90         # s to wait for Big Picture's window (a cold Steam start is slow)
+ON_AFTER = 2.0
+OFF_AFTER = 3.0
+POLL = 1.0
+BP_WAIT = 90
 BP_TITLE = "Steam Big Picture Mode"
 
 
@@ -85,8 +85,6 @@ def sim():
     return read_json(SIM, {})
 
 
-# ---------------------------------------------------------------- what's there
-
 def ac_online():
     s = sim().get("ac")
     if s is not None:
@@ -101,7 +99,6 @@ def ac_online():
 
 
 def parse_mode(m):
-    """'1920x1080@60.00Hz' -> (1920, 1080, 60.0)"""
     try:
         size, hz = m.split("@")
         w, h = size.split("x")
@@ -111,7 +108,6 @@ def parse_mode(m):
 
 
 def find_tv(monitors=None):
-    """The connected 1080p TV as (connector, mode string), or None."""
     monitors = hypr_json("monitors all") if monitors is None else monitors
     simulating = SIM_OUTPUT in {m.get("name") for m in monitors or []}
     for m in monitors or []:
@@ -119,7 +115,7 @@ def find_tv(monitors=None):
         if name.startswith(("eDP", "LVDS", "DSI")) or name == "FALLBACK":
             continue
         if simulating and name != SIM_OUTPUT:
-            continue                  # while simulating, only the simulated TV counts
+            continue
         if name.startswith("HEADLESS") and name != SIM_OUTPUT:
             continue
         modes = [x for x in map(parse_mode, m.get("availableModes") or []) if x]
@@ -133,11 +129,7 @@ def find_tv(monitors=None):
     return None
 
 
-# ---------------------------------------------------------------- the pieces
-
 def apply_tv_rule(tv):
-    """1080p, scale 1, sRGB, 8 bit, whether or not TV mode is on: the default
-    rule's scale 2 would make it a 960x540 desktop."""
     line = f"{tv[0]} {tv[1]}\n"
     try:
         if TV_RULE.read_text() == line:
@@ -199,8 +191,6 @@ def is_tv_sink(name):
 
 
 def restore_sink(saved):
-    """Where sound goes after TV mode: what it was before, unless that was a
-    TV/HDMI output (left over from an earlier dock), then the laptop's own."""
     names = [x.get("name") for x in sinks()]
     if saved in names and not is_tv_sink(saved):
         return saved
@@ -242,8 +232,6 @@ def big_picture_window():
 
 
 def show_big_picture(w, tv):
-    """Big Picture fullscreen on the TV with focus, so the controller drives it.
-    It fullscreens itself, but onto whichever screen Steam last used."""
     addr = f'address:{w["address"]}'
     mon = next((m for m in hypr_json("monitors") or [] if m.get("name") == tv), None)
     ws = mon and mon["activeWorkspace"]["id"]
@@ -268,8 +256,6 @@ def open_big_picture():
 
 
 class Inhibitor:
-    """Holds systemd's idle inhibitor, which hypridle honours: no screen-off or
-    suspend while it's held. Dies with tv-mode, so it can't leak."""
 
     def __init__(self):
         self.proc = None
@@ -290,16 +276,14 @@ class Inhibitor:
             self.proc = None
 
 
-# ---------------------------------------------------------------- on and off
-
 class TVMode:
     def __init__(self):
         self.inhibitor = Inhibitor()
-        self.saved = read_json(ACTIVE)          # survives a restart of the daemon
+        self.saved = read_json(ACTIVE)
         self.want_since = None
         self.unwant_since = None
-        self.bp_deadline = None                 # waiting for Big Picture's window until then
-        self.audio_deadline = None              # waiting for the TV's sound output until then
+        self.bp_deadline = None
+        self.audio_deadline = None
         if self.saved:
             self.inhibitor.hold()
 
@@ -314,8 +298,8 @@ class TVMode:
         s["sink"] = default_sink()
         s["cursor"] = cursor_timeout()
         dry = s["dry"] = self.dry()
-        write_json(ACTIVE, s)                    # ambient-display goes neutral from here
-        hypr_eval(f'dofile("{LUA}")')            # hidden cursor (tv-mode.lua reads ACTIVE)
+        write_json(ACTIVE, s)
+        hypr_eval(f'dofile("{LUA}")')
         if dry:
             log("  dry run: would turn the laptop panel off and focus the TV")
         else:
@@ -324,7 +308,7 @@ class TVMode:
         if s["profile"] != "performance":
             run("powerprofilesctl", "set", "performance", quiet=False)
         self.inhibitor.hold()
-        self.audio_deadline = time.monotonic() + 15   # the TV's sound appears a moment after its picture
+        self.audio_deadline = time.monotonic() + 15
         self.bp_deadline = time.monotonic() + BP_WAIT
         if dry:
             log("  dry run: would open Big Picture")
@@ -334,7 +318,6 @@ class TVMode:
         self.service()
 
     def service(self):
-        """Steps that finish after start(): the TV's audio and Big Picture's window."""
         s, now = self.saved, time.monotonic()
         if not s:
             return
@@ -375,9 +358,6 @@ class TVMode:
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
             panel(True, s)
             hypr_dispatch(f'hl.dsp.focus({{ monitor = "{INTERNAL}" }})')
-        # Always set it, even if PipeWire already fell back to the speakers on
-        # unplug: otherwise the TV stays the *configured* default and grabs
-        # the sound again the moment it's next plugged in.
         back = restore_sink(s.get("sink"))
         if back and not dry:
             set_sink(back)
@@ -395,13 +375,13 @@ class TVMode:
         else:
             drop_tv_rule()
         if not (tv and ac):
-            SUPPRESS.unlink(missing_ok=True)    # undocked: `tv-mode off` is used up
+            SUPPRESS.unlink(missing_ok=True)
         want = bool(tv and ac) and not SUPPRESS.exists()
         now = time.monotonic()
 
         if self.saved:
             if not tv or tv[0] != self.saved["tv"][0]:
-                self.stop("TV unplugged")       # at once: nothing else is showing a picture
+                self.stop("TV unplugged")
             elif not want:
                 self.unwant_since = self.unwant_since or now
                 if SUPPRESS.exists() or now - self.unwant_since >= OFF_AFTER:
@@ -420,7 +400,6 @@ class TVMode:
 
 
 def events():
-    """A socket that becomes readable on Hyprland events, or None."""
     sig = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
     if not sig:
         return None
@@ -435,8 +414,6 @@ def events():
 
 
 def outputs_signature():
-    """Changes whenever a display is plugged or unplugged, or the simulation
-    changes: sysfs connector states (read in-process, no probe) and SIM."""
     sig = []
     try:
         for c in sorted(Path("/sys/class/drm").glob("card*-*")):
@@ -453,10 +430,6 @@ def outputs_signature():
 def watch():
     import selectors
     mode = TVMode()
-    # Asking Hyprland for its monitors costs a process each time, so only do
-    # it when something about the outputs may have changed (a connector's
-    # state, the simulation, a Hyprland monitor event or reload) and while TV
-    # mode is on or about to be. Otherwise a check is a few sysfs reads.
     tv, seen, dirty = None, None, True
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     sel = selectors.DefaultSelector()
@@ -478,7 +451,7 @@ def watch():
                     continue
                 if b"monitor" in data or b"configreloaded" in data:
                     dirty = True
-                if not data:                      # Hyprland went away
+                if not data:
                     dirty = True
                     sel.unregister(sock)
                     sock.close()
@@ -487,8 +460,6 @@ def watch():
     finally:
         mode.stop("tv-mode stopped")
 
-
-# ---------------------------------------------------------------- commands
 
 def status():
     tv, ac, s = find_tv(), ac_online(), read_json(ACTIVE)
@@ -510,7 +481,6 @@ def simulate(args):
         if not any(m.get("name") == SIM_OUTPUT for m in hypr_json("monitors all") or []):
             run("hyprctl", "output", "create", "headless", SIM_OUTPUT, quiet=False)
             time.sleep(0.5)
-            # Off to the right where the mouse can't stray onto it.
             hypr_eval(f'hl.monitor({{ output = "{SIM_OUTPUT}", mode = "1920x1080@60", position = "20000x0", scale = 1 }})')
         s.setdefault("dry", True)
     elif args[:1] == ["unplug"]:
