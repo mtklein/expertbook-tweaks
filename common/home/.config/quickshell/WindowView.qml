@@ -8,6 +8,7 @@ Item {
   property url picture: ""
   property bool live: true
   readonly property real radius: 6
+  property real focused: 0
   readonly property bool hasContent: picture != "" || copy.hasContent
   readonly property alias copy: copy
 
@@ -15,9 +16,10 @@ Item {
     anchors.fill: parent
     visible: root.hasContent
     offset.y: 6
-    blur: 22
+    blur: 11
+    spread: 10
     radius: root.radius
-    color: Qt.rgba(0, 0, 0, 0.16)
+    color: Qt.rgba(0, 0, 0, (0x28 + (0x55 - 0x28) * root.focused) / 255)
   }
 
   ScreencopyView {

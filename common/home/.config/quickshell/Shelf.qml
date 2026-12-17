@@ -593,6 +593,7 @@ Scope {
       height: flight.from.height + (flight.to.height - flight.from.height) * flight.t
       toplevel: flight.win ? flight.win.top : null
       live: false
+      focused: 1 - flight.t
       onHasContentChanged: if (hasContent && root.mode === "depart") root.departShown()
       else if (hasContent && flight.win && !flight.hidden) cover.restart()
     }
@@ -1168,6 +1169,7 @@ Scope {
             width: card.homeW + (card.gridW - card.homeW) * card.t
             height: card.homeH + (card.gridH - card.homeH) * card.t
             opacity: card.home ? 1 : card.t
+            focused: card.home && card.win.seen === 0 ? 1 - card.t : 0
             toplevel: card.win.top
             onHasContentChanged: if (hasContent) root.overviewContent()
 
