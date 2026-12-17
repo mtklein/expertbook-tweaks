@@ -160,8 +160,13 @@ end
 
 local function put_away(w)
   local target = "address:" .. w.address
+  local shelved = w.workspace and w.workspace.name == "special:shelf"
   if w.fullscreen > 0 then hl.dispatch(hl.dsp.window.fullscreen({ window = target, action = "unset" })) end
   hl.dispatch(hl.dsp.window.move({ window = target, workspace = SPECIAL, follow = false }))
+  if shelved then
+    hl.dispatch(hl.dsp.window.tag({ window = target, tag = "-shelf-tiled" }))
+    hl.dispatch(hl.dsp.window.float({ window = target, action = "disable" }))
+  end
 end
 
 local function pull_down_toggle()
@@ -186,14 +191,15 @@ end
 local function toggle_console()
   if pulled_down() then return pull_down_toggle() end
   local w = find_console()
-  if w and w.workspace and w.workspace.name == "special:shelf" then return hl.dispatch(hl.dsp.event("shelf return " .. w.address)) end
-  if w and console_shown() then
-    return hl.dispatch(hl.dsp.event("shelf send " .. w.address))
-  end
   local here = hl.get_active_monitor()
   local ws = here and here.active_workspace
   if not ws then return end
-  if ws.has_fullscreen then
+  local over = ws.has_fullscreen and not (w and w.fullscreen > 0 and w.workspace and w.workspace.name == ws.name)
+  if not over and w and w.workspace and w.workspace.name == "special:shelf" then return hl.dispatch(hl.dsp.event("shelf return " .. w.address)) end
+  if not over and w and console_shown() then
+    return hl.dispatch(hl.dsp.event("shelf send " .. w.address))
+  end
+  if over then
     if not w then
       hl.exec_cmd(o.launch(START_CONSOLE), { workspace = SPECIAL .. " silent" })
     elseif w.workspace and w.workspace.name ~= SPECIAL then
