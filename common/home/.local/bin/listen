@@ -484,13 +484,13 @@ class Listener:
     def room_now(self):
         return "noisy" if self.noisy else "quiet"
 
-    def open_for_reply(self):
+    def open_for_reply(self, seconds):
         if self.room_now() == "noisy":
             return "not listening"
         with self.lock:
             if not self.wake_wanted():
                 return "not listening"
-            self.reply_until = time.time() + REPLY_WITHIN
+            self.reply_until = time.time() + seconds
             self.reply_from = time.time()
             caption("", "open")
         return "open"
@@ -844,7 +844,7 @@ def serve():
             elif verb in ("send", "cancel"):
                 answer = listener.finish(verb == "send")
             elif verb == "open":
-                answer = listener.open_for_reply()
+                answer = listener.open_for_reply(float(words[1]) if len(words) > 1 else REPLY_WITHIN)
             elif verb == "close":
                 answer = listener.close_for_reply()
             elif verb == "room":

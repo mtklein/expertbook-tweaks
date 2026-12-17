@@ -24,7 +24,8 @@ MAIN, QUOTE = 0, 1
 PACE = {MAIN: 0.87, QUOTE: 1.0}
 RATE = 22050
 HOLD_MEDIA = 2
-HOLD_MEDIA_FOR_REPLY = 9
+REPLY_TO_QUESTION = 8.0
+REPLY_TO_STATEMENT = 1.5
 LISTEN = RUNTIME / "listen.sock"
 REPLIES = HOME / ".local/state/listen-for-replies"
 
@@ -247,7 +248,8 @@ class Speaker:
         CAPTION.unlink(missing_ok=True)
         self.messages = {}
         self.turn_over = True
-        self.spoke = self.opened = False
+        self.spoke = self.opened = self.asked = False
+        self.reply_within = REPLY_TO_STATEMENT
         self.unspoken = []
         media("resume", "speech")
         threading.Thread(target=self.run, daemon=True).start()
@@ -275,7 +277,8 @@ class Speaker:
         if not self.spoke or self.player or self.queue or when == "off" or (when == "done" and not self.turn_over):
             return
         self.spoke = False
-        self.opened = listener("open") == "open"
+        self.reply_within = REPLY_TO_QUESTION if self.asked else REPLY_TO_STATEMENT
+        self.opened = listener(f"open {self.reply_within}") == "open"
 
     def release(self):
         CAPTION.unlink(missing_ok=True)
@@ -347,7 +350,7 @@ class Speaker:
     def run(self):
         while True:
             with self.changed:
-                if not self.changed.wait_for(lambda: self.queue, timeout=(HOLD_MEDIA_FOR_REPLY if self.opened else HOLD_MEDIA) if self.holding else None):
+                if not self.changed.wait_for(lambda: self.queue, timeout=(self.reply_within + 1 if self.opened else HOLD_MEDIA) if self.holding else None):
                     self.release()
                     continue
                 message, speaker, text, asked, word = self.queue.popleft()
@@ -421,6 +424,7 @@ class Speaker:
 
     def play(self, message, word, speaker, text, mine, asked):
         starts, before = self.sounds_of(text), 0
+        self.asked = text.rstrip().endswith("?")
         if asked is not None:
             self.plays_at = 0
         try:
