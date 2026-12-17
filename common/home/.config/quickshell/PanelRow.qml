@@ -6,6 +6,7 @@ Rectangle {
   property string label: ""
   property string note: ""
   property bool strong: false
+  property bool noteItalic: false
   property bool clickable: true
   property string fold: ""
   property Component aside: null
@@ -52,6 +53,7 @@ Rectangle {
     anchors.verticalCenter: parent.verticalCenter
     text: root.note
     color: Theme.dimText
+    font.italic: root.noteItalic
   }
 
   BarIcon {

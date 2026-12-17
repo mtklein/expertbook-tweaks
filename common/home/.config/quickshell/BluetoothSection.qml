@@ -42,7 +42,8 @@ Column {
     visible: root.adapter !== null
     icon: !root.on ? "󰂲" : (root.connected ? "󰂱" : "󰂯")
     strong: root.connected
-    note: !root.on ? "off" : (root.connected ? root.title(root.devices[0]) : "on")
+    note: !root.on ? "off" : (root.connected ? root.title(root.devices[0]) : "idle")
+    noteItalic: root.on && !root.connected
     fold: !root.on ? "" : (root.expanded ? "open" : "closed")
     onFolded: root.expanded = !root.expanded
     onClicked: Quickshell.execDetached(["rfkill", root.on ? "block" : "unblock", "bluetooth"])
