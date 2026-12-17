@@ -285,6 +285,7 @@ Scope {
 
   function complete(done) {
     var was = mode
+    var hand = fingers
     mode = ""
     fingers = false
     if (was === "minimize") {
@@ -302,12 +303,18 @@ Scope {
         hypr("shelf_bring('" + outgoing + "', true)")
         mode = "depart"
         ready = false
-        p = 0
+        fingers = hand
+        p = hand ? Math.max(0, Math.min(1, sign * total / reach)) : 0
         settling.restart()
       } else shelfOpen = false
     } else if (was === "depart") {
-      reveal("shelf_show('" + outgoing + "')")
-      shelfOpen = false
+      if (done) {
+        reveal("shelf_show('" + outgoing + "')")
+        shelfOpen = false
+      } else {
+        returning = outgoing
+        hypr("shelf_send('" + outgoing + "')")
+      }
     } else if (was === "shelf") {
       if (!done) shelfOpen = false
     } else if (was === "unshelf") {
@@ -340,6 +347,8 @@ Scope {
   }
 
   property string axis: ""
+  property string hovered: ""
+  property string returning: ""
 
   function begin(direction) {
     axis = ""
@@ -348,7 +357,10 @@ Scope {
     var what = ""
     if (horizontal) {
       if (overviewOpen) return
-      if (shelfOpen) what = direction === "right" ? "unshelf" : ""
+      if (shelfOpen && direction === "left" && hovered !== "") {
+        aim = hovered
+        what = "restore"
+      } else if (shelfOpen) what = direction === "right" ? "unshelf" : ""
       else what = direction === "right" ? "minimize" : "shelf"
     } else {
       if (overviewOpen) what = direction === (desks ? "up" : "down") ? "unoverview" : ""
@@ -397,6 +409,15 @@ Scope {
     var count = shelved().length
     var emptied = count === 0 && shelvedBefore > 0
     shelvedBefore = count
+    if (returning !== "" && shelved().some(function(w) { return w.address === returning })) {
+      returning = ""
+      if (!busy()) {
+        frozen = null
+        outgoing = ""
+        outgoingGone = false
+        flight.visible = false
+      }
+    }
     if (shelfOpen && !overviewOpen && !incoming && emptied && !busy()) start("unshelf", false)
     if (overviewOpen && cards.length === 0 && !busy()) closeOverview(null)
     else if (overviewOpen && !busy()) desks ? placeDesks() : placeOverview()
@@ -502,7 +523,9 @@ Scope {
     outgoingGone = true
     ready = true
     apply()
-    settleTo(1)
+    if (fingers && !released) return
+    if (fingers) settle()
+    else settleTo(1)
   }
 
   function prepareShelf() {
@@ -549,6 +572,8 @@ Scope {
     arrived = false
     incomingReady = false
     shelfT = 0
+    hovered = ""
+    returning = ""
   }
 
   function bring(w) {
@@ -710,6 +735,9 @@ Scope {
       anchors.fill: frame
       hoverEnabled: true
       onClicked: root.bring(thumb.win)
+      onContainsMouseChanged: if (containsMouse) root.hovered = thumb.win.address
+      else if (root.hovered === thumb.win.address) root.hovered = ""
+      Component.onDestruction: if (root.hovered === thumb.win.address) root.hovered = ""
     }
 
     Caption {
