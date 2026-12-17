@@ -24,6 +24,7 @@ COMPILED = Path.home() / ".cache/listen-npu"
 NPU_SECONDS = (5, 10, 20)
 RATE = 16000
 CHUNK = 512
+BYTES = 4
 FRAME = 0.08
 LEAST_SOUND = 0.2
 LONGEST_PHRASE = NPU_SECONDS[-1] - 0.1
@@ -33,6 +34,8 @@ FINISHED = 0.8
 JUDGE_EVERY = 0.3
 SPEAKER = MODELS / "speaker.onnx"
 VOICEPRINT = Path.home() / ".local/state/listen-voiceprint.npy"
+VOICES = Path.home() / ".local/state/listen-voices.jsonl"
+OWN_VOICES = Path.home() / ".local/state/listen-own-voices.npy"
 TURN = MODELS / "smart-turn-v3.2-cpu.onnx"
 CAPTION = RUNTIME / "listen-caption"
 LIVE_WINDOW = 30
@@ -383,6 +386,10 @@ class SpeakerModel:
         self.np.save(VOICEPRINT, mean / self.np.linalg.norm(mean))
         VOICEPRINT.chmod(0o600)
 
+    def learn_own(self, recordings):
+        prints = [self.print_of(self.np.fromfile(r, self.np.int16).astype(self.np.float32) / 32768) for r in recordings]
+        self.np.save(OWN_VOICES, self.np.stack(prints))
+
     def match(self, audio):
         return float(self.np.load(VOICEPRINT) @ self.print_of(audio))
 
@@ -424,6 +431,7 @@ class Listener:
         self.window = numpy.hanning(1024)
         self.window_echo = numpy.fft.irfft(abs(numpy.fft.rfft(self.window, 2048)) ** 2)
         self.lock = threading.Lock()
+        self.voices_lock = threading.Lock()
         self.session = None
         self.poked = threading.Event()
         self.reply_until = 0
@@ -519,7 +527,7 @@ class Listener:
         recorder = self.record()
         vad = self.sherpa.VoiceActivityDetector(self.waiting_vad_config, buffer_size_in_seconds=30)
         recent = collections.deque(maxlen=int(BEFORE_SPEECH * RATE / CHUNK))
-        phrase, checked, reply, began = None, 0, False, 0
+        phrase, checked, reply, began, named = None, 0, False, 0, False
         heard_lately = collections.deque(maxlen=int(ROOM_WINDOW * RATE / CHUNK))
         since_judged, quiet, judged_before = 0, True, 0
         try:
@@ -528,8 +536,8 @@ class Listener:
                     self.poked.clear()
                     if not self.wake_wanted():
                         return
-                raw = recorder.stdout.read(CHUNK * 2)
-                if len(raw) < CHUNK * 2:
+                raw = recorder.stdout.read(CHUNK * BYTES)
+                if len(raw) < CHUNK * BYTES:
                     raise RuntimeError("recorder ended")
                 recent.append(raw)
                 if self.room:
@@ -562,6 +570,8 @@ class Listener:
                     heard = self.model.transcribe(self.samples(b"".join(phrase)))
                     if NAME.match(heard):
                         self.called_by_name(judged_before)
+                        self.note_voice("name word", self.both(b"".join(phrase)))
+                        named = True
                     elif not quiet:
                         heard = ""
                     reply = self.reply_until > 0 and began >= self.reply_from and not NAME.match(heard) and not FILLER.fullmatch(heard)
@@ -582,10 +592,12 @@ class Listener:
                         recent.extend(session.tail)
                         for kept in recent:
                             vad.accept_waveform(self.samples(kept))
-                        phrase = None
+                        phrase, named = None, False
                         continue
                 if not speaking:
-                    phrase = None
+                    if not named:
+                        self.note_voice("room", self.both(b"".join(phrase)))
+                    phrase, named = None, False
         finally:
             self.close_for_reply()
             recorder.terminate()
@@ -595,11 +607,46 @@ class Listener:
         if not self.speaker or not VOICEPRINT.exists():
             return False
         match = self.speaker.match(self.samples(b"".join(phrase)))
+        self.note_voice("go-on word", self.both(b"".join(phrase)))
         log(f"go-on word while speaking, voice match {match:.2f}")
         return match >= LEAST_MATCH_TO_INTERRUPT
 
     def samples(self, raw):
-        return self.np.frombuffer(raw, self.np.int16).astype(self.np.float32) / 32768
+        return self.both(raw).mean(1)
+
+    def both(self, raw):
+        return self.np.frombuffer(raw, self.np.int16).astype(self.np.float32).reshape(-1, 2) / 32768
+
+    def note_voice(self, kind, both, **more):
+        if not self.speaker or len(both) < RATE // 5:
+            return
+        more.update(aloud=speaking_aloud(), noisy=self.noisy, room=round(self.room_windows[-1][2], 2) if self.room_windows else None)
+        threading.Thread(target=self.write_voice, args=(time.time(), kind, both, more), daemon=True).start()
+
+    def write_voice(self, at, kind, both, more):
+        np = self.np
+        audio = both.mean(1)
+        frames = audio[:len(audio) // CHUNK * CHUNK].reshape(-1, CHUNK)
+        loud = np.sort(np.sqrt((frames ** 2).mean(1)))
+        n = 1 << int(np.ceil(np.log2(len(both))))
+        left, right = (np.fft.rfft(both[:, c] * np.hanning(len(both)), n) for c in (0, 1))
+        cross = left * np.conj(right)
+        cross /= abs(cross) + 1e-12
+        band = np.fft.rfftfreq(n, 1 / RATE)
+        cross[(band < 300) | (band > 4000)] = 0
+        lags = np.fft.irfft(cross, n * 8)
+        lags = np.concatenate([lags[-64:], lags[:65]])
+        found = self.speaker.print_of(audio)
+        line = dict(at=round(at, 3), kind=kind, seconds=round(len(audio) / RATE, 2), voiced=round(self.seconds_of_voice(audio), 2),
+                    level=round(float(20 * np.log10(loud[len(loud) // 2:].mean() + 1e-9)), 1),
+                    floor=round(float(20 * np.log10(loud[:max(1, len(loud) // 10)].mean() + 1e-9)), 1),
+                    peak=round(float(abs(audio).max()), 4),
+                    delay=round(float((lags.argmax() - 64) / 8), 3), sharp=round(float(lags.max() / (abs(lags).mean() + 1e-12)), 1),
+                    match=round(float(np.load(VOICEPRINT) @ found), 3) if VOICEPRINT.exists() else None,
+                    own=round(float((np.load(OWN_VOICES) @ found).max()), 3) if OWN_VOICES.exists() else None,
+                    **more, print=[round(float(x), 4) for x in found])
+        with self.voices_lock, open(os.open(VOICES, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600), "a") as f:
+            f.write(json.dumps(line) + "\n")
 
     def seconds_of_voice(self, audio):
         np, count = self.np, 0
@@ -614,7 +661,7 @@ class Listener:
     def record(self):
         source = ["--target", FROM_SINK, "-P", "{ stream.capture.sink = true }"] if FROM_SINK else []
         return subprocess.Popen(
-            ["pw-record", "--raw", *source, "--rate", str(RATE), "--channels", "1", "--format", "s16", "-"],
+            ["pw-record", "--raw", *source, "--rate", str(RATE), "--channels", "2", "--format", "s16", "-"],
             stdout=subprocess.PIPE,
         )
 
@@ -721,9 +768,10 @@ class Listener:
         already = collections.deque(already)
         vad = self.sherpa.VoiceActivityDetector(self.vad_config, buffer_size_in_seconds=LONGEST)
         pieces, said, heard, last_voice, first = [], [], False, None, True
+        stereo = []
         phrases, speaking, done = queue.Queue(), threading.Event(), threading.Event()
         ended = 0
-        voices = []
+        voices, spans = [], []
         judged, finished = 0, None
         watcher = threading.Thread(target=self.live, args=(session, pieces, phrases, speaking, done, said), daemon=True)
         watcher.start()
@@ -737,13 +785,14 @@ class Listener:
                 end = min(len(pieces) * CHUNK, end + int(LEAD_OUT * RATE))
                 phrases.put((start * CHUNK, end))
                 voices.append(self.np.concatenate(pieces[start:-(-end // CHUNK)]))
+                spans.append((start, -(-end // CHUNK)))
                 ended = end
                 speaking.clear()
 
         reason = "key"
         try:
             while not session.end.is_set():
-                raw = already.popleft() if already else recorder.stdout.read(CHUNK * 2)
+                raw = already.popleft() if already else recorder.stdout.read(CHUNK * BYTES)
                 if not raw:
                     reason = "recorder ended"
                     break
@@ -754,6 +803,7 @@ class Listener:
                     log(f"first audio after {time.time() - began:.3f} s, peak {float(abs(samples).max()):.4f}")
                     first = False
                 pieces.append(samples)
+                stereo.append(self.both(raw))
                 vad.accept_waveform(samples)
                 finished_phrases()
                 now = time.time()
@@ -812,6 +862,8 @@ class Listener:
         self.deliver(text, session.visible, session)
         if self.speaker and voices and VOICEPRINT.exists():
             threading.Thread(target=self.note_speaker, args=(session, voices, text), daemon=True).start()
+            how = "key" if session.hold else "reply" if session.reply else "go-on" if session.opener is GO_ON else "name"
+            self.note_voice(how, self.np.concatenate([piece for a, b in spans for piece in stereo[a:b]]), phrases=len(spans), sent=bool(text))
 
     def note_speaker(self, session, voices, text):
         audio = self.np.concatenate(voices)
@@ -871,6 +923,8 @@ if __name__ == "__main__":
         serve()
     elif sys.argv[1:2] == ["voiceprint"] and len(sys.argv) > 3:
         SpeakerModel().learn(sys.argv[2], sys.argv[3:])
+    elif sys.argv[1:2] == ["own-voices"] and len(sys.argv) > 2:
+        SpeakerModel().learn_own(sys.argv[2:])
     elif sys.argv[1:2] == ["compile"] and len(sys.argv) == 3:
         compile_for_npu(Path(sys.argv[2]))
     elif sys.argv[1:2] in (["start"], ["show"], ["send"], ["cancel"], ["wake-word"], ["open"], ["close"], ["room"]):
