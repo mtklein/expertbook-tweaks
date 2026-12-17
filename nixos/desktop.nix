@@ -288,7 +288,7 @@ in
     nautilus
     sushi
     ffmpegthumbnailer
-    grim
+    ours.shot
     wl-clipboard
     wtype
     brightnessctl

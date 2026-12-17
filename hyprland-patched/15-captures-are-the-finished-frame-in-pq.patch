@@ -1,0 +1,179 @@
+diff -ru a/src/helpers/cm/ColorManagement.hpp b/src/helpers/cm/ColorManagement.hpp
+--- a/src/helpers/cm/ColorManagement.hpp
++++ b/src/helpers/cm/ColorManagement.hpp
+@@ -412,6 +412,14 @@
+         .luminances       = {.min = HDR_MIN_LUMINANCE, .max = 10000, .reference = 203},
+     });
+ 
++    inline const auto CAPTURE_HDR_IMAGE_DESCRIPTION = CImageDescription::from(SImageDescription{
++        .transferFunction = NColorManagement::CM_TRANSFER_FUNCTION_ST2084_PQ,
++        .primariesNameSet = true,
++        .primariesNamed   = NColorManagement::CM_PRIMARIES_BT2020,
++        .primaries        = NColorManagement::getPrimaries(NColorManagement::CM_PRIMARIES_BT2020),
++        .luminances       = {.min = 0, .max = 10000, .reference = 203},
++    });
++
+     inline const auto SCRGB_IMAGE_DESCRIPTION = CImageDescription::from(SImageDescription{
+         .transferFunction = NColorManagement::CM_TRANSFER_FUNCTION_EXT_LINEAR,
+         .isWindows        = true,
+diff -ru a/src/managers/screenshare/ScreenshareFrame.cpp b/src/managers/screenshare/ScreenshareFrame.cpp
+--- a/src/managers/screenshare/ScreenshareFrame.cpp
++++ b/src/managers/screenshare/ScreenshareFrame.cpp
+@@ -440,6 +440,17 @@
+     }
+ }
+ 
++NColorManagement::PImageDescription CScreenshareFrame::exportImageDescription() {
++    if (m_session->m_type == SHARE_MONITOR || m_session->m_type == SHARE_REGION) {
++        const auto PMONITOR = m_session->monitor();
++        const auto DESC     = PMONITOR ? PMONITOR->resources()->mirrorFBImageDescription() : nullptr;
++        if (DESC && DESC->id() == NColorManagement::CAPTURE_HDR_IMAGE_DESCRIPTION->id())
++            return DESC;
++    }
++
++    return NColorManagement::DEFAULT_SRGB_IMAGE_DESCRIPTION;
++}
++
+ bool CScreenshareFrame::beginCopy(SP<Render::IFramebuffer> framebuffer) {
+     const bool             WORKSPACE = m_session->m_type == SHARE_WORKSPACE;
+     Render::SRenderOptions options;
+@@ -460,7 +471,7 @@
+         return false;
+ 
+     auto& ctx = g_pHyprRenderer->context();
+-    ctx.m_data.outFB->setImageDescription(NColorManagement::DEFAULT_SRGB_IMAGE_DESCRIPTION);
++    ctx.m_data.outFB->setImageDescription(exportImageDescription());
+     ctx.m_data.blockScreenShader = true;
+     ctx.m_renderingCapture       = WORKSPACE;
+     ctx.m_blockSurfaceFeedback   = WORKSPACE;
+@@ -518,7 +529,7 @@
+     auto outFB = g_pHyprRenderer->createFB();
+     if (!outFB || !outFB->alloc(m_bufferSize.x, m_bufferSize.y, shm.format))
+         return false;
+-    outFB->setImageDescription(NColorManagement::DEFAULT_SRGB_IMAGE_DESCRIPTION);
++    outFB->setImageDescription(exportImageDescription());
+ 
+     if (!beginCopy(outFB)) {
+         LOG(Log::ERR, "Can't copy: failed to begin rendering");
+diff -ru a/src/managers/screenshare/ScreenshareManager.hpp b/src/managers/screenshare/ScreenshareManager.hpp
+--- a/src/managers/screenshare/ScreenshareManager.hpp
++++ b/src/managers/screenshare/ScreenshareManager.hpp
+@@ -197,6 +197,7 @@
+         bool copyDmabuf();
+         bool copyShm();
+         bool beginCopy(SP<Render::IFramebuffer> framebuffer = nullptr);
++        NColorManagement::PImageDescription exportImageDescription();
+ 
+         void render(Render::CRenderContext& ctx);
+         void renderMonitor(Render::CRenderContext& ctx);
+diff -ru a/src/output/Monitor.cpp b/src/output/Monitor.cpp
+--- a/src/output/Monitor.cpp
++++ b/src/output/Monitor.cpp
+@@ -2723,7 +2723,7 @@
+     if (m_imageDescription->value().transferFunction != CM_TRANSFER_FUNCTION_ST2084_PQ && m_imageDescription->value().transferFunction != CM_TRANSFER_FUNCTION_HLG)
+         return false;
+ 
+-    return *PKEEP == 2 ? true : needsACopyFB();
++    return *PKEEP == 2;
+ }
+ 
+ bool CMonitor::useFP16() {
+diff -ru a/src/output/MonitorResources.cpp b/src/output/MonitorResources.cpp
+--- a/src/output/MonitorResources.cpp
++++ b/src/output/MonitorResources.cpp
+@@ -57,7 +57,7 @@
+     m_workBuffers.setImageDescription(imageDescription);
+     m_sizedWorkBuffers.setImageDescription(imageDescription);
+     if (m_monitorMirrorFB)
+-        m_monitorMirrorFB->setImageDescription(getMirrorTexImageDescription());
++        m_monitorMirrorFB->setImageDescription(mirrorFBImageDescription());
+     if (m_mirrorTex)
+         m_mirrorTex->m_imageDescription = getMirrorTexImageDescription();
+     invalidateMirrorFB();
+@@ -145,7 +145,7 @@
+ 
+     if (!m_monitorMirrorFB->isAllocated()) {
+         m_monitorMirrorFB->alloc(m_size.x, m_size.y, m_monitor->m_activeMonitorRule.m_enable10bit ? DRM_FORMAT_XRGB2101010 : DRM_FORMAT_XRGB8888);
+-        m_monitorMirrorFB->setImageDescription(getMirrorTexImageDescription());
++        m_monitorMirrorFB->setImageDescription(mirrorFBImageDescription());
+     }
+ 
+     return m_monitorMirrorFB;
+@@ -155,6 +155,14 @@
+     return hasMirrorFB() ? mirrorFB()->getTexture() : nullptr;
+ }
+ 
++NColorManagement::PImageDescription CMonitorResources::mirrorFBImageDescription() {
++    const auto TF = m_monitor->m_imageDescription->value().transferFunction;
++    if (TF == CM_TRANSFER_FUNCTION_ST2084_PQ && !m_monitor->needsUnmodifiedCopy())
++        return CAPTURE_HDR_IMAGE_DESCRIPTION;
++
++    return getMirrorTexImageDescription();
++}
++
+ NColorManagement::PImageDescription CMonitorResources::getMirrorTexImageDescription() {
+     const auto TF = m_imageDescription->value().transferFunction;
+     if (TF == CM_TRANSFER_FUNCTION_GAMMA22 || TF == CM_TRANSFER_FUNCTION_SRGB)
+diff -ru a/src/output/MonitorResources.hpp b/src/output/MonitorResources.hpp
+--- a/src/output/MonitorResources.hpp
++++ b/src/output/MonitorResources.hpp
+@@ -31,6 +31,7 @@
+         void                               disableMirror();
+         SP<Render::IFramebuffer>           mirrorFB();
+         SP<Render::ITexture>               getMirrorTexture();
++        NColorManagement::PImageDescription mirrorFBImageDescription();
+         void                               refreshBlurFB();
+         const SP<Render::CSceneResources>& sceneResources() const;
+         bool                               prepareSceneResources(Render::CSceneResources& resources) const;
+diff -ru a/src/render/OpenGL.cpp b/src/render/OpenGL.cpp
+--- a/src/render/OpenGL.cpp
++++ b/src/render/OpenGL.cpp
+@@ -2410,7 +2410,8 @@
+                       .a             = 1.F,
+                       .round         = 0,
+                       .discardActive = false,
+-                      .allowCustomUV = false,
++                      .allowCustomUV  = false,
++                      .finalMonitorCM = fb->imageDescription() && fb->imageDescription()->id() == NColorManagement::CAPTURE_HDR_IMAGE_DESCRIPTION->id(),
+                   });
+ 
+     blend(true);
+diff -ru a/src/render/Renderer.cpp b/src/render/Renderer.cpp
+--- a/src/render/Renderer.cpp
++++ b/src/render/Renderer.cpp
+@@ -2255,8 +2255,16 @@
+ 
+     const bool sky = shouldUseSurface && PMONITOR && isSkyLayer(surface);
+ 
++    const bool toCapture = targetImageDescription->id() == CAPTURE_HDR_IMAGE_DESCRIPTION->id() && monitorSdr > 0;
++    const bool fromWork  = SRC.transferFunction == CM_TRANSFER_FUNCTION_EXT_LINEAR;
++    if (toCapture) {
++        const float brightness = fromWork && PMONITOR->m_sdrBrightness > 0 ? PMONITOR->m_sdrBrightness : 1.0f;
++        const double k         = CAPTURE_HDR_IMAGE_DESCRIPTION->value().luminances.reference / (monitorSdr * brightness);
++        matrix                 = Hyprgraphics::CMatrix3(std::array<std::array<double, 3>, 3>{{{k, 0, 0}, {0, k, 0}, {0, 0, k}}}) * matrix;
++    }
++
+     if (whitePointInShader(PMONITOR) && PMONITOR->m_ctm != Mat3x3::identity()) {
+-        if (targetImageDescription->id() == PMONITOR->m_imageDescription->id()) {
++        if (targetImageDescription->id() == PMONITOR->m_imageDescription->id() || (toCapture && fromWork)) {
+             if (!sky)
+                 matrix = linearWhitePoint(PMONITOR->m_ctm, targetImageDescription) * matrix;
+         } else if (sky) {
+@@ -2270,7 +2278,7 @@
+     }
+ 
+     // sdrbrightness dims colour-managed (non-SDR) surfaces too, so a monitor's brightness applies to everything.
+-    const bool  needsMod = (needsSDRmod && ctx.m_data.pMonitor->m_sdrSaturation > 0 && ctx.m_data.pMonitor->m_sdrSaturation != 1.0f) ||
++    const bool  needsMod = !toCapture && (needsSDRmod && ctx.m_data.pMonitor->m_sdrSaturation > 0 && ctx.m_data.pMonitor->m_sdrSaturation != 1.0f) ||
+         (modifySDR && ctx.m_data.pMonitor->m_sdrBrightness > 0 && ctx.m_data.pMonitor->m_sdrBrightness != 1.0f);
+ 
+     const bool needsTonemap = maxLuminance >= dstMaxLuminance * 1.01;
+@@ -2296,7 +2304,7 @@
+         .dstPrimaries2XYZ        = toXYZ.mat(),
+         .needsSDRmod             = needsMod,
+         .sdrSaturation           = needsSDRmod && ctx.m_data.pMonitor->m_sdrSaturation > 0 ? ctx.m_data.pMonitor->m_sdrSaturation : 1.0f,
+-        .sdrBrightnessMultiplier = modifySDR && ctx.m_data.pMonitor->m_sdrBrightness > 0 ? ctx.m_data.pMonitor->m_sdrBrightness : 1.0f,
++        .sdrBrightnessMultiplier = !toCapture && modifySDR && ctx.m_data.pMonitor->m_sdrBrightness > 0 ? ctx.m_data.pMonitor->m_sdrBrightness : 1.0f,
+     };
+ 
+     ctx.m_cmSettingsCache.push_back({

@@ -25,6 +25,7 @@ hl.config({
   animations = { enabled = true },
   dwindle = { preserve_split = true, force_split = 2 },
   misc = {
+    screencopy_force_8b = false,
     vrr = 2,
     disable_hyprland_logo = true,
     disable_splash_rendering = true,

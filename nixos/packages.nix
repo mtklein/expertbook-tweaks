@@ -31,6 +31,20 @@
     installPhase = "install -Dm755 clock-bridge $out/bin/clock-bridge";
   };
 
+  shot = pkgs.stdenv.mkDerivation {
+    pname = "shot";
+    version = "1";
+    src = repo + "/capture";
+    nativeBuildInputs = with pkgs; [ pkg-config wayland-scanner ];
+    buildInputs = with pkgs; [ wayland zlib ];
+    buildPhase = ''
+      wayland-scanner client-header wlr-screencopy-unstable-v1.xml wlr-screencopy-unstable-v1-client-protocol.h
+      wayland-scanner private-code wlr-screencopy-unstable-v1.xml wlr-screencopy-unstable-v1-protocol.c
+      $CC -O2 -Wall -I. -o shot shot.c wlr-screencopy-unstable-v1-protocol.c $(pkg-config --cflags --libs wayland-client zlib)
+    '';
+    installPhase = "install -Dm755 shot $out/bin/shot";
+  };
+
   white-point-ctm = pkgs.stdenv.mkDerivation {
     pname = "white-point-ctm";
     version = "1";
