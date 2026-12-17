@@ -1,5 +1,4 @@
-local config = os.getenv("HYPR_CONFIG_ROOT") or (os.getenv("HOME") .. "/.config")
-package.path = config .. "/?.lua;" .. package.path
+package.path = os.getenv("HOME") .. "/.config/?.lua;" .. package.path
 
 local stale = {}
 for module in pairs(package.loaded) do
