@@ -90,7 +90,7 @@ Scope {
         anchors.horizontalCenter: parent.horizontalCenter
         width: row.width + 32
         height: 44
-        Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+        Behavior on width { Ease {} }
         color: Theme.panelBackground
         radius: Theme.radius
 
@@ -114,7 +114,7 @@ Scope {
             color: Theme.hover
             Rectangle {
               width: parent.width * Math.max(0, Math.min(100, window.value)) / 100
-              Behavior on width { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+              Behavior on width { Ease { duration: 90 } }
               height: parent.height
               radius: 2
               color: Theme.barText

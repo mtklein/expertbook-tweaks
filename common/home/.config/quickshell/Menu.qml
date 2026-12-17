@@ -125,7 +125,7 @@ PanelWindow {
     color: Theme.panelBackground
     radius: Theme.radius
     clip: true
-    Behavior on height { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+    Behavior on height { Ease { duration: 90 } }
 
     MouseArea {
       anchors.fill: parent

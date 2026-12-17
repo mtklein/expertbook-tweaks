@@ -51,9 +51,9 @@ PanelWindow {
     x: root.modal ? Math.max(root.gap, Math.min(root.width - width - root.gap, root.centre - width / 2)) : root.width - width
     y: root.modal ? Theme.barHeight + root.gap : 0
     width: root.panelWidth
-    Behavior on width { enabled: !root.modal; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+    Behavior on width { enabled: !root.modal; Ease {} }
     height: body.implicitHeight + 2 * Theme.pad
-    Behavior on height { enabled: !root.modal; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+    Behavior on height { enabled: !root.modal; Ease {} }
     clip: !root.modal
     color: Theme.panelBackground
     radius: Theme.radius

@@ -63,8 +63,8 @@ Scope {
       anchors.bottom: parent.bottom
       width: Math.min(parent.width, words.implicitWidth + 2 * Theme.pad + 22)
       height: window.height + 2 * Theme.pad
-      Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-      Behavior on height { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+      Behavior on width { Ease {} }
+      Behavior on height { Ease {} }
       radius: Theme.radius * 2
       color: Theme.panelBackground
       opacity: 0.94

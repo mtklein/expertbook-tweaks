@@ -42,7 +42,7 @@ PanelWindow {
     width: parent.width
     y: (parent.height - height) / 2
     height: column.height + 2 * 16
-    Behavior on height { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+    Behavior on height { Ease {} }
     color: Theme.panelBackground
     radius: Theme.radius
 

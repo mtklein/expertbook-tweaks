@@ -62,7 +62,7 @@ Variants {
       anchors.right: parent.right
       height: parent.height
       width: bar.rightWidth
-      Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+      Behavior on width { Ease {} }
       color: Theme.barBackground
       bottomLeftRadius: bar.corner
     }
@@ -72,7 +72,7 @@ Variants {
       anchors.horizontalCenter: parent.horizontalCenter
       height: parent.height
       width: attention.active && attention.item && attention.item.on ? Theme.slot + 16 : 0
-      Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+      Behavior on width { Ease {} }
       color: Theme.barBackground
       bottomLeftRadius: bar.corner
       bottomRightRadius: bar.corner

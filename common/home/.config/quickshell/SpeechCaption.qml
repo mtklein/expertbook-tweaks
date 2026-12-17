@@ -94,8 +94,8 @@ Scope {
       anchors.horizontalCenter: parent.horizontalCenter
       width: Math.min(parent.width, full.implicitWidth + 2 * Theme.pad)
       height: view.height + 2 * Theme.pad
-      Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-      Behavior on height { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+      Behavior on width { Ease {} }
+      Behavior on height { Ease {} }
       radius: Theme.radius * 2
       color: Theme.panelBackground
       opacity: 0.94
@@ -112,7 +112,7 @@ Scope {
         Text {
           id: full
           y: root.silent !== "" ? 0 : -Math.max(0, Math.min(implicitHeight - view.height, so_far.implicitHeight - 3 * view.line))
-          Behavior on y { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
+          Behavior on y { Ease { duration: 250 } }
           width: Math.min(implicitWidth, box.parent.width - 2 * Theme.pad)
           textFormat: Text.StyledText
           text: root.silent !== "" ? root.plain([root.silent]).replace(/\n/g, "<br>") : root.plain(root.words.slice(0, root.spoken)) + (root.spoken > 0 ? " " : "")

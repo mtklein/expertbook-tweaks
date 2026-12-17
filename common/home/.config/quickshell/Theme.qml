@@ -20,4 +20,5 @@ Singleton {
   readonly property int pad: 10
   readonly property int radius: 6
   readonly property int rowHeight: 28
+  readonly property int ease: 160
 }
