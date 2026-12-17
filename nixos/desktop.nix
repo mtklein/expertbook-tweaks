@@ -299,9 +299,7 @@ in
     ffmpegthumbnailer
     ours.shot
     wl-clipboard
-    wtype
     brightnessctl
-    pamixer
     pulseaudio
     alsa-utils
     socat
@@ -330,7 +328,6 @@ in
     mangohud
     udiskie
     xdg-terminal-exec
-    tzupdate
     whois
     usbutils
     pciutils
