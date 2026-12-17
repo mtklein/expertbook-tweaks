@@ -232,7 +232,7 @@ Item {
       readonly property var order: root.plugged && PowerProfiles.hasPerformanceProfile
         ? [PowerProfile.PowerSaver, PowerProfile.Balanced, PowerProfile.Performance] : [PowerProfile.PowerSaver, PowerProfile.Balanced]
       icon: "󱐋"
-      strong: PowerProfiles.profile === PowerProfile.Performance
+      status: PowerProfiles.profile === PowerProfile.Performance ? "on" : (PowerProfiles.profile === PowerProfile.PowerSaver ? "idle" : "off")
       note: PowerProfiles.profile === PowerProfile.PowerSaver ? names[0] : (PowerProfiles.profile === PowerProfile.Performance ? names[2] : names[1])
       onClicked: PowerProfiles.profile = order[(order.indexOf(PowerProfiles.profile) + 1) % order.length]
     }
