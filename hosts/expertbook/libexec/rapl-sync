@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Keep the MSR RAPL power limits (intel-rapl:0) equal to the firmware's MMIO
 # ones (intel-rapl-mmio:0), the way Windows' Intel/ASUS drivers do.
 #

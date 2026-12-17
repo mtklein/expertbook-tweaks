@@ -1,4 +1,4 @@
-#!/usr/bin/python3
+#!/usr/bin/env python3
 """Why is the screen this bright? Prints ambient-display's view of brightness:
 the room light, who owns the level, what the learned model suggests, and the
 evidence that shaped it near the current light level.
@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 STATE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "ambient-display.json"
-STATUS = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "ambient-display-status.json"
+STATUS = Path(os.environ["XDG_RUNTIME_DIR"]) / "ambient-display-status.json"
 
 
 def lux(x):

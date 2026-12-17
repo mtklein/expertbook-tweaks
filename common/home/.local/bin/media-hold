@@ -1,5 +1,5 @@
 #!/bin/sh
-state="${XDG_RUNTIME_DIR:-/tmp}/media-hold"
+state="$XDG_RUNTIME_DIR/media-hold"
 path=/org/mpris/MediaPlayer2
 player=org.mpris.MediaPlayer2.Player
 case "$1" in pause | resume) [ -n "${2:-}" ] || exit 2 ;; toggle) ;; *) echo "usage: media-hold pause|resume WHO | toggle" >&2; exit 2 ;; esac
@@ -34,8 +34,8 @@ if [ "$1" = toggle ]; then
 fi
 if [ "$1" = pause ]; then
   : >"$state/holders/$2"
-  busctl --user list --no-legend | awk '/^org\.mpris\.MediaPlayer2\./ { print $1 }' | while read -r name; do
-    if busctl --user get-property "$name" "$path" "$player" PlaybackStatus 2>/dev/null | grep -q Playing; then
+  players | while read -r name; do
+    if playing "$name"; then
       busctl --user call "$name" "$path" "$player" Pause >/dev/null 2>&1 && echo "$name" >>"$state/paused"
     fi
   done

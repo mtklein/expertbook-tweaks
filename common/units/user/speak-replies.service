@@ -1,5 +1,5 @@
 [Unit]
-Description=Voice for spoken replies (Piper), kept loaded: speak-replies say | hush
+Description=Voice for spoken replies (Piper), kept loaded
 PartOf=graphical-session.target
 After=graphical-session.target
 ConditionEnvironment=WAYLAND_DISPLAY

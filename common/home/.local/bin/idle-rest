@@ -1,5 +1,5 @@
 #!/bin/sh
-flag="${XDG_RUNTIME_DIR:-/tmp}/idle-rest"
+flag="$XDG_RUNTIME_DIR/idle-rest"
 case "${1:-}" in
   start)
     [ -e "$HOME/.local/state/stay-awake" ] && exit 0

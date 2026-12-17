@@ -6,7 +6,7 @@ ConditionEnvironment=WAYLAND_DISPLAY
 
 [Service]
 Environment=QS_NO_RELOAD_POPUP=1
-ExecStart=/usr/bin/qs
+ExecStart=/run/current-system/sw/bin/qs
 Restart=on-failure
 
 [Install]

@@ -260,7 +260,7 @@ end
 
 local function quiet_room()
   hl.exec_cmd("dictation-key hush")
-  hl.exec_cmd("speak-replies dictating")
+  hl.exec_cmd("speak-replies hush")
 end
 
 local SHIFTED = {

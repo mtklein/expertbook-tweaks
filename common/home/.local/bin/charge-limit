@@ -1,4 +1,4 @@
-#!/usr/bin/python3
+#!/usr/bin/env python3
 import glob
 import json
 import os
@@ -9,7 +9,7 @@ import time
 WAIT = 2 * 24 * 3600
 TICK = 60
 STATE = os.path.expanduser("~/.local/state/charge-limit.json")
-SHOWN = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "charge-limit")
+SHOWN = os.path.join(os.environ["XDG_RUNTIME_DIR"], "charge-limit")
 UPOWER = "org.freedesktop.UPower"
 
 
@@ -90,9 +90,9 @@ def tick(choose=None):
 
 def main():
     if len(sys.argv) > 1:
-        if sys.argv[1] not in ("full", "auto", "cycle", "status"):
-            sys.exit("usage: charge-limit [full|auto|cycle|status]")
-        tick(None if sys.argv[1] == "status" else sys.argv[1])
+        if sys.argv[1] not in ("full", "auto", "cycle"):
+            sys.exit("usage: charge-limit [full|auto|cycle]")
+        tick(sys.argv[1])
         print(read(SHOWN))
         return
     while True:

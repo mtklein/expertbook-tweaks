@@ -1,4 +1,4 @@
-#!/usr/bin/python3
+#!/usr/bin/env python3
 import json
 import math
 import os
@@ -16,7 +16,7 @@ STATE = STATE_DIR / "ambient-display.json"
 WHITE = STATE_DIR / "hdr-sdr-white"            # nits at 100%, from display.lua
 GAMMA = STATE_DIR / "hdr-brightness-gamma"     # the level curve's exponent, from display.lua
 LEVEL = STATE_DIR / "hdr-brightness"           # "<level 0..1>\n" plus "user <epoch>\n" while a person's choice holds it
-SOCKET = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "ambient-display.sock"
+SOCKET = Path(os.environ["XDG_RUNTIME_DIR"]) / "ambient-display.sock"
 MONITOR = "eDP-1"
 
 TICK = 1.0               # control loop period while nothing is moving (s)
@@ -27,8 +27,8 @@ SAMPLE = 1.0             # seconds between sensor cycles; every reading wakes th
 SCREEN_RECHECK = 60.0    # seconds between looks at the panel when Hyprland has announced no change
 
 # Brightness
-STATUS = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "ambient-display-status.json"
-TV_MODE = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "tv-mode/active"  # from tv-mode
+STATUS = Path(os.environ["XDG_RUNTIME_DIR"]) / "ambient-display-status.json"
+TV_MODE = Path(os.environ["XDG_RUNTIME_DIR"]) / "tv-mode/active"  # from tv-mode
 DEFAULT_POINTS = [(0, 40), (5, 60), (30, 90), (120, 130), (400, 200), (1500, 300)]
 TAU_UP = 7.5             # lux smoothing when the room brightens (s)
 TAU_DOWN = 30.0          # ... when it darkens
@@ -240,7 +240,7 @@ class Sensor(threading.Thread):
 # ---------------------------------------------------------------- hyprland
 
 def hypr_socket():
-    run = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+    run = os.environ["XDG_RUNTIME_DIR"]
     sig = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
     if sig:
         return f"{run}/hypr/{sig}/.socket.sock"

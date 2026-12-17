@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Re-sync the speaker amps after a SoundWire bus glitch.
 #
 # The CS35L56 woofer amps sit on SoundWire link 2. A sporadic bus clash or

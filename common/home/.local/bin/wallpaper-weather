@@ -1,5 +1,5 @@
 #!/bin/sh
-file=${XDG_RUNTIME_DIR:-/tmp}/wallpaper-weather
+file=$XDG_RUNTIME_DIR/wallpaper-weather
 case $#:${1:-} in
   1:clear) set -- 0 ;;
   1:streaks) set -- 45 ;;

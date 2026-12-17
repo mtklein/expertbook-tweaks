@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 set -u
 STATE=$HOME/.local/state/offline-console
 MODEL=$HOME/local-model/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf

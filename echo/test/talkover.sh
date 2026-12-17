@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 cd "$(dirname "$0")"
 S=alsa_output.usb-Apple_Inc._Studio_Display_XDR_00008150-001C25DC36C0401C-02.analog-stereo
 P=alsa_output.pci-0000_00_1f.3-platform-sof_sdw.HiFi__Speaker__sink

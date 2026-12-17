@@ -1,4 +1,4 @@
-#!/usr/bin/python3
+#!/usr/bin/env python3
 import json
 import os
 import shlex
@@ -8,7 +8,7 @@ import sys
 
 SOCKET = "/run/root-grant.sock"
 HELPER = os.path.realpath("/etc/expertbook/libexec/root-grant")
-STATUS = os.path.join(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"), "root-grant")
+STATUS = os.path.join(os.environ["XDG_RUNTIME_DIR"], "root-grant")
 REQUEST = STATUS + "-request"
 
 

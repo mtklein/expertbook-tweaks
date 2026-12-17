@@ -1,12 +1,12 @@
 #!/bin/sh
-old=${BOOTED_SYSTEM:-/run/booted-system}
-new=${CURRENT_SYSTEM:-/run/current-system}
+old=/run/booted-system
+new=/run/current-system
 differs() { [ "$(readlink -f "$old/$1")" != "$(readlink -f "$new/$1")" ]; }
 version() { basename "$(echo "$1"/kernel-modules/lib/modules/*)"; }
 same_files() {
   images=$(readlink -f "$old/$1" "$new/$1")
-  known=${XDG_RUNTIME_DIR:-/tmp}/reboot-needed.$(echo "$images" | sha256sum | cut -c1-32)
-  [ -e "$known" ] || { /usr/bin/python3 - $images >"$known.new" <<'EOF' && mv "$known.new" "$known"; }
+  known=$XDG_RUNTIME_DIR/reboot-needed.$(echo "$images" | sha256sum | cut -c1-32)
+  [ -e "$known" ] || { python3 - $images >"$known.new" <<'EOF' && mv "$known.new" "$known"; }
 import hashlib, re, sys
 from compression import zstd
 
@@ -43,13 +43,10 @@ EOF
 }
 because() { echo "$1"; exit 0; }
 
-if [ -e "$old" ] && [ -e "$new" ]; then
-  was=$(version "$old") now=$(version "$new")
-  [ "$was" = "$now" ] || because "kernel $now is installed, $was is running"
-  differs kernel && because "kernel $now was rebuilt"
-  differs kernel-modules && because "kernel drivers changed"
-  cmp -s "$old/kernel-params" "$new/kernel-params" || because "kernel options changed"
-  differs initrd && ! same_files initrd && because "the startup image changed"
-  exit 1
-fi
+was=$(version "$old") now=$(version "$new")
+[ "$was" = "$now" ] || because "kernel $now is installed, $was is running"
+differs kernel && because "kernel $now was rebuilt"
+differs kernel-modules && because "kernel drivers changed"
+cmp -s "$old/kernel-params" "$new/kernel-params" || because "kernel options changed"
+differs initrd && ! same_files initrd && because "the startup image changed"
 exit 1

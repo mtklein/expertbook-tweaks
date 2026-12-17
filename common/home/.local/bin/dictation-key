@@ -1,8 +1,8 @@
 #!/bin/sh
-hushed="${XDG_RUNTIME_DIR:-/tmp}/dictation-hushed"
+hushed="$XDG_RUNTIME_DIR/dictation-hushed"
 recording() {
   state=
-  read -r state 2>/dev/null <"${XDG_RUNTIME_DIR:-/tmp}/listen-caption"
+  read -r state 2>/dev/null <"$XDG_RUNTIME_DIR/listen-caption"
   [ -n "$state" ] && [ "$state" != open ]
 }
 hush() {

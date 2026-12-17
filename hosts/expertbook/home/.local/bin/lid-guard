@@ -1,4 +1,4 @@
-#!/usr/bin/python3
+#!/usr/bin/env python3
 import glob
 import json
 import os
@@ -9,7 +9,7 @@ import subprocess
 import sys
 import time
 
-FLAG = os.path.join(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"), "lid-stays-awake")
+FLAG = os.path.join(os.environ["XDG_RUNTIME_DIR"], "lid-stays-awake")
 EXTERNAL_BUSES = {"0003", "0005"}
 LETTERS = (16, 17, 18, 30, 31, 44, 57, 28)
 GAMEPAD = 0x130
@@ -47,7 +47,7 @@ def controls():
 
 def hypr(command):
     signature = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE", "")
-    path = os.path.join(os.environ.get("XDG_RUNTIME_DIR", ""), "hypr", signature, ".socket.sock")
+    path = os.path.join(os.environ["XDG_RUNTIME_DIR"], "hypr", signature, ".socket.sock")
     try:
         with socket.socket(socket.AF_UNIX) as s:
             s.settimeout(3)

@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 args=("$@")
 no_osd=0
 monitor=-
@@ -38,7 +38,7 @@ if [[ $monitor == - && $step =~ ^(\+?)([0-9]+)%(-?)$ && -n ${BASH_REMATCH[1]}${B
   fi
 fi
 
-reply=$(socat -t 2 - "UNIX-CONNECT:${XDG_RUNTIME_DIR:-/run/user/$UID}/ambient-display.sock" <<<"brightness $monitor $step" 2>/dev/null)
+reply=$(socat -t 2 - "UNIX-CONNECT:$XDG_RUNTIME_DIR/ambient-display.sock" <<<"brightness $monitor $step" 2>/dev/null)
 case $reply in
   "ok "*) percent=${reply#ok } ;;
   elsewhere) elsewhere ;;

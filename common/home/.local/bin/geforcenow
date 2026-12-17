@@ -10,7 +10,6 @@ name=$(printf %s "$screen" | cut -f1)
 key=$(printf %s "$screen" | cut -f5)
 "$dir/edid" "$edid" "${name:-eDP-1}" 2>/dev/null || edid=
 [ -z "$key" ] || "$dir/profile" load "$key" $(printf %s "$screen" | cut -f2-4)
-flatpak update --user --noninteractive -y com.nvidia.geforcenow >/dev/null 2>&1
 sdl=$dir/sdl/lib/libSDL2-2.0.so.0
 if [ "${GFN_PIXELS:-1}" != 0 ] && [ -e "$sdl" ]; then
   ln -f "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR/gfn-wayland"

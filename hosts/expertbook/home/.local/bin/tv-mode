@@ -1,4 +1,4 @@
-#!/usr/bin/python3
+#!/usr/bin/env python3
 """Usage:
   tv-mode watch                the daemon (tv-mode.service)
   tv-mode status               what it sees and whether TV mode is on
@@ -17,7 +17,7 @@ import sys
 import time
 from pathlib import Path
 
-RUN = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "tv-mode"
+RUN = Path(os.environ["XDG_RUNTIME_DIR"]) / "tv-mode"
 TV_RULE = RUN / "tv"            # "<connector> <mode>": tv-mode.lua applies it
 ACTIVE = RUN / "active"         # JSON: what TV mode changed, to put back
 SUPPRESS = RUN / "suppressed"   # `tv-mode off` while docked; cleared on undock
@@ -424,7 +424,7 @@ def events():
     sig = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
     if not sig:
         return None
-    path = Path(os.environ.get("XDG_RUNTIME_DIR", "")) / "hypr" / sig / ".socket2.sock"
+    path = Path(os.environ["XDG_RUNTIME_DIR"]) / "hypr" / sig / ".socket2.sock"
     try:
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         s.connect(str(path))

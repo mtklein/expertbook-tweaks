@@ -230,7 +230,7 @@
     }))
     (chromium.override {
       commandLineArgs = lib.filter (l: l != "" && !(lib.hasPrefix "#" l))
-        (lib.splitString "\n" (builtins.readFile (repo + "/common/home/.config/chromium-flags.conf")));
+        (lib.splitString "\n" (builtins.readFile (./chromium-flags.conf)));
     })
     mpv
     imv

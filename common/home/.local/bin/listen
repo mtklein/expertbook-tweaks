@@ -14,7 +14,7 @@ import threading
 import time
 from pathlib import Path
 
-RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp"))
+RUNTIME = Path(os.environ["XDG_RUNTIME_DIR"])
 SOCKET = Path(os.environ.get("LISTEN_SOCKET", RUNTIME / "listen.sock"))
 FROM_SINK = os.environ.get("LISTEN_FROM_SINK")
 MODELS = Path("/etc/expertbook/listen-models")
@@ -417,9 +417,9 @@ class Listener:
 
         self.np = numpy
         self.model = NpuModel() if ON_NPU.exists() else ProcessorModel()
-        self.turn = TurnModel() if TURN.exists() else None
-        self.speaker = SpeakerModel() if SPEAKER.exists() else None
-        self.room = RoomModel() if TAGS.exists() else None
+        self.turn = TurnModel()
+        self.speaker = SpeakerModel()
+        self.room = RoomModel()
         self.room_windows = collections.deque(maxlen=ROOM_WINDOWS)
         self.room_clean = 0
         self.room_judged = 0
@@ -540,12 +540,11 @@ class Listener:
                 if len(raw) < CHUNK * BYTES:
                     raise RuntimeError("recorder ended")
                 recent.append(raw)
-                if self.room:
-                    heard_lately.append(raw)
-                    since_judged += 1
-                    if since_judged >= ROOM_EVERY * RATE / CHUNK:
-                        since_judged = 0
-                        self.judge_room(heard_lately)
+                heard_lately.append(raw)
+                since_judged += 1
+                if since_judged >= ROOM_EVERY * RATE / CHUNK:
+                    since_judged = 0
+                    self.judge_room(heard_lately)
                 vad.accept_waveform(self.samples(raw))
                 while not vad.empty():
                     vad.pop()
@@ -604,7 +603,7 @@ class Listener:
             recorder.wait()
 
     def is_owner(self, phrase):
-        if not self.speaker or not VOICEPRINT.exists():
+        if not VOICEPRINT.exists():
             return False
         match = self.speaker.match(self.samples(b"".join(phrase)))
         self.note_voice("go-on word", self.both(b"".join(phrase)))
@@ -618,7 +617,7 @@ class Listener:
         return self.np.frombuffer(raw, self.np.int16).astype(self.np.float32).reshape(-1, 2) / 32768
 
     def note_voice(self, kind, both, **more):
-        if not self.speaker or len(both) < RATE // 5:
+        if len(both) < RATE // 5:
             return
         more.update(aloud=speaking_aloud(), noisy=self.noisy, room=round(self.room_windows[-1][2], 2) if self.room_windows else None)
         threading.Thread(target=self.write_voice, args=(time.time(), kind, both, more), daemon=True).start()
@@ -814,7 +813,7 @@ class Listener:
                     if not speaking.is_set():
                         session.voice_from = max(0, len(pieces) * CHUNK - int(BEFORE_SPEECH * RATE))
                         speaking.set()
-                elif self.turn and heard and not session.hold and not already and now - judged >= JUDGE_EVERY:
+                elif heard and not session.hold and not already and now - judged >= JUDGE_EVERY:
                     judged = now
                     finished = self.turn.finished(self.np.concatenate(pieces[-TurnModel.SAMPLES // CHUNK:]))
                 if session.woken and not said:
@@ -843,11 +842,11 @@ class Listener:
         text = " ".join(said) if session.send else ""
         if session.reply and GUESS.fullmatch(text):
             voice = self.seconds_of_voice(self.np.concatenate(pieces))
-            match = self.speaker.match(self.np.concatenate(voices)) if self.speaker and voices and VOICEPRINT.exists() else 1.0
+            match = self.speaker.match(self.np.concatenate(voices)) if voices and VOICEPRINT.exists() else 1.0
             log(f"{text!r} alone, with {voice:.2f} s of voice, voice match {match:.2f}")
             if voice < LEAST_VOICE or match < LEAST_MATCH or FILLER.fullmatch(text):
                 text = ""
-        if text and not session.hold and not session.pieces and self.speaker and voices and VOICEPRINT.exists():
+        if text and not session.hold and not session.pieces and voices and VOICEPRINT.exists():
             match = self.speaker.match(self.np.concatenate(voices))
             if match < LEAST_MATCH_TO_SEND:
                 log(f"not sent, voice match {match:.2f}: {text!r}")
@@ -860,14 +859,13 @@ class Listener:
             log(f"{session.pieces} pieces went out early, the last one {time.time() - session.typed_at:.1f} s before the end")
             text = " ".join(text.split()[session.sent:]) or NOTHING_LEFT if text else TAKEN_BACK
         self.deliver(text, session.visible, session)
-        if self.speaker and voices and VOICEPRINT.exists():
-            threading.Thread(target=self.note_speaker, args=(session, voices, text), daemon=True).start()
+        if voices and VOICEPRINT.exists():
             how = "key" if session.hold else "reply" if session.reply else "go-on" if session.opener is GO_ON else "name"
+            threading.Thread(target=self.note_speaker, args=(how, voices, text), daemon=True).start()
             self.note_voice(how, self.np.concatenate([piece for a, b in spans for piece in stereo[a:b]]), phrases=len(spans), sent=bool(text))
 
-    def note_speaker(self, session, voices, text):
+    def note_speaker(self, how, voices, text):
         audio = self.np.concatenate(voices)
-        how = "key" if session.hold else "reply" if session.reply else "name"
         log(f"voice match {self.speaker.match(audio):.2f} over {len(audio) / RATE:.1f} s, "
             f"first phrase {self.speaker.match(voices[0]):.2f} over {len(voices[0]) / RATE:.1f} s, by {how}: {text[:40]!r}")
 
@@ -879,7 +877,7 @@ class Listener:
         subprocess.run(["hyprctl", "eval", f"listen_done({sent}, {shown})"], capture_output=True)
 
 
-USAGE = "usage: listen serve | start [hold] [hidden] | show | send | cancel | wake-word | open | close | room"
+USAGE = "usage: listen serve | start [hold] [hidden] | show | send | cancel | wake-word | open | close | room | voiceprint | own-voices RAW... | compile"
 
 
 def serve():

@@ -4,7 +4,7 @@ PartOf=graphical-session.target
 After=graphical-session.target
 
 [Service]
-ExecStart=/usr/bin/python3 %h/.local/bin/fn-keys
+ExecStart=%h/.local/bin/fn-keys
 Restart=on-failure
 RestartSec=5
 

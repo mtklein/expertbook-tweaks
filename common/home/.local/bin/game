@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 (( $# > 0 )) || { echo "usage: game command..." >&2; exit 1; }
 export SDL_VIDEODRIVER="${SDL_VIDEODRIVER:-wayland,x11}"
 export MANGOHUD_CONFIG="${MANGOHUD_CONFIG:-read_cfg,no_display}"

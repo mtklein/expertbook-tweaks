@@ -1,4 +1,4 @@
-#!/usr/bin/python3
+#!/usr/bin/env python3
 import difflib
 import fcntl
 import json
@@ -13,8 +13,8 @@ from collections import deque
 from pathlib import Path
 
 HOME = Path.home()
-RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp"))
-SOCKET = Path(os.environ.get("SPEAK_REPLIES_SOCKET", RUNTIME / "speak-replies.sock"))
+RUNTIME = Path(os.environ["XDG_RUNTIME_DIR"])
+SOCKET = RUNTIME / "speak-replies.sock"
 DICTATED = RUNTIME / "speak-replies.dictated"
 SPOKEN = RUNTIME / "speak-replies.spoken"
 VOICE = HOME / "piper/voices/en_GB-semaine-medium.onnx"
@@ -457,9 +457,7 @@ def serve():
             verb, _, body = conn.makefile().read().partition("\n")
             if verb == "unspoken":
                 conn.sendall(speaker.take_unspoken().encode())
-        if verb == "say":
-            speaker.add(Reader().segments(body), Message(None))
-        elif verb == "part":
+        if verb == "part":
             speaker.part(json.loads(body))
         elif verb == "hush":
             speaker.hush()
@@ -472,9 +470,6 @@ def main():
     if command == "serve":
         serve()
     elif command == "hush":
-        tell("hush")
-    elif command == "dictating":
-        media("pause", "dictation")
         tell("hush")
     elif command == "context":
         told = event()
@@ -514,10 +509,8 @@ def main():
     elif command == "turn-end":
         if SPOKEN.exists() and SPOKEN.read_text() == str(event().get("session_id") or ""):
             tell("turn-end")
-    elif command == "say" and len(sys.argv) > 2:
-        tell("say", " ".join(sys.argv[2:]))
     else:
-        sys.exit("usage: speak-replies serve | hush | dictating | context | display | turn-end | say TEXT")
+        sys.exit("usage: speak-replies serve | hush | context | display | turn-end")
 
 
 if __name__ == "__main__":

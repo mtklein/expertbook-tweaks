@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 set -uo pipefail
 repo=$HOME/expertbook-tweaks
 attention=()
@@ -16,7 +16,7 @@ if [[ ${1:-} != --check ]]; then
   say "Changed"
   nix store diff-closures "$before" /run/current-system
 fi
-[[ $(systemctl show -P Result nixos-upgrade.service) == success ]] || note "the last update failed, so the system is unchanged: journalctl -u nixos-upgrade"
+[[ $(systemctl show -P Result nixos-upgrade.service) == success ]] || note "the last update failed: journalctl -u nixos-upgrade"
 reason=$(reboot-needed) && note "$reason: reboot"
 systemctl list-timers --no-pager nixos-upgrade.timer
 

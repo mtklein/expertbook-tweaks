@@ -1,4 +1,4 @@
-#!/usr/bin/python3
+#!/usr/bin/env python3
 import hashlib
 import json
 import os
@@ -163,7 +163,7 @@ def main():
     elif args == ["run", "echo"]:
         compressor(False)
         os.environ["SPA_PLUGIN_DIR"] = "/etc/expertbook/spa-0.2"
-        os.execv("/usr/bin/pipewire", ["pipewire", "-c", "mic-echo.conf"])
+        os.execvp("pipewire", ["pipewire", "-c", "mic-echo.conf"])
     elif len(args) == 2 and args[0] == "use":
         use(args[1])
     elif args == ["wire"]:

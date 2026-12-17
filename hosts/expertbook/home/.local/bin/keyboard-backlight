@@ -1,8 +1,8 @@
-#!/bin/bash
+#!/usr/bin/env bash
 device=asus::kbd_backlight
 max=$(brightnessctl -d "$device" max)
 level=$(brightnessctl -d "$device" get)
-held="${XDG_RUNTIME_DIR:-/tmp}/keyboard-backlight-rest"
+held="$XDG_RUNTIME_DIR/keyboard-backlight-rest"
 case "${1:-cycle}" in
   rest)
     [ "$(cat "$HOME/.local/state/keyboard-light" 2>/dev/null)" = 1 ] || exit 0

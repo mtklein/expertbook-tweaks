@@ -290,7 +290,6 @@ int main(int argc, char **argv) {
         sunlight[b] = solar[b];
         glow_light[b] = 0.5 * (0.4 * exp(-0.5 * pow((w - 452) / 11.0, 2)) + exp(-0.5 * pow((w - 590) / 60.0, 2)))
                       + 0.5 * (exp(-0.5 * pow((w - 597) / 12.0, 2)) + 0.4 * exp(-0.5 * pow((w - 569) / 6.0, 2)) + 0.15 * exp(-0.5 * pow((w - 498) / 5.0, 2)));
-        medium(b, 0, &f, &o, &most[b]);
         most[b] = rayleigh[b] + aerosol[b] / haze_height / keep + ozone[b] / 13 + 1e-9;
     }
     build();
