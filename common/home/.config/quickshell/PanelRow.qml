@@ -39,8 +39,9 @@ Rectangle {
 
   Loader {
     sourceComponent: root.aside
+    visible: item !== null && labelText.x + labelText.contentWidth + 10 + item.width + 6 <= noteText.x
     anchors.left: labelText.left
-    anchors.leftMargin: labelText.contentWidth + 12
+    anchors.leftMargin: labelText.contentWidth + 10
     anchors.verticalCenter: parent.verticalCenter
   }
 

@@ -21,7 +21,7 @@ Item {
     var minutes = Math.round(seconds / 60)
     var hours = Math.floor(minutes / 60)
     minutes -= hours * 60
-    return hours > 0 ? hours + " h " + (minutes < 10 ? "0" : "") + minutes + " min" : minutes + " min"
+    return hours > 0 ? hours + "h " + (minutes < 10 ? "0" : "") + minutes + "m" : minutes + "m"
   }
 
   function batteryGlyph() {
@@ -65,7 +65,7 @@ Item {
   }
 
   Timer {
-    interval: 2000
+    interval: root.meter && root.cpuWatts < 0 ? 600 : 2000
     running: root.open
     repeat: true
     triggeredOnStart: true
@@ -201,16 +201,13 @@ Item {
       icon: root.batteryGlyph()
       label: Math.round(root.level * 100) + "%" + (root.rate >= 0.05 && root.charging ? "   " + root.rate.toFixed(1) + " W in" : "")
       readonly property real seconds: root.battery ? (root.charging ? root.battery.timeToFull : root.battery.timeToEmpty) : 0
-      note: seconds > 0 && (root.charging || root.discharging) ? root.duration(seconds) + (root.charging ? " until full" : " left") : (root.charging ? "charging" : (root.discharging ? "on battery" : (root.charge[0] === "limited" ? "holding at 80%" : "plugged in")))
-    }
-    PanelRow {
-      clickable: false
-      visible: root.cpuWatts >= 0
+      note: seconds > 0 && (root.charging || root.discharging) ? root.duration(seconds) : (root.charging ? "charging" : (root.discharging ? "on battery" : (root.charge[0] === "limited" ? "holding at 80%" : "plugged in")))
       aside: Row {
-        spacing: 6
-        BarText { text: "󰍛 " + root.cpuWatts.toFixed(1) + " W"; color: Theme.dimText; font.pixelSize: 11 }
-        BarText { text: "–"; color: Qt.rgba(0.56, 0.56, 0.58, 0.45); font.pixelSize: 11 }
-        BarText { text: "󰢮 " + root.gpuWatts.toFixed(1) + " W"; color: Theme.dimText; font.pixelSize: 11 }
+        spacing: 8
+        opacity: root.cpuWatts >= 0 ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 150 } }
+        BarText { text: "󰍛 " + Math.max(0, root.cpuWatts).toFixed(1) + " W"; color: Theme.dimText; font.pixelSize: 11 }
+        BarText { text: "󰢮 " + Math.max(0, root.gpuWatts).toFixed(1) + " W"; color: Theme.dimText; font.pixelSize: 11 }
       }
     }
     PanelRow {
