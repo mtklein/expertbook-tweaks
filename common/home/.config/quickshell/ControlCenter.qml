@@ -157,8 +157,9 @@ Item {
     anchors.fill: parent
     onClicked: mouse => {
       var at = mapToItem(weather, mouse.x, mouse.y)
-      if (weather.visible && at.x >= 0 && at.x < weather.width) Panels.toggle("weather", weather)
-      else Panels.toggle("control", root)
+      var x = mapToItem(null, mouse.x, 0).x
+      if (weather.visible && at.x >= 0 && at.x < weather.width) Panels.toggle("weather", weather, x)
+      else Panels.toggle("control", root, x)
     }
   }
 
