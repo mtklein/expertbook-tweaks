@@ -45,6 +45,10 @@ rm -f "$state/holders/$2"
 [ -z "$(ls "$state/holders")" ] || exit 0
 [ -e "$state/paused" ] || exit 0
 sort -u "$state/paused" | while read -r name; do
-  busctl --user call "$name" "$path" "$player" Play >/dev/null 2>&1
+  busctl --user call "$name" "$path" "$player" Play >/dev/null 2>&1 || continue
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    playing "$name" && break
+    sleep 0.05
+  done
 done
 rm -f "$state/paused"
