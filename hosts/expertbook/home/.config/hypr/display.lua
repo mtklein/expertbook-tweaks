@@ -322,20 +322,6 @@ local function lid_closed()
   return text:find("closed", 1, true) ~= nil
 end
 
-local lid_shut = lid_closed()
-
-hl.on("input.keyboard.key", function(code, _, pressed)
-  if not lid_shut then return end
-  if not lid_closed() then
-    lid_shut = false
-    return
-  end
-  local f = io.open(state .. "lid-closed-keys.log", "a")
-  if not f then return end
-  f:write(os.date("!%Y-%m-%dT%H:%M:%SZ"), " key code ", tostring(code), pressed == 1 and " down" or " up", "\n")
-  f:close()
-end)
-
 local function stays_awake()
   local f = io.open((os.getenv("XDG_RUNTIME_DIR") or "/tmp") .. "/lid-stays-awake")
   if f then f:close() end
@@ -343,7 +329,6 @@ local function stays_awake()
 end
 
 function edp_lid(closed)
-  lid_shut = closed or lid_closed()
   if closed then
     if not stays_awake() then return end
     if not edp_closed and beside.tied then beside.nits = math.max(2, math.min(beside.limit, laptop_nits())) end

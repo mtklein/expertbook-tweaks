@@ -15,7 +15,7 @@ Item {
   readonly property string flag: Quickshell.env("HOME") + "/.local/state/stay-awake"
   property bool awake: false
   property string reboot: ""
-  property var charge: ["full", "auto", "0"]
+  property var charge: ["full", "auto", "0", "100"]
 
   function duration(seconds) {
     var minutes = Math.round(seconds / 60)
@@ -201,7 +201,7 @@ Item {
       icon: root.batteryGlyph()
       label: Math.round(root.level * 100) + "%" + (root.rate >= 0.05 && root.charging ? "   " + root.rate.toFixed(1) + " W in" : "")
       readonly property real seconds: root.battery ? (root.charging ? root.battery.timeToFull : root.battery.timeToEmpty) : 0
-      note: seconds > 0 && (root.charging || root.discharging) ? root.duration(seconds) : (root.charging ? "charging" : (root.discharging ? "on battery" : (root.charge[0] === "limited" ? "holding at 80%" : "plugged in")))
+      note: seconds > 0 && (root.charging || root.discharging) ? root.duration(seconds) : (root.charging ? "charging" : (root.discharging ? "on battery" : (root.charge[0] === "limited" ? "holding at " + root.charge[3] + "%" : "plugged in")))
       aside: Row {
         spacing: 8
         opacity: root.cpuWatts >= 0 ? 1 : 0
@@ -211,12 +211,11 @@ Item {
       }
     }
     PanelRow {
-      readonly property bool held: root.charge[0] === "limited"
       visible: root.plugged
       icon: "󰂃"
       label: "Charge to"
       strong: root.charge[1] !== "auto"
-      note: root.charge[1] === "full" ? "100%" : (held ? "automatic (80%)" : "automatic (100%)")
+      note: root.charge[1] === "full" ? "100%" : "automatic (" + root.charge[3] + "%)"
       onClicked: Quickshell.execDetached(["charge-limit", "cycle"])
     }
     PanelRow {

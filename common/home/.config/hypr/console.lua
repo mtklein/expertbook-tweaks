@@ -4,24 +4,10 @@ local CONSOLE_APPS = { ["expertbook.console"] = true }
 local START_CONSOLE = "ghostty --class=expertbook.console -e console-claude"
 local AFTER_RELEASE_MS = 20
 local share = o.console_share
-local TILED = (function()
-  local f = io.open((os.getenv("HOME") or "") .. "/.local/state/console-tiled")
-  if f then f:close() end
-  return f ~= nil
-end)()
 local box = o.console_box
 
-local started_at = 0
-
 hl.on("hyprland.start", function()
-  started_at = os.time()
-  hl.exec_cmd(o.launch(START_CONSOLE), { workspace = (TILED and "special:shelf" or SPECIAL) .. " silent" })
-end)
-
-hl.on("workspace.created", function(ws)
-  if not TILED and ws and ws.name == SPECIAL and ws.is_empty and os.time() - started_at > 30 then
-    hl.exec_cmd(o.launch(START_CONSOLE), { workspace = SPECIAL .. " silent" })
-  end
+  hl.exec_cmd(o.launch(START_CONSOLE), { workspace = "special:shelf silent" })
 end)
 
 hl.config({ decoration = { dim_special = 0.6 } })
@@ -166,7 +152,7 @@ end
 
 local function console_shown()
   if pulled_down() then return true end
-  local w = TILED and find_console()
+  local w = find_console()
   if not w or not w.workspace or w.workspace.name == SPECIAL then return false end
   local on = hl.get_workspace(w.workspace.name)
   return on ~= nil and on.visible
@@ -198,7 +184,7 @@ local function pull_down_toggle()
 end
 
 local function toggle_console()
-  if not TILED or pulled_down() then return pull_down_toggle() end
+  if pulled_down() then return pull_down_toggle() end
   local w = find_console()
   if w and w.workspace and w.workspace.name == "special:shelf" then return hl.dispatch(hl.dsp.event("shelf return " .. w.address)) end
   if w and console_shown() then
@@ -242,13 +228,8 @@ end)
 hold_focus(pulled_down())
 
 local function console_window()
-  if TILED then
-    local w = find_console()
-    return w and "address:" .. w.address
-  end
-  for _, window in ipairs(hl.get_workspace_windows(SPECIAL)) do
-    if CONSOLE_APPS[window.class] then return "address:" .. window.address end
-  end
+  local w = find_console()
+  return w and "address:" .. w.address
 end
 
 local LISTEN = "echo %s | socat -t 2 - UNIX-CONNECT:\"$XDG_RUNTIME_DIR/listen.sock\" >/dev/null"

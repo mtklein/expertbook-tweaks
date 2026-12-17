@@ -59,6 +59,7 @@ in
   environment.systemPackages = with pkgs; [
     ours.udev-hid-bpf
     ours.clock-bridge
+    ours.fingerprint-storage
     ours.white-point-ctm
     gcc
     gnumake

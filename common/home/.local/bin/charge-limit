@@ -85,7 +85,7 @@ def tick(choose=None):
     os.makedirs(os.path.dirname(STATE), exist_ok=True)
     write(STATE, json.dumps(state))
     left = max(0, WAIT - waited) if mains and state.get("choice") is None and not wanted else 0
-    write(SHOWN, "%s %s %d\n" % ("limited" if limited(bat) else "full", state.get("choice") or "auto", left))
+    write(SHOWN, "%s %s %d %s\n" % ("limited" if limited(bat) else "full", state.get("choice") or "auto", left, read(bat + "/charge_control_end_threshold")))
 
 
 def main():

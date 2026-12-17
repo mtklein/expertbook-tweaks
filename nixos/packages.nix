@@ -97,6 +97,12 @@ rec {
     installPhase = "install -Dm644 0010-expertbook__touchpad-stray-taps.bpf.o $out/lib/firmware/hid/bpf/0010-expertbook__touchpad-stray-taps.bpf.o";
   };
 
+  fingerprint-storage = pkgs.runCommand "fingerprint-storage" { nativeBuildInputs = [ pkgs.makeWrapper ]; } ''
+    makeWrapper ${pkgs.python3.withPackages (p: [ p.pygobject3 ])}/bin/python3 $out/bin/fingerprint-storage \
+      --add-flags ${repo + "/hosts/expertbook/fingerprint-storage.py"} \
+      --set GI_TYPELIB_PATH ${pkgs.lib.makeSearchPath "lib/girepository-1.0" (with pkgs; [ libfprint glib.out gobject-introspection gusb.out json-glib ])}
+  '';
+
   fprintd-prompts = pkgs.runCommand "fprintd-prompts" { nativeBuildInputs = [ pkgs.gettext ]; } ''
     mkdir -p $out/share/locale/en/LC_MESSAGES
     msgfmt -o $out/share/locale/en/LC_MESSAGES/fprintd.mo ${repo + "/fingerprint-prompts.po"}
