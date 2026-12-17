@@ -65,6 +65,17 @@ UNFINISHED = set("the a an to on in at of and or but with for into from my your 
                  "next then should would could can will say be is are was were need want make add like because if when that".split())
 WAIT_FOR_REQUEST = 7.0
 REPLY_WITHIN = 8.0
+TAGS = MODELS / "audio-tagging"
+ROOM = RUNTIME / "listen-room"
+ROOM_WINDOW = 2.0
+ROOM_EVERY = 1.0
+ROOM_WINDOWS = 10
+ROOM_LEAST = 3
+OCCUPIED = 0.3
+NOISY = 0.5
+OCCUPYING = {"Speech", "Conversation", "Narration, monologue", "Speech synthesizer", "Singing", "Music", "Television", "Radio"}
+OURS = "Spoken replies"
+PLAYING = 1e-4
 FILLER = re.compile(r"\W*(?:(?:u+h+|u+m+|h*m+|mm+-?hmm+|ah|oh)\W*)*", re.I)
 
 
@@ -376,6 +387,22 @@ class SpeakerModel:
         return float(self.np.load(VOICEPRINT) @ self.print_of(audio))
 
 
+class RoomModel:
+    def __init__(self):
+        import sherpa_onnx
+
+        labels = TAGS / "class_labels_indices.csv"
+        self.tagger = sherpa_onnx.AudioTagging(sherpa_onnx.AudioTaggingConfig(
+            model=sherpa_onnx.AudioTaggingModelConfig(ced=str(TAGS / "model.int8.onnx"), num_threads=1),
+            labels=str(labels), top_k=len(labels.read_text().splitlines()) - 1))
+
+    def occupied(self, audio):
+        stream = self.tagger.create_stream()
+        stream.accept_waveform(RATE, audio)
+        found = [(event.prob, event.name) for event in self.tagger.compute(stream) if event.name in OCCUPYING]
+        return max(found, default=(0.0, ""))
+
+
 class Listener:
     def __init__(self):
         import numpy
@@ -385,6 +412,11 @@ class Listener:
         self.model = NpuModel() if ON_NPU.exists() else ProcessorModel()
         self.turn = TurnModel() if TURN.exists() else None
         self.speaker = SpeakerModel() if SPEAKER.exists() else None
+        self.room = RoomModel() if TAGS.exists() else None
+        self.room_windows = collections.deque(maxlen=ROOM_WINDOWS)
+        self.room_clean = 0
+        self.noisy = False
+        ROOM.unlink(missing_ok=True)
         self.sherpa = sherpa_onnx
         self.vad_config = self.detector(0.5)
         self.waiting_vad_config = self.detector(SURE_OF_SPEECH)
@@ -413,7 +445,63 @@ class Listener:
             on = False
         return on and not LOCKED.exists() and self.session is None
 
+    def forget_room(self):
+        self.room_windows.clear()
+        self.room_clean = 0
+        self.noisy = False
+        ROOM.unlink(missing_ok=True)
+
+    def judge_room(self, heard):
+        if speaking_aloud():
+            self.room_clean = 0
+            return
+        self.room_clean += 1
+        if self.room_clean < 1 + ROOM_WINDOW / ROOM_EVERY or len(heard) < heard.maxlen:
+            return
+        sure, what = self.room.occupied(self.samples(b"".join(heard)))
+        self.room_windows.append((sure >= OCCUPIED, what, sure))
+        if len(self.room_windows) < ROOM_LEAST:
+            return
+        occupied = [w for w in self.room_windows if w[0]]
+        noisy = len(occupied) >= NOISY * len(self.room_windows)
+        if noisy != self.noisy:
+            self.noisy = noisy
+            log(f"room {'noisy' if noisy else 'quiet'}: {len(occupied)} of {len(self.room_windows)} windows occupied",
+                ", ".join(f"{w[1]} {w[2]:.2f}" for w in occupied[-3:]))
+            fresh = ROOM.with_suffix(".new")
+            fresh.write_text("noisy\n" if noisy else "quiet\n")
+            fresh.replace(ROOM)
+
+    def playing(self):
+        try:
+            nodes = [n.get("info", {}) for n in json.loads(subprocess.run(["pw-dump"], capture_output=True, timeout=2).stdout)
+                     if n.get("type") == "PipeWire:Interface:Node"]
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return False
+        running = [(n.get("props", {}).get("media.class"), n.get("props", {})) for n in nodes if n.get("state") == "running"]
+        if not any(kind == "Stream/Output/Audio" and props.get("application.name") != OURS for kind, props in running):
+            return False
+        for kind, props in running:
+            if kind != "Audio/Sink":
+                continue
+            recorder = subprocess.Popen(
+                ["pw-record", "--raw", "--target", props.get("node.name", ""), "-P", "{ stream.capture.sink = true }",
+                 "--rate", str(RATE), "--channels", "1", "--format", "s16", "-"], stdout=subprocess.PIPE)
+            try:
+                audio = self.samples(recorder.stdout.read(int(0.3 * RATE) * 2))
+            finally:
+                recorder.terminate()
+                recorder.wait()
+            if len(audio) and float(self.np.sqrt((audio ** 2).mean())) >= PLAYING:
+                return True
+        return False
+
+    def room_now(self):
+        return "noisy" if self.noisy or self.playing() else "quiet"
+
     def open_for_reply(self):
+        if self.room_now() == "noisy":
+            return "not listening"
         with self.lock:
             if not self.wake_wanted():
                 return "not listening"
@@ -431,6 +519,8 @@ class Listener:
         while True:
             self.poked.clear()
             if not self.wake_wanted():
+                if self.session is None:
+                    self.forget_room()
                 self.poked.wait()
                 continue
             try:
@@ -444,6 +534,8 @@ class Listener:
         vad = self.sherpa.VoiceActivityDetector(self.waiting_vad_config, buffer_size_in_seconds=30)
         recent = collections.deque(maxlen=int(BEFORE_SPEECH * RATE / CHUNK))
         phrase, checked, reply, began = None, 0, False, 0
+        heard_lately = collections.deque(maxlen=int(ROOM_WINDOW * RATE / CHUNK))
+        since_judged, quiet = 0, True
         try:
             while True:
                 if self.poked.is_set():
@@ -454,6 +546,12 @@ class Listener:
                 if len(raw) < CHUNK * 2:
                     raise RuntimeError("recorder ended")
                 recent.append(raw)
+                if self.room:
+                    heard_lately.append(raw)
+                    since_judged += 1
+                    if since_judged >= ROOM_EVERY * RATE / CHUNK:
+                        since_judged = 0
+                        self.judge_room(heard_lately)
                 vad.accept_waveform(self.samples(raw))
                 while not vad.empty():
                     vad.pop()
@@ -465,18 +563,19 @@ class Listener:
                         continue
                     phrase, checked = list(recent), 0
                     began = time.time()
+                    quiet = not self.noisy
                 elif len(phrase) * CHUNK / RATE < NAME_WITHIN + BEFORE_SPEECH:
                     phrase.append(raw)
                 elif speaking:
                     continue
                 if speaking and (len(phrase) - checked) * CHUNK / RATE < NAME_EVERY:
                     continue
-                if checked < len(phrase):
+                if checked < len(phrase) and quiet:
                     checked = len(phrase)
                     heard = self.model.transcribe(self.samples(b"".join(phrase)))
                     reply = self.reply_until > 0 and began >= self.reply_from and not NAME.match(heard) and not FILLER.fullmatch(heard)
                     interrupts = not NAME.match(heard) and GO_ON.match(heard) and speaking_aloud() and self.is_owner(phrase)
-                    if reply or NAME.match(heard) or interrupts:
+                    if (reply or NAME.match(heard) or interrupts) and not self.playing():
                         with self.lock:
                             if self.session:
                                 return
@@ -486,6 +585,7 @@ class Listener:
                         threading.Thread(target=subprocess.run, args=(["hyprctl", "eval", "listen_woken()"],),
                                          kwargs={"capture_output": True}, daemon=True).start()
                         self.run(session, recorder, phrase)
+                        heard_lately.clear()
                         vad.reset()
                         recent.clear()
                         recent.extend(session.tail)
@@ -731,7 +831,7 @@ class Listener:
         subprocess.run(["hyprctl", "eval", f"listen_done({sent}, {shown})"], capture_output=True)
 
 
-USAGE = "usage: listen serve | start [hold] [hidden] | show | send | cancel | wake-word | open | close"
+USAGE = "usage: listen serve | start [hold] [hidden] | show | send | cancel | wake-word | open | close | room"
 
 
 def serve():
@@ -757,6 +857,8 @@ def serve():
                 answer = listener.open_for_reply()
             elif verb == "close":
                 answer = listener.close_for_reply()
+            elif verb == "room":
+                answer = listener.room_now()
             elif verb == "wake-word":
                 listener.poked.set()
                 answer = "checked"
@@ -775,7 +877,7 @@ if __name__ == "__main__":
         SpeakerModel().learn(sys.argv[2], sys.argv[3:])
     elif sys.argv[1:2] == ["compile"] and len(sys.argv) == 3:
         compile_for_npu(Path(sys.argv[2]))
-    elif sys.argv[1:2] in (["start"], ["show"], ["send"], ["cancel"], ["wake-word"], ["open"], ["close"]):
+    elif sys.argv[1:2] in (["start"], ["show"], ["send"], ["cancel"], ["wake-word"], ["open"], ["close"], ["room"]):
         tell(" ".join(sys.argv[1:]))
     else:
         print(USAGE, file=sys.stderr)

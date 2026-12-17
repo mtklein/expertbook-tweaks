@@ -114,6 +114,7 @@ in
     "expertbook/listen-models/silero_vad.onnx".source = ours.silero-vad;
     "expertbook/listen-models/smart-turn-v3.2-cpu.onnx".source = ours.smart-turn;
     "expertbook/listen-models/speaker.onnx".source = ours.speaker-model;
+    "expertbook/listen-models/audio-tagging".source = ours.audio-tagging;
     "expertbook/bin".source = "${pkgs.symlinkJoin {
       name = "expertbook-bin";
       paths = [ ours.deep-wallpaper ];

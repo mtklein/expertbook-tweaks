@@ -23,8 +23,8 @@ CAPTION = RUNTIME / "speech-caption"
 MAIN, QUOTE = 0, 1
 PACE = {MAIN: 0.87, QUOTE: 1.0}
 RATE = 22050
-HOLD_MEDIA = 2
-HOLD_MEDIA_FOR_REPLY = 9
+KEEP_CAPTION = 2
+KEEP_CAPTION_FOR_REPLY = 9
 LISTEN = RUNTIME / "listen.sock"
 REPLIES = HOME / ".local/state/listen-for-replies"
 
@@ -43,6 +43,11 @@ CONTEXT = (
     "the decision needed. No preamble, no praise or agreement, no apologies, no sincerity words (honest, frankly), "
     "no announcing what you are about to say, no restating the question, no recap of what was already said, "
     "no closing offer or question. If one sentence answers it, send one sentence."
+)
+
+NOT_SPOKEN = (
+    "The user dictated this message. Something else is playing or talking in the room, so the reply is not spoken: it is read on "
+    "screen as text. Words can be misheard."
 )
 
 STILL_TALKING = (
@@ -244,7 +249,6 @@ class Speaker:
         self.turn_over = True
         self.spoke = self.opened = False
         self.unspoken = []
-        media("resume", "speech")
         threading.Thread(target=self.run, daemon=True).start()
 
     def hush(self):
@@ -274,9 +278,7 @@ class Speaker:
 
     def release(self):
         CAPTION.unlink(missing_ok=True)
-        if self.holding:
-            self.holding = False
-            media("resume", "speech")
+        self.holding = False
 
     def part(self, told):
         key = told["message_id"]
@@ -342,15 +344,18 @@ class Speaker:
     def run(self):
         while True:
             with self.changed:
-                if not self.changed.wait_for(lambda: self.queue, timeout=(HOLD_MEDIA_FOR_REPLY if self.opened else HOLD_MEDIA) if self.holding else None):
+                if not self.changed.wait_for(lambda: self.queue, timeout=(KEEP_CAPTION_FOR_REPLY if self.opened else KEEP_CAPTION) if self.holding else None):
                     self.release()
                     continue
                 message, speaker, text, asked, word = self.queue.popleft()
                 mine = self.hushed
-                if not self.holding:
-                    self.holding = True
-                    media("pause", "speech")
                 fresh = self.player is None
+                if fresh and listener("room") == "noisy":
+                    message.muted = True
+                    self.queue = deque(p for p in self.queue if p[0] is not message)
+                    print("not spoken: the room is not quiet", file=sys.stderr, flush=True)
+                    continue
+                self.holding = True
                 if fresh:
                     self.opened = False
                     listener("close")
@@ -485,7 +490,10 @@ def main():
             unsure = WHOLE
         SPOKEN.unlink(missing_ok=True)
         tell("hush")
-        if dictated:
+        if dictated and listener("room") == "noisy":
+            print(json.dumps({"hookSpecificOutput": {
+                "hookEventName": "UserPromptSubmit", "additionalContext": NOT_SPOKEN + missed + unsure}}))
+        elif dictated:
             SPOKEN.write_text(mine)
             print(json.dumps({"hookSpecificOutput": {
                 "hookEventName": "UserPromptSubmit", "additionalContext": CONTEXT + missed + unsure}}))

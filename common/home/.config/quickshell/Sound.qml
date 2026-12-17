@@ -62,6 +62,17 @@ Singleton {
     onLoadFailed: root.wakeWord = false
   }
 
+  property bool roomNoisy: false
+
+  FileView {
+    path: Quickshell.env("XDG_RUNTIME_DIR") + "/listen-room"
+    printErrors: false
+    watchChanges: true
+    onFileChanged: reload()
+    onLoaded: root.roomNoisy = text().trim() === "noisy"
+    onLoadFailed: root.roomNoisy = false
+  }
+
   IpcHandler {
     target: "wakeword"
     function refresh(): void { wakeWordFile.reload(); repliesFile.reload() }
