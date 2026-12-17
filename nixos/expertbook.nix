@@ -133,7 +133,14 @@ in
   services.thermald.enable = true;
   systemd.services.fprintd.serviceConfig.TimeoutStopSec = 3;
   systemd.services.power-profiles-daemon.serviceConfig.ExecStart = [ "" "${config.services.power-profiles-daemon.package}/libexec/power-profiles-daemon --block-driver=platform_profile" ];
-  services.fprintd.enable = true;
+  services.fprintd = {
+    enable = true;
+    package = pkgs.fprintd.overrideAttrs (old: {
+      postInstall = (old.postInstall or "") + ''
+        install -Dm644 ${ours.fprintd-prompts}/share/locale/en/LC_MESSAGES/fprintd.mo $out/share/locale/en/LC_MESSAGES/fprintd.mo
+      '';
+    });
+  };
   security.pam.services = lib.genAttrs [ "sudo" "polkit-1" "login" ] (name: {
     rules.auth.lid-closed = {
       order = config.security.pam.services.${name}.rules.auth.fprintd.order - 1;
@@ -142,7 +149,6 @@ in
       args = [ "quiet" "${pkgs.bash}/bin/sh" "/usr/local/share/expertbook-tweaks/lid-closed" ];
     };
   });
-  environment.sessionVariables.TEXTDOMAINDIR = "${ours.fprintd-prompts}/share/locale";
 
   systemd.services.alsa-state = {
     description = "Save and restore the sound card's settings and mute light links";

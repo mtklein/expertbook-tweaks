@@ -50,6 +50,7 @@ GUESSES_UNTIL = 1.5
 LEAST_VOICE = 0.08
 LEAST_MATCH = 0.15
 LEAST_MATCH_TO_INTERRUPT = 0.08
+LEAST_MATCH_TO_SEND = 0.25
 SURE_OF_SPEECH = 0.7
 LEAD_OUT = 0.3
 GUESS = re.compile(r"(?:(?:yeah|yes|mm-?hmm|h*mm+|okay|ok|sure|wow|uh|um|oh|question|that's it)\W*)+", re.I)
@@ -795,6 +796,11 @@ class Listener:
             match = self.speaker.match(self.np.concatenate(voices)) if self.speaker and voices and VOICEPRINT.exists() else 1.0
             log(f"{text!r} alone, with {voice:.2f} s of voice, voice match {match:.2f}")
             if voice < LEAST_VOICE or match < LEAST_MATCH or FILLER.fullmatch(text):
+                text = ""
+        if text and not session.hold and not session.pieces and self.speaker and voices and VOICEPRINT.exists():
+            match = self.speaker.match(self.np.concatenate(voices))
+            if match < LEAST_MATCH_TO_SEND:
+                log(f"not sent, voice match {match:.2f}: {text!r}")
                 text = ""
         log(f"stopped by {reason} after {time.time() - began:.1f} s, text ready {time.time() - t:.3f} s later, judged {finished if finished is None else round(finished, 2)} finished: {text!r}")
         with self.lock:
