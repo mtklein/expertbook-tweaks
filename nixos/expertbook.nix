@@ -8,11 +8,6 @@ let
     options = [ "subvol=${name}" "compress=zstd:3" "ssd" "space_cache=v2" ];
   };
   kernelExtras = config.boot.kernelPackages.callPackage ./expertbook-kernel.nix { inherit repo asus; };
-  run = script: [ "" "${pkgs.bash}/bin/bash ${script}" ];
-  sleepHook = script: pkgs.writeShellScript (baseNameOf script) ''
-    export PATH=/run/wrappers/bin:/run/current-system/sw/bin
-    exec ${pkgs.bash}/bin/bash ${script} "$@"
-  '';
 in
 {
   networking.hostName = "ultra";
@@ -104,10 +99,6 @@ in
       name = "expertbook-spa";
       paths = [ "${pkgs.pipewire}/lib/spa-0.2" "${ours.aec-longtail}/lib/spa-0.2" ];
     };
-    "libinput/local-overrides.quirks".source = repo + "/hosts/expertbook/system/usr/local/share/expertbook-tweaks/touchpad-pressure.quirks";
-    "systemd/system-sleep/firmware-state".source = sleepHook (repo + "/hosts/expertbook/system/usr/lib/systemd/system-sleep/firmware-state");
-    "systemd/system-sleep/keyboard-wake".source = sleepHook (repo + "/hosts/expertbook/system/usr/lib/systemd/system-sleep/keyboard-wake");
-    "systemd/system-sleep/unmount-fuse".source = sleepHook (repo + "/common/system/usr/lib/systemd/system-sleep/unmount-fuse");
     "systemd/system-sleep/fprintd-resume".source = pkgs.writeShellScript "fprintd-resume" ''
       [ "$1" = post ] || exit 0
       ${pkgs.systemd}/bin/systemctl --no-block try-restart fprintd.service
@@ -146,7 +137,7 @@ in
       order = config.security.pam.services.${name}.rules.auth.fprintd.order - 1;
       control = "[success=1 default=ignore]";
       modulePath = "${pkgs.linux-pam}/lib/security/pam_exec.so";
-      args = [ "quiet" "${pkgs.bash}/bin/sh" "/usr/local/share/expertbook-tweaks/lid-closed" ];
+      args = [ "quiet" "${ours.libexec}/lid-closed" ];
     };
   });
 
@@ -163,24 +154,9 @@ in
       ExecStop = "-${pkgs.alsa-utils}/bin/alsactl store";
     };
   };
-  systemd.services.rapl-sync = {
-    overrideStrategy = "asDropin";
-    wantedBy = [ "multi-user.target" ];
-    path = with pkgs; [ coreutils gnugrep gawk ];
-    serviceConfig.ExecStart = run "/usr/local/bin/rapl-sync";
-  };
-  systemd.services.fn-keys-on = {
-    overrideStrategy = "asDropin";
-    wantedBy = [ "multi-user.target" ];
-    path = with pkgs; [ coreutils util-linux kmod ];
-    serviceConfig.ExecStart = run "/usr/local/share/expertbook-tweaks/fn-keys-on";
-  };
-  systemd.services.lightbar-off = {
-    overrideStrategy = "asDropin";
-    wantedBy = [ "multi-user.target" ];
-    path = with pkgs; [ coreutils util-linux kmod ];
-    serviceConfig.ExecStart = run "/usr/local/share/expertbook-tweaks/lightbar-off";
-  };
+  systemd.services.rapl-sync.path = with pkgs; [ coreutils gnugrep gawk ];
+  systemd.services.fn-keys-on.path = with pkgs; [ coreutils util-linux kmod ];
+  systemd.services.lightbar-off.path = with pkgs; [ coreutils util-linux kmod ];
   systemd.services.power-profile-bridge = {
     description = "Apply the power profile to every platform-profile handler";
     after = [ "power-profiles-daemon.service" ];

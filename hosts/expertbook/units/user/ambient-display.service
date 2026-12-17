@@ -1,0 +1,12 @@
+[Unit]
+Description=Ambient-light screen brightness and white point (learns from manual changes)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/python3 %h/.local/bin/ambient-display
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,14 @@
+#!/bin/sh
+[ "$1" = post ] || exit 0
+for led in /sys/class/leds/platform::mute /sys/class/leds/platform::micmute; do
+  [ -e "$led/trigger" ] || continue
+  trigger=$(sed -n 's/.*\[\(.*\)\].*/\1/p' "$led/trigger")
+  if [ "${trigger:-none}" = none ]; then
+    cat "$led/brightness" >"$led/brightness"
+    continue
+  fi
+  echo none >"$led/trigger"
+  echo "$trigger" >"$led/trigger"
+done
+/etc/expertbook/libexec/lightbar-off
+/etc/expertbook/libexec/fn-keys-on

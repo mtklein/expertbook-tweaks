@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 SOCKET = "/run/root-grant.sock"
-HELPER = "/usr/local/share/expertbook-tweaks/root-grant"
+HELPER = os.path.realpath("/etc/expertbook/libexec/root-grant")
 STATUS = os.path.join(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"), "root-grant")
 REQUEST = STATUS + "-request"
 
@@ -67,7 +67,7 @@ def main():
             json.dump({"why": why, "command": shlex.join(args)}, f)
         os.replace(REQUEST + ".new", REQUEST)
         try:
-            asked = subprocess.run(["pkexec", "/usr/bin/python3", HELPER, "start", str(os.getuid())], stdin=subprocess.DEVNULL)
+            asked = subprocess.run(["pkexec", HELPER, "start", str(os.getuid())], stdin=subprocess.DEVNULL)
         finally:
             os.unlink(REQUEST)
         if asked.returncode != 0:

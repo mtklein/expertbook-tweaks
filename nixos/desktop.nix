@@ -1,40 +1,8 @@
-{ config, lib, pkgs, repo, host, ours, ... }:
+{ config, lib, pkgs, repo, ours, ... }:
 
-let
-  skipEtc = [
-    "systemd/system/"
-    "systemd/user/"
-    "udev/"
-  ];
-  executable = [ "NetworkManager/dispatcher.d/" ];
-  filesUnder = dir:
-    lib.flatten (lib.mapAttrsToList
-      (name: type:
-        if type == "directory" then map (f: "${name}/${f}") (filesUnder (dir + "/${name}"))
-        else [ name ])
-      (builtins.readDir dir));
-  etcFrom = root:
-    let
-      dir = root + "/etc";
-      wanted = f: !(lib.any (s: lib.hasPrefix s f) skipEtc);
-    in
-    lib.optionalAttrs (builtins.pathExists dir) (lib.listToAttrs (map
-      (f: lib.nameValuePair f ({ source = dir + "/${f}"; }
-        // lib.optionalAttrs (lib.any (s: lib.hasPrefix s f) executable) { mode = "0755"; }))
-      (lib.filter wanted (filesUnder dir))));
-  localFrom = root:
-    let
-      dir = root + "/usr/local";
-    in
-    lib.optionals (builtins.pathExists dir)
-      (map (f: "L+ /usr/local/${f} - - - - ${dir + "/${f}"}") (filesUnder dir));
-  startedBy = target: names: lib.genAttrs names (_: {
-    overrideStrategy = "asDropin";
-    wantedBy = [ target ];
-    environment.PATH = lib.mkForce null;
-  });
-in
 {
+  imports = [ ./files.nix ];
+
   nix.settings = {
     experimental-features = [ "nix-command" "flakes" ];
     trusted-users = [ "root" "@wheel" ];
@@ -75,11 +43,6 @@ in
   };
   boot.loader.efi.canTouchEfiVariables = true;
   boot.loader.timeout = 2;
-  boot.plymouth = {
-    enable = true;
-    theme = "expertbook";
-    themePackages = [ ours.system-files ];
-  };
   boot.consoleLogLevel = 0;
   boot.kernelParams = [ "quiet" "splash" "loglevel=0" "rd.udev.log_level=0" "systemd.show_status=false" "vt.global_cursor_default=0" "zswap.enabled=0" ];
   boot.kernelModules = [ "uinput" ];
@@ -98,7 +61,7 @@ in
     openssh.authorizedKeys.keyFiles = [ ./authorized_keys ];
   };
 
-  environment.etc = etcFrom (repo + "/common/system") // etcFrom (repo + "/hosts/${host}/system") // {
+  environment.etc = {
     "expertbook/pam/password".text = ''
       auth required ${pkgs.linux-pam}/lib/security/pam_unix.so nullok
       account required ${pkgs.linux-pam}/lib/security/pam_unix.so
@@ -132,15 +95,7 @@ in
     }}/bin";
   };
   systemd.user.settings.Manager.DefaultTimeoutStopSec = "15s";
-  systemd.packages = [ ours.system-files ours.user-units ];
-  services.udev.packages = [ ours.system-files ];
-  systemd.user.services = startedBy "graphical-session.target" [ "shell" "deep-wallpaper" "listen" "speak-replies" "screen-audio" ]
-    // startedBy "default.target" [ "charge-limit" ]
-    // {
-    bt-agent = {
-      overrideStrategy = "asDropin";
-      wantedBy = [ "default.target" ];
-    };
+  systemd.user.services = {
     hypridle.environment.PATH = lib.mkForce null;
     flatpak-update = {
       description = "Update Flatpak apps";
@@ -154,20 +109,6 @@ in
       };
     };
   };
-  systemd.user.timers.sun-times = {
-    overrideStrategy = "asDropin";
-    wantedBy = [ "timers.target" ];
-  };
-  systemd.user.paths.steam-busy = {
-    overrideStrategy = "asDropin";
-    wantedBy = [ "default.target" ];
-  };
-  systemd.tmpfiles.rules = [
-    "d /usr/local 0755 root root -"
-    "d /usr/local/bin 0755 root root -"
-    "d /usr/local/share 0755 root root -"
-    "d /usr/local/share/expertbook-tweaks 0755 root root -"
-  ] ++ localFrom (repo + "/common/system") ++ localFrom (repo + "/hosts/${host}/system");
 
   services.envfs = {
     enable = true;
@@ -280,7 +221,6 @@ in
 
   environment.systemPackages = with pkgs; [
     ours.deep-wallpaper
-    ours.system-files
     quickshell
     hypridle
     hyprsunset

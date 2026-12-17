@@ -24,16 +24,6 @@ link() {
   echo "linked $dst"
 }
 
-place() {
-  local unit=${2##*/} l
-  if [[ $2 == .config/systemd/user/* && -e /etc/systemd/user/$unit ]]; then
-    for l in ~/.config/systemd/user/"$unit" ~/.config/systemd/user/*.wants/"$unit"; do
-      [[ -L $l ]] && rm "$l" && echo "left to NixOS: $l"
-    done
-    return 0
-  fi
-  link "$1" "$2"
-}
 mkdir -p ~/.local/bin ~/.local/share ~/.config
 find ~/.local/bin ~/.local/share ~/.config -maxdepth 5 -xtype l -lname "$R/*" -delete
 for root in "$R/common/home" "$H/home"; do
@@ -43,7 +33,7 @@ for root in "$R/common/home" "$H/home"; do
     [[ -d $root/$d ]] && link "$root" "$d"
     skip+=(-path "./$d" -prune -o)
   done
-  (cd "$root" && find . "${skip[@]}" -type f -print) | while read -r f; do place "$root" "${f#./}"; done
+  (cd "$root" && find . "${skip[@]}" -type f -print) | while read -r f; do link "$root" "${f#./}"; done
 done
 
 for f in en_GB-semaine-medium.onnx en_GB-semaine-medium.onnx.json; do

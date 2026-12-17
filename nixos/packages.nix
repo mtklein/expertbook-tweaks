@@ -1,6 +1,9 @@
 { pkgs, repo, host }:
 
-{
+let
+  dirs = sub: map (dir: "${dir}") (pkgs.lib.filter builtins.pathExists [ (repo + "/common/${sub}") (repo + "/hosts/${host}/${sub}") ]);
+in
+rec {
   deep-wallpaper = pkgs.stdenv.mkDerivation {
     pname = "deep-wallpaper";
     version = "1";
@@ -176,37 +179,42 @@
     hash = "sha256-K7AmMWsUpmBIanWxczzT+6uML9AxTcmve+SfjMqWfk8=";
   };
 
-  user-units = pkgs.runCommand "expertbook-user-units" { } ''
-    mkdir -p $out/lib/systemd/user
-    cp ${repo + "/common/home/.config/systemd/user"}/* $out/lib/systemd/user/
-    rm $out/lib/systemd/user/mic-processing@.service
+  libexec = pkgs.runCommand "expertbook-libexec" { buildInputs = [ pkgs.python3 pkgs.bash ]; } ''
+    mkdir -p $out
+    for dir in ${toString (dirs "libexec")}; do
+      cp $dir/* $out/
+    done
+    chmod -R u+w,a+x $out
+    patchShebangs $out
   '';
 
   system-files = pkgs.runCommand "expertbook-system-files" { } ''
-    for root in ${repo + "/common/system"} ${repo + "/hosts/${host}/system"}; do
-      [ -d "$root" ] || continue
-      if [ -d "$root/etc/systemd/system" ]; then
-        mkdir -p $out/lib/systemd/system
-        cp -r "$root"/etc/systemd/system/* $out/lib/systemd/system/
-      fi
-      if [ -d "$root/etc/systemd/user" ]; then
-        mkdir -p $out/lib/systemd/user
-        cp -r "$root"/etc/systemd/user/* $out/lib/systemd/user/
-      fi
-      for d in rules.d hwdb.d; do
-        if [ -d "$root/etc/udev/$d" ]; then
-          mkdir -p $out/lib/udev/$d
-          cp -r "$root"/etc/udev/$d/* $out/lib/udev/$d/
-        fi
-      done
-      if [ -d "$root/usr/share" ]; then
-        mkdir -p $out/share
-        cp -r "$root"/usr/share/* $out/share/
-      fi
-    done
+    mkdir -p $out/lib/systemd/system $out/lib/systemd/user $out/lib/udev
+    for dir in ${toString (dirs "units/system")}; do cp -r --no-preserve=mode $dir/. $out/lib/systemd/system/; done
+    for dir in ${toString (dirs "units/user")}; do cp -r --no-preserve=mode $dir/. $out/lib/systemd/user/; done
+    for dir in ${toString (dirs "udev")}; do cp -r --no-preserve=mode $dir/. $out/lib/udev/; done
     chmod -R u+w $out
-    if [ -f $out/share/plymouth/themes/expertbook/expertbook.plymouth ]; then
-      sed -i "s|/usr/share/plymouth/themes|$out/share/plymouth/themes|g" $out/share/plymouth/themes/expertbook/expertbook.plymouth
-    fi
+    theme=$out/share/plymouth/themes/expertbook
+    mkdir -p $theme
+    cp ${repo + "/common/plymouth"}/* $theme/
+    chmod -R u+w $theme
+    substituteInPlace $theme/expertbook.plymouth --replace-fail @theme@ $theme
+    mkdir -p $out/share/polkit-1/actions
+    cat >$out/share/polkit-1/actions/org.expertbook.root-grant.policy <<POLICY
+    <?xml version="1.0" encoding="UTF-8"?>
+    <!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+    <policyconfig>
+      <action id="org.expertbook.root-grant">
+        <description>Root access for a turn</description>
+        <message>Give this session root access until its turn ends</message>
+        <defaults>
+          <allow_any>auth_admin</allow_any>
+          <allow_inactive>auth_admin</allow_inactive>
+          <allow_active>auth_admin</allow_active>
+        </defaults>
+        <annotate key="org.freedesktop.policykit.exec.path">${libexec}/root-grant</annotate>
+      </action>
+    </policyconfig>
+    POLICY
   '';
 }
