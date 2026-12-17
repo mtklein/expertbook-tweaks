@@ -649,25 +649,8 @@ Scope {
       address: flight.win ? flight.win.address : ""
       level: 2
       onHasContentChanged: if (hasContent && root.mode === "depart") root.departShown()
-      else if (hasContent && flight.win && !flight.hidden) cover.restart()
+      else if (hasContent && flight.win && !flight.hidden) root.takeOff()
     }
-  }
-
-  Timer {
-    id: cover
-    interval: 34
-    onTriggered: if (flight.win && root.mode === "minimize") coverer.exec(["hyprctl", "eval", "shelf_hide('" + flight.win.address + "', true)"])
-  }
-
-  Process {
-    id: coverer
-    onExited: covered.restart()
-  }
-
-  Timer {
-    id: covered
-    interval: 17
-    onTriggered: root.takeOff()
   }
 
   Timer {
