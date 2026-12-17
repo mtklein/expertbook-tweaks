@@ -238,7 +238,7 @@ Item {
     }
     PanelRow {
       icon: "󰅶"
-      strong: root.awake
+      status: root.awake ? "on" : "off"
       note: root.awake ? "on" : "off"
       onClicked: Quickshell.execDetached(["stay-awake", "toggle"])
     }

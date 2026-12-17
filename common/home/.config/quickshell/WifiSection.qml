@@ -70,7 +70,7 @@ Column {
 
   PanelRow {
     icon: !root.on ? "󰤭" : (root.current ? root.bars(root.current.signalStrength) : "󰤮")
-    strong: root.on && root.current !== null
+    status: !root.on ? "off" : (root.current ? "on" : "idle")
     note: !root.on ? "off" : (root.current ? root.current.name : "not connected")
     fold: !root.on ? "" : (root.expanded ? "open" : "closed")
     onFolded: root.expanded = !root.expanded
@@ -102,7 +102,7 @@ Column {
         PanelRow {
           icon: root.bars(entry.modelData.signalStrength)
           label: entry.modelData.name
-          strong: entry.modelData.connected
+          status: entry.modelData.connected ? "on" : "idle"
           note: {
             if (root.forgetting === entry.modelData.name) return "forget?"
             if (entry.modelData.stateChanging) return entry.modelData.connected ? "leaving…" : "joining…"

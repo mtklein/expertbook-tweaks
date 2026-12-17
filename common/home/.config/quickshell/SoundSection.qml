@@ -60,7 +60,7 @@ Column {
           x: root.nameWidth
           height: parent.height
           text: group.output && group.output.audio.muted ? "󰝟" : "󰕾"
-          opacity: group.output && group.output.audio.muted ? 0.45 : 1
+          color: group.output && group.output.audio.muted ? Theme.dimText : Theme.selected
           MouseArea {
             anchors.fill: parent
             onClicked: Sound.toggleMuted()
@@ -112,8 +112,7 @@ Column {
           x: root.oneMic ? 0 : root.nameWidth
           height: parent.height
           text: group.input && group.input.audio.muted ? "󰍭" : "󰍬"
-          color: group.chosen ? Theme.selected : Theme.barText
-          opacity: group.input && group.input.audio.muted ? 0.45 : 1
+          color: group.input && group.input.audio.muted ? Theme.dimText : (group.chosen ? Theme.selected : Theme.barText)
           MouseArea {
             anchors.fill: parent
             onClicked: group.input.audio.muted = !group.input.audio.muted
@@ -183,7 +182,7 @@ Column {
   PanelRow {
     icon: "󰗋"
     label: "Wake word"
-    strong: Sound.wakeWord
+    status: Sound.wakeWord ? "on" : "off"
     note: Sound.wakeWord ? "on" : "off"
     onClicked: Quickshell.execDetached(["wake-word", "toggle"])
   }
@@ -191,7 +190,7 @@ Column {
     visible: Sound.wakeWord
     icon: "󰍩"
     label: "Replies"
-    strong: Sound.replies !== "off"
+    status: Sound.replies !== "off" ? "on" : "off"
     note: ({ always: "after anything said", done: "after the last word", off: "off" })[Sound.replies] || ""
     onClicked: Quickshell.execDetached(["wake-word", "replies"])
   }

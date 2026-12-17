@@ -41,7 +41,7 @@ Column {
   PanelRow {
     visible: root.adapter !== null
     icon: !root.on ? "󰂲" : (root.connected ? "󰂱" : "󰂯")
-    strong: root.connected
+    status: !root.on ? "off" : (root.connected ? "on" : "idle")
     note: !root.on ? "off" : (root.connected ? root.title(root.devices[0]) : "idle")
     noteItalic: root.on && !root.connected
     fold: !root.on ? "" : (root.expanded ? "open" : "closed")
@@ -59,7 +59,7 @@ Column {
         required property var modelData
         icon: modelData.connected ? "󰂱" : (modelData.paired ? "󰂯" : "󰐕")
         label: root.title(modelData) || modelData.address
-        strong: modelData.connected
+        status: modelData.connected ? "on" : "idle"
         note: {
           if (root.forgetting === modelData.address) return "forget?"
           if (modelData.pairing) return "pairing…"

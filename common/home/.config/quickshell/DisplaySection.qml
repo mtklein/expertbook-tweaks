@@ -352,6 +352,7 @@ Column {
     visible: root.externalsOff || root.anyOther
     icon: root.externalsOff ? "󰶐" : "󰍹"
     label: "External display"
+    status: root.externalsOff ? "off" : "on"
     note: root.externalsOff ? "off" : "on"
     onClicked: Quickshell.execDetached(["hyprctl", "eval", "display_externals(" + (root.externalsOff ? "true" : "false") + ")"])
   }

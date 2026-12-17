@@ -7,6 +7,7 @@ Rectangle {
   property string note: ""
   property bool strong: false
   property bool noteItalic: false
+  property string status: ""
   property bool clickable: true
   property string fold: ""
   property Component aside: null
@@ -24,6 +25,7 @@ Rectangle {
     anchors.verticalCenter: parent.verticalCenter
     text: root.icon
     visible: root.icon !== ""
+    color: root.status === "on" ? Theme.selected : (root.status === "off" ? Theme.dimText : Theme.barText)
   }
 
   BarText {
