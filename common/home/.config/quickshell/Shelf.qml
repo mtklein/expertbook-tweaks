@@ -337,7 +337,8 @@ Scope {
       if (data.indexOf("shelf ") !== 0) return
       var words = data.slice(6).split(" ")
       var what = words[0]
-      if (what === "begin") root.begin(words[1])
+      if (what === "begin") root.begin(words[1], Number(words[2]), Number(words[3]))
+      else if (what === "at") root.pointer = Qt.point(Number(words[1]), Number(words[2]))
       else if (what === "move") root.track(Number(words[1]))
       else if (what === "end") root.release(Number(words[1]), words[2] === "cancelled")
       else if (what === "send") root.send(root.address({ address: words[1] }))
@@ -350,15 +351,41 @@ Scope {
   property string hovered: ""
   property string returning: ""
 
-  function begin(direction) {
+  property point pointer: Qt.point(-1, -1)
+  readonly property string selected: shelfOpen && mode === "" && !incoming ? hovered || nearest(pointer.x, pointer.y) : ""
+
+  function nearest(x, y) {
+    if (!here || !(x >= 0)) return ""
+    var list = shelfItems
+    var best = "", least = Infinity
+    for (var i = 0; i < list.length; i++) {
+      var slot = slotOf(list, list[i], here)
+      var dx = Math.max(here.x + slot.x - x, 0, x - here.x - slot.x - slot.width)
+      var dy = Math.max(here.y + slot.y - y, 0, y - here.y - slot.y - slot.height)
+      var d = Math.sqrt(dx * dx + dy * dy)
+      if (d < least) {
+        least = d
+        best = list[i].address
+      }
+    }
+    if (least <= shelfWidth) return best
+    var desk = currentWorkspace()
+    var covered = windows.some(function(w) {
+      return !w.shelved && w.workspace === desk && x >= w.x && x < w.x + w.w && y >= w.y && y < w.y + w.h
+    })
+    return covered ? "" : best
+  }
+
+  function begin(direction, x, y) {
     axis = ""
     if (busy()) return
     var horizontal = direction === "left" || direction === "right"
     var what = ""
     if (horizontal) {
       if (overviewOpen) return
-      if (shelfOpen && direction === "left" && hovered !== "") {
-        aim = hovered
+      var grabbed = shelfOpen && direction === "left" && !incoming ? hovered || nearest(x, y) : ""
+      if (grabbed !== "") {
+        aim = grabbed
         what = "restore"
       } else if (shelfOpen) what = direction === "right" ? "unshelf" : ""
       else what = direction === "right" ? "minimize" : "shelf"
@@ -563,7 +590,10 @@ Scope {
     }
   }
 
-  onShelfOpenChanged: if (!shelfOpen) {
+  onShelfOpenChanged: {
+    hypr("shelf_watch(" + shelfOpen + ")")
+    if (shelfOpen) return
+    pointer = Qt.point(-1, -1)
     passing = false
     incoming = null
     frozen = null
@@ -746,7 +776,7 @@ Scope {
       anchors.topMargin: 2
       maxWidth: thumb.boxWidth
       text: thumb.win.title
-      shown: thumbArea.containsMouse
+      shown: thumbArea.containsMouse || root.selected === thumb.win.address
     }
   }
 

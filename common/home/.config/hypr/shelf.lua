@@ -163,12 +163,29 @@ function shelf_hide(address, on)
   opacity("address:" .. address, "0")
 end
 
+local pointer_at = ""
+local pointer = hl.timer(function()
+  local at = hl.get_cursor_pos()
+  if not at then return end
+  local now = string.format("%.0f %.0f", at.x, at.y)
+  if now ~= pointer_at then
+    pointer_at = now
+    tell("at " .. now)
+  end
+end, { timeout = 33, type = "repeat" })
+pointer:set_enabled(false)
+function shelf_watch(on)
+  pointer_at = ""
+  pointer:set_enabled(on)
+end
+
 local function track(axis)
   local total = 0
   return {
     start = function(e)
       total = 0
-      tell("begin " .. string.lower(e.direction))
+      local at = hl.get_cursor_pos() or { x = -1, y = -1 }
+      tell(string.format("begin %s %.0f %.0f", string.lower(e.direction), at.x, at.y))
     end,
     update = function(e)
       if not e.delta then return end
