@@ -35,22 +35,25 @@ for workspace = 1, 9 do
   o.bind("SUPER + SHIFT + " .. key, "Send window to workspace " .. workspace, hl.dsp.window.move({ workspace = tostring(workspace) }))
 end
 
-local function step_workspace(direction)
+function move_split(direction)
   local monitor = hl.get_active_monitor()
   local here = monitor and monitor.active_workspace
   if not here then return end
-  local best
-  for _, ws in ipairs(hl.get_workspaces()) do
-    local id = ws.id
-    local same = not ws.monitor or ws.monitor.name == monitor.name
-    if same and not ws.special and not ws.is_empty and id > 0 and (id - here.id) * direction > 0 then
-      if not best or (id - best) * direction < 0 then best = id end
+  local window = hl.get_active_window()
+  if not window or window.floating or not window.workspace or window.workspace.id ~= here.id then
+    window = nil
+    for _, w in ipairs(hl.get_workspace_windows(here)) do
+      if not w.floating then window = w break end
     end
   end
-  if best then hl.dispatch(hl.dsp.focus({ workspace = tostring(best) })) end
+  if not window then return end
+  local step = math.floor(monitor.width / monitor.scale * 0.025 + 0.5)
+  hl.config({ misc = { animate_manual_resizes = true } })
+  hl.dispatch(hl.dsp.window.resize({ x = direction * step, y = 0, relative = true, window = window }))
+  hl.config({ misc = { animate_manual_resizes = false } })
 end
-o.bind("SUPER + bracketleft", "Lower workspace", function() step_workspace(-1) end)
-o.bind("SUPER + bracketright", "Higher workspace", function() step_workspace(1) end)
+o.bind("SUPER + bracketleft", "Move the left/right split left", function() move_split(-1) end, { repeating = true })
+o.bind("SUPER + bracketright", "Move the left/right split right", function() move_split(1) end, { repeating = true })
 
 o.bind("SUPER + C", "Copy", function() tap(in_terminal() and "CTRL SHIFT" or "CTRL", "C") end)
 o.bind("SUPER + V", "Paste", function() tap(in_terminal() and "CTRL SHIFT" or "CTRL", "V") end)
