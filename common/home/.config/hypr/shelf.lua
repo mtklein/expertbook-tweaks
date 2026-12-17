@@ -155,7 +155,11 @@ function shelf_show(address)
 end
 function shelf_minimize() minimize(hl.get_active_window()) end
 function shelf_send(address) minimize(hl.get_window("address:" .. address), true) end
-function shelf_hide(address, on) opacity("address:" .. address, on and "0" or "1") end
+function shelf_hide(address, on)
+  if not on then return shelf_show(address) end
+  prop("address:" .. address, "no_anim", "1")
+  opacity("address:" .. address, "0")
+end
 
 local function track(axis)
   local total = 0

@@ -220,7 +220,7 @@ Scope {
     if (!ready) return
     if (mode === "minimize") {
       flight.t = flight.hidden ? p * (1 - lag) : 0
-      if (passing) shelfT = p
+      if (passing) shelfT = flight.t
     } else if (mode === "restore") shelfT = p
     else if (mode === "depart") {
       flight.t = p
@@ -264,7 +264,7 @@ Scope {
   property real held: -1
 
   function settleTo(target) {
-    if (mode === "overview" && !overviewPrimed) {
+    if ((mode === "overview" && !overviewPrimed) || (mode === "minimize" && !flight.hidden)) {
       held = target
       return
     }
@@ -293,7 +293,6 @@ Scope {
         hypr("shelf_send('" + flight.win.address + "')")
         if (incomingReady) land()
       } else {
-        cover.stop()
         reveal("shelf_hide('" + flight.win.address + "', false)")
         incoming = null
         if (passing) shelfOpen = false
@@ -595,19 +594,43 @@ Scope {
       toplevel: flight.win ? flight.win.top : null
       live: false
       onHasContentChanged: if (hasContent && root.mode === "depart") root.departShown()
-      else if (hasContent && flight.win && !flight.hidden) {
-        root.catchUp()
-        flight.hidden = true
-        root.apply()
-        cover.restart()
-      }
+      else if (hasContent && flight.win && !flight.hidden) cover.restart()
     }
   }
 
   Timer {
     id: cover
-    interval: 50
-    onTriggered: if (flight.win && !flight.gone) root.hypr("shelf_hide('" + flight.win.address + "', true)")
+    interval: 34
+    onTriggered: if (flight.win && root.mode === "minimize") coverer.exec(["hyprctl", "eval", "shelf_hide('" + flight.win.address + "', true)"])
+  }
+
+  Process {
+    id: coverer
+    onExited: covered.restart()
+  }
+
+  Timer {
+    id: covered
+    interval: 17
+    onTriggered: root.takeOff()
+  }
+
+  Timer {
+    interval: 500
+    running: root.mode === "minimize" && !flight.hidden
+    onTriggered: root.takeOff()
+  }
+
+  function takeOff() {
+    if (mode !== "minimize" || flight.hidden) return
+    catchUp()
+    flight.hidden = true
+    apply()
+    if (held >= 0) {
+      var target = held
+      held = -1
+      settleTo(target)
+    }
   }
 
   GlobalShortcut {
