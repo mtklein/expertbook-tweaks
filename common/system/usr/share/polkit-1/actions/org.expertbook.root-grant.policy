@@ -2,8 +2,8 @@
 <!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <policyconfig>
   <action id="org.expertbook.root-grant">
-    <description>Root access for a few minutes</description>
-    <message>Give this session root access for the next few minutes</message>
+    <description>Root access for a turn</description>
+    <message>Give this session root access until its turn ends</message>
     <defaults>
       <allow_any>auth_admin</allow_any>
       <allow_inactive>auth_admin</allow_inactive>

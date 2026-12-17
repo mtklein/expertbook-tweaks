@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Services.Polkit
 import Quickshell.Wayland
 
@@ -8,6 +9,22 @@ PanelWindow {
   id: root
   readonly property var flow: agent.flow
   readonly property bool fingerWaiting: flow !== null && !flow.supplementaryIsError && !flow.failed && /finger/i.test(flow.supplementaryMessage)
+
+  readonly property bool grant: flow !== null && flow.actionId === "org.expertbook.root-grant"
+  property var request: ({})
+  onFlowChanged: if (flow) requestFile.reload()
+  else request = ({})
+
+  FileView {
+    id: requestFile
+    path: Quickshell.env("XDG_RUNTIME_DIR") + "/root-grant-request"
+    printErrors: false
+    blockLoading: true
+    onLoaded: {
+      try { root.request = JSON.parse(text()) } catch (e) { root.request = ({}) }
+    }
+    onLoadFailed: root.request = ({})
+  }
 
   function summary(message) {
     var quoted = message.match(/[`'‘"]([^`'‘’"]+)['’"]/)
@@ -57,7 +74,25 @@ PanelWindow {
         width: parent.width
         font.pixelSize: 13
         wrapMode: Text.WordWrap
-        text: root.flow ? root.summary(root.flow.message) : ""
+        text: !root.flow ? "" : root.grant ? "Root access for this turn" : root.summary(root.flow.message)
+      }
+
+      BarText {
+        width: parent.width
+        visible: root.grant && text !== ""
+        wrapMode: Text.WordWrap
+        text: root.request.why || ""
+      }
+
+      BarText {
+        width: parent.width
+        visible: root.grant && text !== ""
+        wrapMode: Text.WrapAnywhere
+        maximumLineCount: 4
+        elide: Text.ElideRight
+        color: Theme.dimText
+        font.pixelSize: 11
+        text: root.request.command || ""
       }
 
       BarText {
