@@ -115,6 +115,17 @@ in
     "expertbook/listen-models/smart-turn-v3.2-cpu.onnx".source = ours.smart-turn;
     "expertbook/listen-models/speaker.onnx".source = ours.speaker-model;
     "expertbook/listen-models/audio-tagging".source = ours.audio-tagging;
+    "expertbook/hyprland-plugins/flight.so".source =
+      let hyprland = config.programs.hyprland.package; in
+      "${hyprland.stdenv.mkDerivation {
+        pname = "hyprland-flight";
+        version = "1";
+        src = repo + "/hyprland-plugins/flight";
+        nativeBuildInputs = [ pkgs.pkg-config ];
+        buildInputs = [ hyprland pkgs.lua5_5 ] ++ hyprland.buildInputs;
+        buildPhase = "$CXX -shared -fPIC -O2 -std=c++26 -Wall -Wno-unused -o flight.so flight.cpp $(pkg-config --cflags hyprland lua)";
+        installPhase = "install -Dm755 flight.so $out/lib/flight.so";
+      }}/lib/flight.so";
     "expertbook/bin".source = "${pkgs.symlinkJoin {
       name = "expertbook-bin";
       paths = [ ours.deep-wallpaper ];
