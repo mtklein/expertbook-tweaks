@@ -71,6 +71,7 @@ ROOM_WINDOW = 2.0
 ROOM_EVERY = 1.0
 ROOM_WINDOWS = 10
 ROOM_LEAST = 3
+ROOM_CLEAR = 3
 OCCUPIED = 0.3
 NOISY = 0.5
 OCCUPYING = {"Speech", "Conversation", "Narration, monologue", "Speech synthesizer", "Singing", "Music", "Television", "Radio"}
@@ -413,6 +414,7 @@ class Listener:
         self.room = RoomModel() if TAGS.exists() else None
         self.room_windows = collections.deque(maxlen=ROOM_WINDOWS)
         self.room_clean = 0
+        self.room_judged = 0
         self.noisy = False
         ROOM.unlink(missing_ok=True)
         self.sherpa = sherpa_onnx
@@ -446,8 +448,15 @@ class Listener:
     def forget_room(self):
         self.room_windows.clear()
         self.room_clean = 0
+        self.room_judged = 0
         self.noisy = False
         ROOM.unlink(missing_ok=True)
+
+    def called_by_name(self, judged_before):
+        for _ in range(min(len(self.room_windows), self.room_judged - judged_before)):
+            self.room_windows.pop()
+        self.room_judged = judged_before
+        self.room_clean = 0
 
     def judge_room(self, heard):
         if speaking_aloud():
@@ -458,10 +467,12 @@ class Listener:
             return
         sure, what = self.room.occupied(self.samples(b"".join(heard)))
         self.room_windows.append((sure >= OCCUPIED, what, sure))
+        self.room_judged += 1
         if len(self.room_windows) < ROOM_LEAST:
             return
         occupied = [w for w in self.room_windows if w[0]]
-        noisy = len(occupied) >= NOISY * len(self.room_windows)
+        clear = not any(w[0] for w in list(self.room_windows)[-ROOM_CLEAR:])
+        noisy = len(occupied) >= NOISY * len(self.room_windows) and not clear
         if noisy != self.noisy:
             self.noisy = noisy
             log(f"room {'noisy' if noisy else 'quiet'}: {len(occupied)} of {len(self.room_windows)} windows occupied",
@@ -509,7 +520,7 @@ class Listener:
         recent = collections.deque(maxlen=int(BEFORE_SPEECH * RATE / CHUNK))
         phrase, checked, reply, began = None, 0, False, 0
         heard_lately = collections.deque(maxlen=int(ROOM_WINDOW * RATE / CHUNK))
-        since_judged, quiet = 0, True
+        since_judged, quiet, judged_before = 0, True, 0
         try:
             while True:
                 if self.poked.is_set():
@@ -538,15 +549,20 @@ class Listener:
                     phrase, checked = list(recent), 0
                     began = time.time()
                     quiet = not self.noisy
+                    judged_before = self.room_judged
                 elif len(phrase) * CHUNK / RATE < NAME_WITHIN + BEFORE_SPEECH:
                     phrase.append(raw)
                 elif speaking:
                     continue
                 if speaking and (len(phrase) - checked) * CHUNK / RATE < NAME_EVERY:
                     continue
-                if checked < len(phrase) and quiet:
+                if checked < len(phrase):
                     checked = len(phrase)
                     heard = self.model.transcribe(self.samples(b"".join(phrase)))
+                    if not quiet:
+                        if NAME.match(heard):
+                            self.called_by_name(judged_before)
+                        heard = ""
                     reply = self.reply_until > 0 and began >= self.reply_from and not NAME.match(heard) and not FILLER.fullmatch(heard)
                     interrupts = not NAME.match(heard) and GO_ON.match(heard) and speaking_aloud() and self.is_owner(phrase)
                     if reply or NAME.match(heard) or interrupts:
