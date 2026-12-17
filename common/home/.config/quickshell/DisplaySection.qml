@@ -193,7 +193,7 @@ Column {
       id: name
       anchors.left: glyph.right
       anchors.verticalCenter: parent.verticalCenter
-      width: 150
+      width: line.label === "" ? 0 : 96
       elide: Text.ElideRight
       text: line.label
     }
@@ -253,7 +253,6 @@ Column {
   Line {
     visible: root.lidOpen
     icon: "󰃠"
-    label: "Brightness"
     fold: !root.pair ? "" : (root.tied ? "closed" : "open")
     bare: root.pair && !root.tied
     value: root.percent / 100
@@ -265,7 +264,6 @@ Column {
   Line {
     visible: root.other !== null && !root.lidOpen
     icon: "󰃠"
-    label: "Brightness"
     value: Math.pow(Math.max(0, root.otherNits) / root.otherLimit, 1 / root.gamma)
     note: Math.round(root.otherNits) + " nits"
     onMoved: function(v) { root.setOther(v) }
@@ -290,7 +288,6 @@ Column {
   Line {
     visible: root.kelvin > 0
     icon: "󰔏"
-    label: "Temperature"
     fold: !root.pair ? "" : (root.whiteTied ? "closed" : "open")
     bare: root.pair && !root.whiteTied
     value: (root.kelvin - root.warmest) / (root.coolest - root.warmest)
@@ -319,7 +316,6 @@ Column {
   Line {
     visible: root.scale !== null && (root.lidOpen || root.other !== null)
     icon: "󰍉"
-    label: "Size"
     notches: 3
     live: false
     readonly property bool both: root.pair && root.scale !== null

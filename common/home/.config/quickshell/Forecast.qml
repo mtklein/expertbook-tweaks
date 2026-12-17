@@ -5,7 +5,7 @@ import Quickshell.Io
 Panel {
   id: root
   name: "weather"
-  panelWidth: 400
+  panelWidth: Math.max(240, Panels.reach - gap)
   modal: false
 
   property var hours: []

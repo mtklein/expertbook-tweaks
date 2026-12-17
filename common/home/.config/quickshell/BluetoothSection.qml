@@ -41,7 +41,6 @@ Column {
   PanelRow {
     visible: root.adapter !== null
     icon: !root.on ? "󰂲" : (root.connected ? "󰂱" : "󰂯")
-    label: "Bluetooth"
     strong: root.connected
     note: !root.on ? "off" : (root.connected ? root.title(root.devices[0]) : "on")
     fold: !root.on ? "" : (root.expanded ? "open" : "closed")

@@ -5,6 +5,7 @@ import Quickshell
 Singleton {
   property string open: ""
   property var owner: null
+  property int reach: 0
 
   function close() { open = "" }
 

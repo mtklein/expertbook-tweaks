@@ -177,7 +177,7 @@ Item {
   Panel {
     name: "control"
     anchorItem: root
-    panelWidth: 400
+    panelWidth: Math.max(240, Panels.reach - gap)
     modal: false
 
     WifiSection {
@@ -202,8 +202,11 @@ Item {
       label: Math.round(root.level * 100) + "%" + (root.rate >= 0.05 && root.charging ? "   " + root.rate.toFixed(1) + " W in" : "")
       readonly property real seconds: root.battery ? (root.charging ? root.battery.timeToFull : root.battery.timeToEmpty) : 0
       note: seconds > 0 && (root.charging || root.discharging) ? root.duration(seconds) + (root.charging ? " until full" : " left") : (root.charging ? "charging" : (root.discharging ? "on battery" : (root.charge[0] === "limited" ? "holding at 80%" : "plugged in")))
+    }
+    PanelRow {
+      clickable: false
+      visible: root.cpuWatts >= 0
       aside: Row {
-        visible: root.cpuWatts >= 0
         spacing: 6
         BarText { text: "󰍛 " + root.cpuWatts.toFixed(1) + " W"; color: Theme.dimText; font.pixelSize: 11 }
         BarText { text: "–"; color: Qt.rgba(0.56, 0.56, 0.58, 0.45); font.pixelSize: 11 }
@@ -232,14 +235,12 @@ Item {
       readonly property var order: root.plugged && PowerProfiles.hasPerformanceProfile
         ? [PowerProfile.PowerSaver, PowerProfile.Balanced, PowerProfile.Performance] : [PowerProfile.PowerSaver, PowerProfile.Balanced]
       icon: "󱐋"
-      label: "Power mode"
       strong: PowerProfiles.profile === PowerProfile.Performance
       note: PowerProfiles.profile === PowerProfile.PowerSaver ? names[0] : (PowerProfiles.profile === PowerProfile.Performance ? names[2] : names[1])
       onClicked: PowerProfiles.profile = order[(order.indexOf(PowerProfiles.profile) + 1) % order.length]
     }
     PanelRow {
       icon: "󰅶"
-      label: "Stay awake"
       strong: root.awake
       note: root.awake ? "on" : "off"
       onClicked: Quickshell.execDetached(["stay-awake", "toggle"])

@@ -70,7 +70,6 @@ Column {
 
   PanelRow {
     icon: !root.on ? "󰤭" : (root.current ? root.bars(root.current.signalStrength) : "󰤮")
-    label: "Wi-Fi"
     strong: root.on && root.current !== null
     note: !root.on ? "off" : (root.current ? root.current.name : "not connected")
     fold: !root.on ? "" : (root.expanded ? "open" : "closed")

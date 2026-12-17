@@ -121,13 +121,6 @@ Column {
         }
         BarText {
           visible: root.oneMic
-          anchors.left: parent.left
-          anchors.leftMargin: Theme.slot + 2
-          anchors.verticalCenter: parent.verticalCenter
-          text: "Microphone"
-        }
-        BarText {
-          visible: root.oneMic
           anchors.right: parent.right
           anchors.rightMargin: 8
           anchors.verticalCenter: parent.verticalCenter
@@ -197,7 +190,7 @@ Column {
   PanelRow {
     visible: Sound.wakeWord
     icon: "󰍩"
-    label: "Reply without it"
+    label: "Replies"
     strong: Sound.replies !== "off"
     note: ({ always: "after anything said", done: "after the last word", off: "off" })[Sound.replies] || ""
     onClicked: Quickshell.execDetached(["wake-word", "replies"])

@@ -38,8 +38,15 @@ Variants {
       fitter.running = true
     }
     onStripChanged: fit()
-    onReachChanged: fit()
-    Component.onCompleted: fit()
+    readonly property bool main: String(modelData.name) === bars.main
+    onReachChanged: {
+      fit()
+      if (main) Panels.reach = reach
+    }
+    Component.onCompleted: {
+      fit()
+      if (main) Panels.reach = reach
+    }
     Process {
       id: fitter
       onExited: if (bar.fitPending) bar.fit()
