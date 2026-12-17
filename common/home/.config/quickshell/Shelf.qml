@@ -68,6 +68,25 @@ Scope {
 
   function hypr(code) { Quickshell.execDetached(["hyprctl", "eval", code]) }
 
+  property int flights: 0
+
+  function reveal(code) {
+    revealer.number = flights
+    revealer.exec(["hyprctl", "eval", code])
+  }
+
+  function stayUp() {
+    flights++
+    touchdown.stop()
+    flight.visible = false
+  }
+
+  Process {
+    id: revealer
+    property int number: 0
+    onExited: if (revealer.number === root.flights) touchdown.restart()
+  }
+
   property string after: ""
 
   function load(then) {
@@ -274,8 +293,8 @@ Scope {
         hypr("shelf_send('" + flight.win.address + "')")
         if (incomingReady) land()
       } else {
-        hypr("shelf_hide('" + flight.win.address + "', false)")
-        flight.visible = false
+        cover.stop()
+        reveal("shelf_hide('" + flight.win.address + "', false)")
         incoming = null
         if (passing) shelfOpen = false
       }
@@ -288,8 +307,7 @@ Scope {
         settling.restart()
       } else shelfOpen = false
     } else if (was === "depart") {
-      hypr("shelf_show('" + outgoing + "')")
-      touchdown.restart()
+      reveal("shelf_show('" + outgoing + "')")
       shelfOpen = false
     } else if (was === "shelf") {
       if (!done) shelfOpen = false
@@ -409,6 +427,7 @@ Scope {
     flight.t = 0
     flight.gone = false
     flight.hidden = false
+    stayUp()
     flight.win = w
     flight.screen = where
     linger.stop()
@@ -472,6 +491,7 @@ Scope {
     flight.t = 0
     flight.gone = true
     flight.hidden = true
+    stayUp()
     flight.screen = here
     flight.win = w
     flight.visible = true
