@@ -116,7 +116,7 @@
   programs.nix-ld.enable = true;
 
   services.getty.autologinUser = "mtklein";
-  services.getty.extraArgs = [ "--noclear" "--noissue" ];
+  services.getty.extraArgs = [ "--noclear" "--noissue" "--skip-login" ];
   programs.hyprland = {
     enable = true;
     withUWSM = true;
