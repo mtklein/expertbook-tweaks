@@ -4,6 +4,7 @@ import fcntl
 import json
 import os
 import re
+import signal
 import socket
 import subprocess
 import sys
@@ -245,6 +246,8 @@ class Speaker:
         self.player = None
         self.plays_at = 0
         self.holding = False
+        self.paused_at = None
+        self.shown = None
         CAPTION.unlink(missing_ok=True)
         self.messages = {}
         self.turn_over = True
@@ -263,7 +266,30 @@ class Speaker:
                 message.muted = True
             if self.player:
                 self.player.terminate()
+                if self.paused_at:
+                    self.player.send_signal(signal.SIGCONT)
+            self.paused_at = None
             self.release()
+
+    def pause(self):
+        with self.changed:
+            if self.player and not self.paused_at:
+                self.paused_at = time.time()
+                self.player.send_signal(signal.SIGSTOP)
+
+    def resume(self):
+        with self.changed:
+            if not self.paused_at:
+                return
+            waited = time.time() - self.paused_at
+            for message in self.messages.values():
+                message.at = [at + round(1000 * waited) if at and at > 1000 * self.paused_at else at for at in message.at]
+            self.plays_at += waited
+            self.paused_at = None
+            if self.player:
+                self.player.send_signal(signal.SIGCONT)
+            if self.shown:
+                self.write_caption({"words": self.shown.words, "at": self.shown.at})
 
     def turn(self, over):
         with self.changed:
@@ -296,7 +322,7 @@ class Speaker:
         text = message.ready(told["index"], told["delta"])
         if message.muted:
             return
-        if not message.words and not message.silent:
+        if not message.words and not message.silent and not self.paused_at:
             message.silent = subprocess.run(["dictation-key", "recording"]).returncode == 0
             if message.silent:
                 self.unspoken.append(message)
@@ -306,7 +332,7 @@ class Speaker:
         parts = message.reader.segments(text)
         if not parts:
             return
-        if subprocess.run(["dictation-key", "recording"]).returncode == 0:
+        if not self.paused_at and subprocess.run(["dictation-key", "recording"]).returncode == 0:
             message.muted = True
             return
         self.add(parts, message)
@@ -402,6 +428,7 @@ class Speaker:
         with self.changed:
             if self.hushed != mine:
                 return
+            self.shown = message
             self.write_caption({"words": message.words, "at": message.at})
 
     def schedule(self, message, word, starts, before, chunk):
@@ -461,6 +488,10 @@ def serve():
             speaker.part(json.loads(body))
         elif verb == "hush":
             speaker.hush()
+        elif verb == "pause":
+            speaker.pause()
+        elif verb == "resume":
+            speaker.resume()
         elif verb in ("turn-start", "turn-end"):
             speaker.turn(verb == "turn-end")
 
@@ -469,8 +500,8 @@ def main():
     command = sys.argv[1] if len(sys.argv) > 1 else ""
     if command == "serve":
         serve()
-    elif command == "hush":
-        tell("hush")
+    elif command in ("hush", "pause", "resume"):
+        tell(command)
     elif command == "context":
         told = event()
         mine = str(told.get("session_id") or "")
@@ -510,7 +541,7 @@ def main():
         if SPOKEN.exists() and SPOKEN.read_text() == str(event().get("session_id") or ""):
             tell("turn-end")
     else:
-        sys.exit("usage: speak-replies serve | hush | context | display | turn-end")
+        sys.exit("usage: speak-replies serve | hush | pause | resume | context | display | turn-end")
 
 
 if __name__ == "__main__":

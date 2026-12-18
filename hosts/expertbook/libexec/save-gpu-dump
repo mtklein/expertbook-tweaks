@@ -1,0 +1,7 @@
+#!/bin/sh
+PATH=/run/current-system/sw/bin
+dir=/var/lib/expertbook/gpu-dumps
+mkdir -p "$dir"
+out=$dir/$(date -u +%Y%m%dT%H%M%SZ)
+cat "$1/data" >"$out.new" && mv "$out.new" "$out"
+ls -t "$dir" | tail -n +11 | while read -r old; do rm -f "$dir/$old"; done

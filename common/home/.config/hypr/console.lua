@@ -245,9 +245,9 @@ local function listen(words)
   hl.exec_cmd(string.format(LISTEN, words))
 end
 
-local function quiet_room()
+local function quiet_room(pause)
   hl.exec_cmd("dictation-key hush")
-  hl.exec_cmd("speak-replies hush")
+  hl.exec_cmd(pause and "speak-replies pause" or "speak-replies hush")
 end
 
 local SHIFTED = {
@@ -294,10 +294,10 @@ never_mind = hl.bind("Escape", function()
 end, { description = "Throw away what followed the wake word" })
 never_mind:set_enabled(false)
 
-function listen_woken()
+function listen_woken(pause)
   listening = true
   never_mind:set_enabled(true)
-  quiet_room()
+  quiet_room(pause)
 end
 
 function listen_done(sent, shown)

@@ -582,7 +582,7 @@ class Listener:
                             session = self.session = Session(False, True, woken=True, reply=reply, opener=GO_ON if interrupts else NAME)
                             self.reply_until = 0
                         log(f"{'reply begins' if reply else 'interrupted by' if interrupts else 'woken by'} {heard!r}")
-                        threading.Thread(target=subprocess.run, args=(["hyprctl", "eval", "listen_woken()"],),
+                        threading.Thread(target=subprocess.run, args=(["hyprctl", "eval", f"listen_woken({'true' if interrupts else 'false'})"],),
                                          kwargs={"capture_output": True}, daemon=True).start()
                         self.run(session, recorder, phrase)
                         heard_lately.clear()
@@ -859,6 +859,8 @@ class Listener:
             log(f"{session.pieces} pieces went out early, the last one {time.time() - session.typed_at:.1f} s before the end")
             text = " ".join(text.split()[session.sent:]) or NOTHING_LEFT if text else TAKEN_BACK
         self.deliver(text, session.visible, session)
+        if session.opener is GO_ON:
+            subprocess.run(["speak-replies", "hush" if text else "resume"])
         if voices and VOICEPRINT.exists():
             how = "key" if session.hold else "reply" if session.reply else "go-on" if session.opener is GO_ON else "name"
             threading.Thread(target=self.note_speaker, args=(how, voices, text), daemon=True).start()
