@@ -64,6 +64,7 @@ MORE = " ..."
 NOTHING_LEFT = "That's all."
 TAKEN_BACK = "Cancel all of that."
 LEAST_WORDS = 4
+AWAKE_AFTER_SPEECH = 600
 WORDS_AFTER = 2
 BETWEEN_MESSAGES = 0.6
 OPENERS = re.compile(r"\W*(?:(?:no|wait|actually|sorry|i mean|instead|scratch that|well|so|okay|ok|yeah|yes|um+|uh+)\W+)+", re.I)
@@ -923,6 +924,7 @@ class Listener:
         caption(None)
         if text:
             self.type(session, re.sub(r"\.\.+$", ".", text))
+            subprocess.Popen(["busy", "for", "speech", str(AWAKE_AFTER_SPEECH)])
         sent, shown = ("true" if text else "false"), ("true" if visible else "false")
         subprocess.run(["hyprctl", "eval", f"listen_done({sent}, {shown})"], capture_output=True)
 
