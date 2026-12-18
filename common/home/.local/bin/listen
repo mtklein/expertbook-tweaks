@@ -801,6 +801,7 @@ class Listener:
             self.type(session, text + MORE)
 
     def type(self, session, text):
+        subprocess.Popen(["busy", "for", "speech", str(AWAKE_AFTER_SPEECH)])
         time.sleep(max(0, session.typed_at + BETWEEN_MESSAGES - time.time()))
         text = text.replace("]==]", "] ==]")
         with open(DICTATED, "a") as dictated:
@@ -924,7 +925,6 @@ class Listener:
         caption(None)
         if text:
             self.type(session, re.sub(r"\.\.+$", ".", text))
-            subprocess.Popen(["busy", "for", "speech", str(AWAKE_AFTER_SPEECH)])
         sent, shown = ("true" if text else "false"), ("true" if visible else "false")
         subprocess.run(["hyprctl", "eval", f"listen_done({sent}, {shown})"], capture_output=True)
 
