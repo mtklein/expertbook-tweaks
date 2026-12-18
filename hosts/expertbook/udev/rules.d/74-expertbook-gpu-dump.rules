@@ -1,1 +1,1 @@
-ACTION=="add", SUBSYSTEM=="devcoredump", RUN+="/etc/expertbook/libexec/save-gpu-dump /sys%p"
+ACTION=="add", SUBSYSTEM=="devcoredump", RUN+="/bin/sh /etc/expertbook/libexec/save-gpu-dump /sys%p"
