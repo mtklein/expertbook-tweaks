@@ -527,7 +527,7 @@ class Listener:
         recorder = self.record()
         vad = self.sherpa.VoiceActivityDetector(self.waiting_vad_config, buffer_size_in_seconds=30)
         recent = collections.deque(maxlen=int(BEFORE_SPEECH * RATE / CHUNK))
-        phrase, checked, reply, began, named = None, 0, False, 0, False
+        phrase, checked, reply, began, named, went_on = None, 0, False, 0, False, 0
         heard_lately = collections.deque(maxlen=int(ROOM_WINDOW * RATE / CHUNK))
         since_judged, quiet, judged_before = 0, True, 0
         try:
@@ -554,7 +554,7 @@ class Listener:
                 if phrase is None:
                     if not speaking:
                         continue
-                    phrase, checked = list(recent), 0
+                    phrase, checked, went_on = list(recent), 0, 0
                     began = time.time()
                     quiet = not self.noisy
                     judged_before = self.room_judged
@@ -574,7 +574,11 @@ class Listener:
                     elif not quiet:
                         heard = ""
                     reply = self.reply_until > 0 and began >= self.reply_from and not NAME.match(heard) and not FILLER.fullmatch(heard)
-                    interrupts = not NAME.match(heard) and GO_ON.match(heard) and speaking_aloud() and self.is_owner(phrase)
+                    went_on = went_on + 1 if not NAME.match(heard) and GO_ON.match(heard) and speaking_aloud() else 0
+                    twice = went_on >= 2 or (went_on == 1 and not speaking and self.still_goes_on(phrase))
+                    if went_on and not twice and not speaking:
+                        log(f"go-on word in one decode only, not acted on: {heard!r}")
+                    interrupts = twice and self.is_owner(phrase)
                     if reply or NAME.match(heard) or interrupts:
                         with self.lock:
                             if self.session:
@@ -601,6 +605,10 @@ class Listener:
             self.close_for_reply()
             recorder.terminate()
             recorder.wait()
+
+    def still_goes_on(self, phrase):
+        later = phrase[int(BEFORE_SPEECH * RATE / CHUNK) // 2:]
+        return bool(GO_ON.match(self.model.transcribe(self.samples(b"".join(later)))))
 
     def is_owner(self, phrase):
         if not VOICEPRINT.exists():
