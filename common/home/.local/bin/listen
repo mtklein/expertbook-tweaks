@@ -33,6 +33,7 @@ SILENCE_WHEN_FINISHED = 0.7
 FINISHED = 0.8
 JUDGE_EVERY = 0.3
 SPEAKER = MODELS / "speaker.onnx"
+SNIPPETS = Path.home() / "okay-snippets"
 VOICEPRINT = Path.home() / ".local/state/listen-voiceprint.npy"
 VOICES = Path.home() / ".local/state/listen-voices.jsonl"
 OWN_VOICES = Path.home() / ".local/state/listen-own-voices.npy"
@@ -527,7 +528,7 @@ class Listener:
         recorder = self.record()
         vad = self.sherpa.VoiceActivityDetector(self.waiting_vad_config, buffer_size_in_seconds=30)
         recent = collections.deque(maxlen=int(BEFORE_SPEECH * RATE / CHUNK))
-        phrase, checked, reply, began, named = None, 0, False, 0, False
+        phrase, checked, reply, began, named, texts, keep = None, 0, False, 0, False, [], False
         heard_lately = collections.deque(maxlen=int(ROOM_WINDOW * RATE / CHUNK))
         since_judged, quiet, judged_before = 0, True, 0
         try:
@@ -554,7 +555,7 @@ class Listener:
                 if phrase is None:
                     if not speaking:
                         continue
-                    phrase, checked = list(recent), 0
+                    phrase, checked, texts, keep = list(recent), 0, [], False
                     began = time.time()
                     quiet = not self.noisy
                     judged_before = self.room_judged
@@ -574,7 +575,9 @@ class Listener:
                     elif not quiet:
                         heard = ""
                     reply = self.reply_until > 0 and began >= self.reply_from and not NAME.match(heard) and not FILLER.fullmatch(heard)
+                    texts.append(heard)
                     goes_on = not NAME.match(heard) and bool(GO_ON.match(heard)) and speaking_aloud()
+                    keep = keep or goes_on
                     twice = goes_on and self.still_goes_on(phrase)
                     if goes_on:
                         log(f"go-on word {'confirmed' if twice else 'in one decode only, not acted on'}: {heard!r}")
@@ -586,6 +589,8 @@ class Listener:
                             session = self.session = Session(False, True, woken=True, reply=reply, opener=GO_ON if interrupts else NAME)
                             self.reply_until = 0
                         log(f"{'reply begins' if reply else 'interrupted by' if interrupts else 'woken by'} {heard!r}")
+                        if keep:
+                            self.keep_snippet(phrase, texts, "acted on" if interrupts else "not acted on")
                         threading.Thread(target=subprocess.run, args=(["hyprctl", "eval", f"listen_woken({'true' if interrupts else 'false'})"],),
                                          kwargs={"capture_output": True}, daemon=True).start()
                         self.run(session, recorder, phrase)
@@ -598,6 +603,8 @@ class Listener:
                         phrase, named = None, False
                         continue
                 if not speaking:
+                    if keep:
+                        self.keep_snippet(phrase, texts, "not acted on")
                     if not named:
                         self.note_voice("room", self.both(b"".join(phrase)))
                     phrase, named = None, False
@@ -605,6 +612,17 @@ class Listener:
             self.close_for_reply()
             recorder.terminate()
             recorder.wait()
+
+    def keep_snippet(self, phrase, texts, outcome):
+        import wave
+        SNIPPETS.mkdir(mode=0o700, exist_ok=True)
+        name = SNIPPETS / time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+        with wave.open(f"{name}.wav", "wb") as out:
+            out.setnchannels(BYTES // 2)
+            out.setsampwidth(2)
+            out.setframerate(RATE)
+            out.writeframes(b"".join(phrase))
+        Path(f"{name}.txt").write_text(outcome + "\n" + "\n".join(texts) + "\n")
 
     def still_goes_on(self, phrase):
         later = phrase[int(BEFORE_SPEECH * RATE / CHUNK) // 2:]
