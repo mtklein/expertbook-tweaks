@@ -1,0 +1,8 @@
+#!/bin/sh
+file=$HOME/.local/state/stargaze
+case ${1:-toggle} in
+  on) : >"$file" ;;
+  off) rm -f "$file" ;;
+  toggle) if [ -e "$file" ]; then rm -f "$file"; else : >"$file"; fi ;;
+  *) echo "usage: stargaze [on|off|toggle]" >&2; exit 2 ;;
+esac

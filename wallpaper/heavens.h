@@ -8,6 +8,7 @@ struct point {
 
 static struct point points[STARS + PLANETS];
 static int shown;
+static float dark, galaxy[9], galaxy_light;
 static struct {
     float x, y, sun[3], north[2], strength, light;
 } moon;
@@ -72,10 +73,33 @@ static void add(const struct frame *f, double ra, double dec, float magnitude, f
     double v[3];
     horizon(f, ra, dec, v);
     if (v[2] < 0.02) return;
-    magnitude += (float)(0.25 * (1 / (v[2] + 0.05) - 0.95));
+    magnitude += (float)((0.25 - 0.13 * dark) * (1 / (v[2] + 0.05) - 0.95));
     struct point p = {.magnitude = limit - magnitude, .tint = tint};
     if (p.magnitude <= 0 || !project(f, v, &p.x, &p.y) || fabsf(p.x) > 1 || fabsf(p.y) > 1) return;
     points[shown++] = p;
+}
+
+static void seen(const struct frame *f, double ra, double dec, double out[3]) {
+    const double facing = 135 * turn, up = 35 * turn;
+    double v[3];
+    horizon(f, ra, dec, v);
+    double ahead = v[0] * sin(facing) + v[1] * cos(facing);
+    out[0] = v[0] * cos(facing) - v[1] * sin(facing);
+    out[1] = v[2] * cos(up) - ahead * sin(up);
+    out[2] = ahead * cos(up) + v[2] * sin(up);
+}
+
+static void milky_way(const struct frame *f, float light) {
+    double centre[3], pole[3];
+    seen(f, 266.40499 * turn, -28.93617 * turn, centre);
+    seen(f, 192.85948 * turn, 27.12825 * turn, pole);
+    double across[3] = {pole[1] * centre[2] - pole[2] * centre[1], pole[2] * centre[0] - pole[0] * centre[2], pole[0] * centre[1] - pole[1] * centre[0]};
+    for (int i = 0; i < 3; i++) {
+        galaxy[i * 3] = (float)centre[i];
+        galaxy[i * 3 + 1] = (float)across[i];
+        galaxy[i * 3 + 2] = (float)pole[i];
+    }
+    galaxy_light = light;
 }
 
 static void heavens(double when, double lat, double lon, float sun, float aspect) {
@@ -120,12 +144,15 @@ static void heavens(double when, double lat, double lon, float sun, float aspect
         moon.strength = (float)((0.20 + 0.58 * night) * fmax(0, fmin(1, (m[2] + 0.02) * 12)));
     }
     shown = 0;
+    galaxy_light = 0;
     static const float suns[] = {-18, -14, -11, -8, -6, -4, -1}, faintest[] = {3.6f, 3.4f, 2.7f, 1.4f, 0.0f, -2.0f, -5.0f};
     if (sun >= -1) return;
     int i = 5;
     while (i > 0 && sun < suns[i]) i--;
     float k = fmaxf(0, fminf(1, (sun - suns[i]) / (suns[i + 1] - suns[i])));
-    float limit = faintest[i] + (faintest[i + 1] - faintest[i]) * k - 0.8f * moon.light;
+    float deep = dark * fmaxf(0, fminf(1, (-10 - sun) / 8));
+    float limit = faintest[i] + (faintest[i + 1] - faintest[i]) * k + 2.9f * deep - (0.8f + 1.7f * dark) * moon.light;
+    milky_way(&f, deep * (1 - 0.8f * fminf(1, moon.light)));
     for (int j = 0; j < STARS && stars[j].magnitude < limit; j++) add(&f, stars[j].ra, stars[j].dec, stars[j].magnitude, stars[j].tint, limit);
     static const float base[] = {-0.4f, -4.4f, -1.5f, -9.4f, -8.9f}, fade[] = {0.03f, 0.013f, 0.016f, 0.005f, 0.044f}, tint[] = {0.9f, 0.6f, 1.6f, 0.7f, 1.0f};
     double earth[3];

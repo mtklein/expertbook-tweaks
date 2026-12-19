@@ -45,7 +45,7 @@ static struct output *outputs;
 static EGLDisplay egl;
 static EGLConfig config;
 static EGLContext context;
-static GLuint program, dots, disc;
+static GLuint program, dots, disc, glow;
 static float dim = 0.6f;
 static float sky[ROWS][3];
 static const float WINDOW = 45;
@@ -137,6 +137,8 @@ static void clouds(float sun) {
     wet = fmaxf(0, fminf(1, rain / 100));
     snow = fmaxf(0, fminf(1, flakes / 100));
     haze = fmaxf(0.001f, dust / 1000);
+    cover *= 1 - dark;
+    haze = expf(logf(haze) + dark * (logf(haze_at[0]) - logf(haze)));
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
     double passed = last.tv_sec ? (double)(t.tv_sec - last.tv_sec) + (double)(t.tv_nsec - last.tv_nsec) / 1e9 : 0;
@@ -197,9 +199,16 @@ static int look_up(void) {
     float sun = sun_height((float)now, (float)dawn, (float)rise, (float)set, (float)dusk);
     static time_t placed;
     int moved = 0;
+    snprintf(path, sizeof path, "%s/.local/state/stargaze", home ? home : "");
+    float darkness = access(path, F_OK) == 0 ? fmaxf(0, fminf(1, (-6 - sun) / 6)) : 0;
+    if (darkness != dark) {
+        dark = darkness;
+        placed = 0;
+        moved = 1;
+    }
     if (placed != t && (labs((long)(t - placed)) >= 20 || !placed)) {
         double lat, lon;
-        int before = shown || moon.strength > 0;
+        int before = shown || galaxy_light > 0 || moon.strength > 0;
         shown = 0;
         moon.strength = moon.light = 0;
         snprintf(path, sizeof path, "%s/.local/state/sky-place", home ? home : "");
@@ -208,7 +217,7 @@ static int look_up(void) {
             if (fscanf(f, "%lf %lf", &lat, &lon) == 2) heavens((double)t, lat, lon, sun, 1.6f);
             fclose(f);
         }
-        moved = before || shown || moon.strength > 0;
+        moved |= before || shown || galaxy_light > 0 || moon.strength > 0;
         placed = t;
     }
     double was[2] = {shift[0], shift[1]};
@@ -232,6 +241,12 @@ static int look_up(void) {
                 v += (dh ? hk : 1 - hk) * (di ? k : 1 - k) * (dw ? wk : 1 - wk) * sky_at[h + dh][i + di][w + dw][r][c];
             }
             next[r][c] = powf(10, v);
+            if (dark > 0) {
+                static const float natural[3] = {0.00024f, 0.00025f, 0.00032f};
+                float city = 0;
+                for (int a = 0; a < 4; a++) city += ((a & 1) ? hk : 1 - hk) * ((a >> 1) ? wk : 1 - wk) * sky_at[h + (a & 1)][0][w + (a >> 1)][r][c];
+                next[r][c] = fmaxf(0, next[r][c] - dark * powf(10, city)) + dark * natural[c];
+            }
         }
     static float lux = 50, rx = 0.437f, ry = 0.404f;
     float now_lux, now_x, now_y;
@@ -278,14 +293,22 @@ static void draw(struct output *o) {
     glUniform3fv(glGetUniformLocation(program, "shadow"), 1, shadow);
     glUniform3fv(glGetUniformLocation(program, "sheet_light"), 1, cast);
     glDrawArrays(GL_TRIANGLES, 0, 3);
-    if (shown || moon.strength > 0) {
+    if (shown || galaxy_light > 0 || moon.strength > 0) {
         float unit = (float)o->height / 1800, squash = 1.6f * (float)o->height / (float)o->width;
         glEnable(GL_BLEND);
         glBlendFunc(GL_DST_ALPHA, GL_ONE);
         glColorMask(1, 1, 1, 0);
+        if (galaxy_light > 0) {
+            glUseProgram(glow);
+            glUniform1f(glGetUniformLocation(glow, "squash"), squash);
+            glUniform1f(glGetUniformLocation(glow, "strength"), galaxy_light);
+            glUniformMatrix3fv(glGetUniformLocation(glow, "galaxy"), 1, GL_FALSE, galaxy);
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+        }
         if (shown) {
             glUseProgram(dots);
             glUniform1f(glGetUniformLocation(dots, "unit"), unit);
+            glUniform1f(glGetUniformLocation(dots, "deep"), dark);
             glUniform1f(glGetUniformLocation(dots, "squash"), squash);
             glEnableVertexAttribArray(0);
             glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, 0, points);
@@ -581,12 +604,12 @@ static int graphics(void) {
     glAttachShader(dots, compile(GL_VERTEX_SHADER,
         "#version 300 es\n"
         "layout(location = 0) in vec4 star;\n"
-        "uniform float unit, squash;\n"
+        "uniform float unit, squash, deep;\n"
         "out vec3 tint;\n"
         "out float wide;\n"
         "void main() {\n"
         "  gl_Position = vec4(star.x * squash, star.y, 0.0, 1.0); gl_PointSize = 14.0 * unit;\n"
-        "  float peak = min(1.0, star.z) * (0.26 + 0.17 * star.z); wide = 2.2 + 0.55 * star.z;\n"
+        "  float peak = min(1.0, star.z) * (0.26 + 0.17 * star.z) / (1.0 + 0.12 * deep * star.z); wide = 2.2 + 0.55 * star.z;\n"
         "  vec3 warm = mix(vec3(1.0, 0.98, 0.95), vec3(1.0, 0.78, 0.56), clamp((star.w - 0.4) / 1.2, 0.0, 1.0));\n"
         "  tint = peak * mix(vec3(0.74, 0.85, 1.0), warm, clamp((star.w + 0.2) / 0.6, 0.0, 1.0)); }\n"));
     glAttachShader(dots, compile(GL_FRAGMENT_SHADER,
@@ -596,6 +619,40 @@ static int graphics(void) {
         "in float wide;\n"
         "out vec4 colour;\n"
         "void main() { vec2 p = (gl_PointCoord - 0.5) * 14.0; colour = vec4(min(tint, 1.3) * exp(-dot(p, p) / wide), 1.0); }\n"));
+    glow = glCreateProgram();
+    glAttachShader(glow, compile(GL_VERTEX_SHADER,
+        "#version 300 es\n"
+        "out vec2 at;\n"
+        "void main() { at = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0); gl_Position = vec4(at, 0.0, 1.0); }\n"));
+    glAttachShader(glow, compile(GL_FRAGMENT_SHADER,
+        "#version 300 es\n"
+        "precision highp float;\n"
+        "in vec2 at;\n"
+        "uniform float squash, strength;\n"
+        "uniform mat3 galaxy;\n"
+        "out vec4 colour;\n"
+        "float hash(uvec3 v) { v = v * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u;\n"
+        "  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; return float(v.x >> 8u) / 16777216.0; }\n"
+        "float lump(vec3 p) {\n"
+        "  vec3 f = floor(p), t = p - f; ivec3 i = ivec3(f) + 1000; t = t * t * (3.0 - 2.0 * t);\n"
+        "  float a = mix(mix(hash(uvec3(i)), hash(uvec3(i + ivec3(1, 0, 0))), t.x), mix(hash(uvec3(i + ivec3(0, 1, 0))), hash(uvec3(i + ivec3(1, 1, 0))), t.x), t.y);\n"
+        "  float b = mix(mix(hash(uvec3(i + ivec3(0, 0, 1))), hash(uvec3(i + ivec3(1, 0, 1))), t.x), mix(hash(uvec3(i + ivec3(0, 1, 1))), hash(uvec3(i + 1)), t.x), t.y);\n"
+        "  return mix(a, b, t.z); }\n"
+        "void main() {\n"
+        "  const float reach = 0.630597, tall = 0.573576, deep = 0.819152;\n"
+        "  vec2 p = vec2(at.x / squash * 1.6, at.y) * reach / 2.0;\n"
+        "  float k = dot(p, p), depth = (1.0 - k) / (1.0 + k);\n"
+        "  vec3 view = vec3(p * (1.0 + depth), depth), g = galaxy * view;\n"
+        "  float height = view.y * deep + view.z * tall;\n"
+        "  float b = degrees(asin(clamp(g.z, -1.0, 1.0))), l = degrees(atan(g.y, g.x));\n"
+        "  float along = 0.35 + exp(-l * l / 1600.0) + 0.25 * exp(-(l - 80.0) * (l - 80.0) / 625.0) + 0.2 * exp(-(l + 75.0) * (l + 75.0) / 400.0);\n"
+        "  float wide = 5.0 + 5.0 * exp(-l * l / 625.0);\n"
+        "  float band = exp(-b * b / (2.0 * wide * wide)) + 0.22 * exp(-b * b / (12.0 * wide * wide));\n"
+        "  float cloud = 0.5 * lump(g * 7.0) + 0.3 * lump(g * 17.0 + 9.0) + 0.2 * lump(g * 41.0 + 23.0);\n"
+        "  float rift = 1.0 - 0.55 * exp(-(b - 1.0) * (b - 1.0) / 6.0) * smoothstep(0.45, 0.6, lump(g * 11.0 + 51.0)) * smoothstep(150.0, 60.0, abs(l));\n"
+        "  float air = smoothstep(0.02, 0.2, height) * pow(10.0, -0.048 * (1.0 / (max(height, 0.0) + 0.05) - 0.95));\n"
+        "  float grain = 0.92 + 0.16 * hash(uvec3(uvec2(gl_FragCoord.xy), 5u));\n"
+        "  colour = vec4(vec3(0.82, 0.88, 1.0) * 0.085 * strength * along * band * (0.35 + 1.3 * cloud) * rift * air * grain, 1.0); }\n"));
     disc = glCreateProgram();
     glAttachShader(disc, compile(GL_VERTEX_SHADER,
         "#version 300 es\n"
@@ -621,8 +678,8 @@ static int graphics(void) {
         "  float glow = strength.y * 0.10 * exp(-max(r - 1.0, 0.0) * 1.1) * smoothstep(5.0, 3.0, r);\n"
         "  colour = vec4(vec3(1.0, 0.95, 0.80) * strength.x * day * (1.0 - 0.28 * seas) + vec3(0.85, 0.92, 1.0) * glow, 1.0); }\n"));
     GLint linked = 1;
-    const GLuint all[] = {program, dots, disc};
-    for (int i = 0; i < 3; i++) {
+    const GLuint all[] = {program, dots, disc, glow};
+    for (int i = 0; i < 4; i++) {
         GLint good = 0;
         glLinkProgram(all[i]);
         glGetProgramiv(all[i], GL_LINK_STATUS, &good);
