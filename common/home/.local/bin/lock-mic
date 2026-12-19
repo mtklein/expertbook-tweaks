@@ -1,0 +1,13 @@
+#!/bin/sh
+list=$XDG_RUNTIME_DIR/lock-muted-microphones
+case ${1:-} in
+  on)
+    pactl -f json list sources | jq -r '.[] | select(.monitor_source == "" and .mute == false) | .name' | while read -r name; do
+      pactl set-source-mute "$name" 1 && echo "$name" >>"$list"
+    done ;;
+  off)
+    [ -e "$list" ] || exit 0
+    while read -r name; do pactl set-source-mute "$name" 0; done <"$list"
+    rm -f "$list" ;;
+  *) echo "usage: lock-mic on | off" >&2; exit 2 ;;
+esac
