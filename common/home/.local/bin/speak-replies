@@ -26,7 +26,7 @@ PACE = {MAIN: 0.87, QUOTE: 1.0}
 RATE = 22050
 HOLD_MEDIA = 2
 REPLY_TO_QUESTION = 8.0
-REPLY_TO_STATEMENT = 1.5
+REPLY_TO_STATEMENT = 2.5
 LISTEN = RUNTIME / "listen.sock"
 REPLIES = HOME / ".local/state/listen-for-replies"
 
