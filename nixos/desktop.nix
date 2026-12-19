@@ -196,7 +196,7 @@
   systemd.user.timers.flatpak-update = {
     wantedBy = [ "timers.target" ];
     timerConfig = {
-      OnCalendar = "05:10";
+      OnCalendar = "04:40";
       Persistent = true;
     };
   };

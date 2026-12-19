@@ -1,0 +1,5 @@
+#!/bin/sh
+case "$1" in
+pre) /etc/expertbook/libexec/update-wake arm ;;
+post) /etc/expertbook/libexec/update-wake woke ;;
+esac

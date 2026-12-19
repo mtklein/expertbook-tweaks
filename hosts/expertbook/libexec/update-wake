@@ -1,0 +1,84 @@
+#!/bin/sh
+alarm=/sys/class/rtc/rtc0/wakealarm
+armed=/run/update-wake
+override=/run/update-wake-at
+user=mtklein
+
+on_mains() {
+  for supply in /sys/class/power_supply/*; do
+    [ "$(cat "$supply/type" 2>/dev/null)" = Battery ] && continue
+    [ "$(cat "$supply/online" 2>/dev/null)" = 1 ] && return 0
+  done
+  return 1
+}
+
+held_awake() {
+  busctl --json=short call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager ListInhibitors |
+    grep -q '"[a-z:-]*handle-lid-switch[a-z:-]*","[^"]*","[^"]*","block"'
+}
+
+rest() {
+  if /etc/expertbook/libexec/lid-closed && ! held_awake; then
+    echo "update-wake: $1, lid closed, sleeping again" >&2
+    exec systemctl suspend-then-hibernate
+  fi
+  echo "update-wake: $1, staying awake" >&2
+  exit 0
+}
+
+started_since() {
+  stamp=$("$@" show -P InactiveExitTimestamp "$unit")
+  [ -n "$stamp" ] && [ "$(date -d "$stamp" +%s)" -ge "$since" ]
+}
+
+settle() {
+  unit=$1
+  shift
+  started_since "$@" || "$@" start --no-block "$unit"
+  sleep 5
+  while [ "$(date +%s)" -lt "$limit" ]; do
+    case $("$@" is-active "$unit") in active|activating|reloading) sleep 5 ;; *) break ;; esac
+  done
+  echo "update-wake: $unit $("$@" show -P Result "$unit")" >&2
+}
+
+case $1 in
+arm)
+  echo 0 >"$alarm"
+  rm -f "$armed"
+  if [ -e "$override" ]; then
+    at=$(date -d "$(cat "$override")" +%s)
+    rm -f "$override"
+  else
+    on_mains || exit 0
+    at=$(date -d 04:39 +%s)
+    [ "$at" -gt "$(($(date +%s) + 60))" ] || at=$(date -d 'tomorrow 04:39' +%s)
+  fi
+  echo "$at" >"$alarm" && echo "$at" >"$armed"
+  ;;
+woke)
+  [ -e "$armed" ] || exit 0
+  at=$(cat "$armed")
+  rm -f "$armed"
+  echo 0 >"$alarm"
+  now=$(date +%s)
+  [ "$now" -ge "$((at - 5))" ] && [ "$now" -le "$((at + 90))" ] || exit 0
+  systemctl --no-block start "update-wake@$at.service"
+  ;;
+run)
+  since=$(($2 - 60))
+  limit=$(($2 + 2700))
+  on_mains || rest "on battery"
+  tries=0
+  until getent hosts api.github.com >/dev/null; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 9 ] || rest "no network"
+    sleep 5
+  done
+  wait=$(($2 + 70 - $(date +%s)))
+  [ "$wait" -le 0 ] || sleep "$wait"
+  settle nixos-upgrade.service systemctl
+  settle flatpak-update.service systemctl --user -M "$user@"
+  rest "updates finished"
+  ;;
+esac
