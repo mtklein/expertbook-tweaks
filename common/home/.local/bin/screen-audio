@@ -23,6 +23,11 @@ def microphone_tool(*args):
         return ""
 
 
+def title(device):
+    described = device.get("description")
+    return described if described and described != "(null)" else device["name"]
+
+
 def log(text):
     print(text, file=sys.stderr, flush=True)
 
@@ -174,7 +179,7 @@ def reconcile():
         wanted = built_in[0]
     if wanted is not None and (default is None or wanted["index"] != default["index"]):
         subprocess.run(["pactl", "set-default-sink", wanted["name"]])
-        log(f"default output -> {wanted.get('description') or wanted['name']}")
+        log(f"default output -> {title(wanted)}")
         default = wanted
     sources = [s for s in run_json("pactl", "-f", "json", "list", "sources")
                if s.get("properties", {}).get("device.class") != "monitor" and not s.get("name", "").startswith("mic.")]
@@ -217,7 +222,7 @@ def reconcile():
             continue
         moved = subprocess.run(["pactl", "move-sink-input", str(stream["index"]), target["name"]]).returncode == 0
         name = found[0].get("class") if found else stream.get("properties", {}).get("application.name", "stream")
-        log(f"{name}: stream {stream['index']} -> {target.get('description') or target['name']}" + ("" if moved else " (failed)"))
+        log(f"{name}: stream {stream['index']} -> {title(target)}" + ("" if moved else " (failed)"))
     if MIC_MODE:
         microphone_tool("wire")
 
