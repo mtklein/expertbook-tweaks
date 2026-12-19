@@ -1,0 +1,4 @@
+#!/bin/sh
+last=$(jq -rs 'map(select(.recordKind == "ccd" and .isArchived != true and .lastFocusedAt != null)) | max_by(.lastFocusedAt) | .sessionId // empty' "$HOME"/.config/Claude/claude-code-sessions/*/*/local_*.json 2>/dev/null)
+if [ -n "$last" ]; then exec claude-desktop "claude://claude.ai/epitaxy/$last"; fi
+exec claude-desktop

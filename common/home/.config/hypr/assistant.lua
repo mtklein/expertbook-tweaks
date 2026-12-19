@@ -2,7 +2,7 @@ local NAME = "assistant"
 local SPECIAL = "special:" .. NAME
 local CLASS = "com.anthropic.Claude"
 local APPS = { [CLASS] = true }
-local START = "claude-desktop"
+local START = "claude-app"
 local CLASS_RULE = "com\\.anthropic\\.Claude"
 local AFTER_RELEASE_MS = 20
 local share = o.console_share
