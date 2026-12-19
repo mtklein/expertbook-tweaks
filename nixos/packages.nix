@@ -110,6 +110,16 @@ rec {
     installPhase = "install -Dm755 redirect.so $out/lib/redirect.so";
   };
 
+  gfn-decode-size = pkgs.stdenv.mkDerivation {
+    pname = "gfn-decode-size";
+    version = "1";
+    src = repo + "/geforcenow-hdr";
+    buildInputs = [ pkgs.vulkan-headers ];
+    hardeningDisable = [ "fortify" "stackprotector" ];
+    buildPhase = "$CC -O2 -Wall -Wextra -shared -fPIC -o decode-size.so decode-size.c";
+    installPhase = "install -Dm755 decode-size.so $out/decode-size.so; install -Dm644 decode-size.json $out/decode-size.json";
+  };
+
   touchpad-bpf = pkgs.stdenv.mkDerivation {
     pname = "touchpad-bpf";
     version = "1";

@@ -1,0 +1,15 @@
+{
+  "file_format_version": "1.2.0",
+  "layer": {
+    "name": "VK_LAYER_expertbook_decode_size",
+    "type": "GLOBAL",
+    "library_path": "./decode-size.so",
+    "api_version": "1.4.0",
+    "implementation_version": "1",
+    "description": "Reports 8192x8192 as the largest H.265 decode size",
+    "functions": {
+      "vkGetInstanceProcAddr": "decode_size_instance_proc",
+      "vkGetDeviceProcAddr": "decode_size_device_proc"
+    }
+  }
+}

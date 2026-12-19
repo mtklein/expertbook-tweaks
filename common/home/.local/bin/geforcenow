@@ -18,15 +18,19 @@ else
   set --
 fi
 redirect=$(readlink -f /etc/expertbook/gfn-redirect.so)
+layer=$(readlink -f /etc/expertbook/gfn-decode-size)
 flatpak run "$@" \
   --filesystem="${redirect%/*}:ro" \
+  --filesystem="$layer:ro" \
+  --env=GFN_LAYER_PATH="$layer" \
+  --env=VK_INSTANCE_LAYERS=VK_LAYER_expertbook_decode_size \
   --env=SDL_VIDEODRIVER=wayland \
   ${edid:+--env=GAMESCOPE_PATCHED_EDID_FILE="$edid"} \
   --env=GFN_FAKE_DIR="$dir/steamos" \
   --env=LD_PRELOAD="$redirect" \
   ${GFN_VULKAN_DRIVER:+--env=VK_ICD_FILENAMES="$GFN_VULKAN_DRIVER"} \
   ${GFN_ENV:+$(printf -- "--env=%s " $GFN_ENV)} \
-  --command=bash com.nvidia.geforcenow -c 'cd /app/cef && exec ./GeForceNOW'
+  --command=bash com.nvidia.geforcenow -c 'export VK_LAYER_PATH="$GFN_LAYER_PATH${VK_LAYER_PATH:+:$VK_LAYER_PATH}"; cd /app/cef && exec ./GeForceNOW'
 status=$?
 [ -z "$key" ] || "$dir/profile" save "$key"
 exit $status

@@ -77,6 +77,7 @@
     };
     "expertbook/piper-venv".source = pkgs.python3.withPackages (p: [ (p.toPythonModule pkgs.piper-tts) ]);
     "expertbook/gfn-redirect.so".source = "${ours.gfn-redirect}/lib/redirect.so";
+    "expertbook/gfn-decode-size".source = ours.gfn-decode-size;
     "expertbook/claude-tray.png".source = "${ours.claude-desktop}/lib/claude-desktop/resources/TrayIconLinux-Dark.png";
     "expertbook/silero_vad.onnx".source = ours.silero-vad;
     "expertbook/call-quiet-env".source = pkgs.python3.withPackages (p: [ p.sherpa-onnx p.numpy ]);
