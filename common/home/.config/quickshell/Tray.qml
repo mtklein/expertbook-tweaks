@@ -16,7 +16,7 @@ Row {
       IconImage {
         anchors.centerIn: parent
         implicitSize: 14
-        source: entry.claude ? "file://" + Quickshell.env("HOME") + "/claude-desktop/root/usr/lib/claude-desktop/resources/TrayIconLinux-Dark.png" : entry.modelData.icon
+        source: entry.claude ? "file:///etc/expertbook/claude-tray.png" : entry.modelData.icon
       }
       MouseArea {
         anchors.fill: parent

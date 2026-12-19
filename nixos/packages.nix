@@ -34,6 +34,32 @@ rec {
     installPhase = "install -Dm755 clock-bridge $out/bin/clock-bridge";
   };
 
+  claude-desktop = pkgs.stdenv.mkDerivation rec {
+    pname = "claude-desktop";
+    version = "19.39161.4";
+    src = pkgs.fetchurl {
+      url = "https://downloads.claude.ai/claude-desktop/apt/stable/pool/main/c/claude-desktop/claude-desktop_${version}_amd64.deb";
+      sha256 = "ddd61c133cdafbc7b025a6ef030efe71c2fc99fb78bab394f346dba8a4a686a5";
+    };
+    nativeBuildInputs = with pkgs; [ dpkg makeWrapper ];
+    unpackPhase = "dpkg-deb --fsys-tarfile $src | tar -x --no-same-owner --no-same-permissions";
+    dontBuild = true;
+    dontFixup = true;
+    libraries = pkgs.lib.makeLibraryPath (with pkgs; [
+      gtk3 glib nss nspr libnotify at-spi2-core at-spi2-atk atk libdrm libgbm mesa libsecret libuuid
+      alsa-lib cups expat dbus pango cairo gdk-pixbuf libxkbcommon systemd pipewire libpulseaudio wayland
+      libGL vulkan-loader fontconfig freetype zlib krb5 libappindicator-gtk3 stdenv.cc.cc.lib
+      libx11 libxcomposite libxdamage libxext libxfixes libxrandr libxcb libxtst libxi libxcursor libxrender libxscrnsaver libxshmfence libxkbfile
+    ]);
+    installPhase = ''
+      mkdir -p $out/bin
+      cp -r usr/lib usr/share $out/
+      makeWrapper $out/lib/claude-desktop/claude-desktop $out/bin/claude-desktop \
+        --prefix NIX_LD_LIBRARY_PATH : "$libraries" \
+        --add-flags "--ozone-platform-hint=auto --enable-features=WaylandWpColorManagerV1 --password-store=gnome-libsecret"
+    '';
+  };
+
   shot = pkgs.stdenv.mkDerivation {
     pname = "shot";
     version = "1";
