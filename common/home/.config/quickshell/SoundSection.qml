@@ -7,6 +7,8 @@ Column {
   id: root
   property bool active: false
   property string testing: ""
+  property bool appsOpen: false
+  readonly property bool hasApps: Sound.apps.length > 0
   readonly property bool named: groups.length > 1
   readonly property bool oneMic: Sound.inputs.length <= 1
   readonly property int nameWidth: named ? 150 : 4
@@ -37,6 +39,7 @@ Column {
     Column {
       id: group
       required property var modelData
+      required property int index
       readonly property var output: modelData.output
       readonly property var input: modelData.input
       readonly property bool chosen: input !== null && Sound.isChosen(input)
@@ -78,13 +81,86 @@ Column {
         }
         BarText {
           id: level
-          anchors.right: parent.right
-          anchors.rightMargin: 8
+          anchors.right: chevron.left
           anchors.verticalCenter: parent.verticalCenter
           width: 34
           horizontalAlignment: Text.AlignRight
           color: Theme.dimText
           text: group.output ? Math.round(group.output.audio.volume * 100) + "%" : ""
+        }
+        BarIcon {
+          id: chevron
+          anchors.right: parent.right
+          height: parent.height
+          width: root.hasApps && group.index === 0 ? 26 : 8
+          color: Theme.dimText
+          text: !root.hasApps || group.index !== 0 ? "" : (root.appsOpen ? "󰅃" : "󰅀")
+          MouseArea {
+            anchors.fill: parent
+            enabled: root.hasApps && group.index === 0
+            onClicked: root.appsOpen = !root.appsOpen
+          }
+        }
+      }
+
+      Item {
+        visible: group.index === 0 && group.output !== null
+        width: parent.width
+        height: root.appsOpen ? Sound.apps.length * Theme.rowHeight : 0
+        clip: true
+        Behavior on height { Ease {} }
+        Column {
+          width: parent.width
+          Repeater {
+            model: Sound.apps
+            Item {
+              id: app
+              required property var modelData
+              readonly property var first: modelData.nodes[0]
+              readonly property real volume: first && first.audio ? first.audio.volume : 0
+              readonly property bool muted: !!(first && first.audio && first.audio.muted)
+              width: parent.width
+              height: Theme.rowHeight
+              BarText {
+                id: appName
+                x: root.nameWidth + 8
+                anchors.verticalCenter: parent.verticalCenter
+                width: 96
+                elide: Text.ElideRight
+                color: app.muted ? Theme.dimText : Theme.barText
+                text: app.modelData.name
+                MouseArea {
+                  anchors.fill: parent
+                  onClicked: {
+                    var to = !app.muted
+                    for (var i = 0; i < app.modelData.nodes.length; i++) app.modelData.nodes[i].audio.muted = to
+                  }
+                }
+              }
+              Slider {
+                anchors.left: appName.right
+                anchors.right: appLevel.left
+                anchors.rightMargin: 8
+                value: app.volume
+                onMoved: function(v) {
+                  for (var i = 0; i < app.modelData.nodes.length; i++) {
+                    app.modelData.nodes[i].audio.muted = false
+                    app.modelData.nodes[i].audio.volume = v
+                  }
+                }
+              }
+              BarText {
+                id: appLevel
+                anchors.right: parent.right
+                anchors.rightMargin: 34
+                anchors.verticalCenter: parent.verticalCenter
+                width: 34
+                horizontalAlignment: Text.AlignRight
+                color: Theme.dimText
+                text: app.muted ? "off" : Math.round(app.volume * 100) + "%"
+              }
+            }
+          }
         }
       }
 

@@ -58,7 +58,35 @@ Singleton {
 
   function toggleMuted() { setMuted(!muted) }
 
+  readonly property var streams: {
+    var all = Pipewire.nodes.values
+    var out = []
+    for (var i = 0; i < all.length; i++) {
+      var n = all[i]
+      if (!n.isStream || n.isSink || !n.audio) continue
+      if (/^(bridge|mic)\./.test(String(n.name))) continue
+      out.push(n)
+    }
+    return out
+  }
+
+  readonly property var apps: {
+    var order = []
+    var found = {}
+    for (var i = 0; i < streams.length; i++) {
+      var n = streams[i]
+      var name = String((n.properties && n.properties["application.name"]) || n.nickname || n.description || n.name)
+      if (!found[name]) {
+        found[name] = { name: name, nodes: [] }
+        order.push(found[name])
+      }
+      found[name].nodes.push(n)
+    }
+    order.sort(function(a, b) { return a.name.localeCompare(b.name) })
+    return order
+  }
+
   PwObjectTracker {
-    objects: root.outputs.concat(root.inputs)
+    objects: root.outputs.concat(root.inputs).concat(root.streams)
   }
 }
