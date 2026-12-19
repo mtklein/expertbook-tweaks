@@ -151,8 +151,8 @@ static void heavens(double when, double lat, double lon, float sun, float aspect
     while (i > 0 && sun < suns[i]) i--;
     float k = fmaxf(0, fminf(1, (sun - suns[i]) / (suns[i + 1] - suns[i])));
     float deep = dark * fmaxf(0, fminf(1, (-10 - sun) / 8));
-    float limit = faintest[i] + (faintest[i + 1] - faintest[i]) * k + 2.9f * deep - (0.8f + 1.7f * dark) * moon.light;
-    milky_way(&f, deep * (1 - 0.8f * fminf(1, moon.light)));
+    float limit = faintest[i] + (faintest[i + 1] - faintest[i]) * k + 2.9f * deep - (0.8f + 0.4f * dark) * moon.light;
+    milky_way(&f, deep * (1 - 0.6f * fminf(1, moon.light)));
     for (int j = 0; j < STARS && stars[j].magnitude < limit; j++) add(&f, stars[j].ra, stars[j].dec, stars[j].magnitude, stars[j].tint, limit);
     static const float base[] = {-0.4f, -4.4f, -1.5f, -9.4f, -8.9f}, fade[] = {0.03f, 0.013f, 0.016f, 0.005f, 0.044f}, tint[] = {0.9f, 0.6f, 1.6f, 0.7f, 1.0f};
     double earth[3];

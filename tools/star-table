@@ -3,7 +3,7 @@ import gzip
 import math
 import sys
 
-FAINTEST, YEAR = 4.0, 2030
+FAINTEST, YEAR = 6.5, 2030
 
 def precess(ra, dec):
     t = (YEAR - 2000) / 100
