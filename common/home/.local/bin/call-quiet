@@ -10,7 +10,7 @@ import sherpa_onnx
 
 RATE = 16000
 CHUNK = 512
-QUIET = 8.0
+QUIET = 4.0
 VOICE_LEVEL = 0.003
 APP = "Claude"
 MODEL = "/etc/expertbook/listen-models/silero_vad.onnx"
