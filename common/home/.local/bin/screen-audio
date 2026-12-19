@@ -280,7 +280,8 @@ def main():
             for line in data.split(b"\n"):
                 fresh = line.startswith(b"Event 'new' on sink-input")
                 device = b" on sink #" in line and not line.startswith(b"Event 'change'")
-                if (fresh or device) and due is None:
+                recorder = b" on source-output #" in line and not line.startswith(b"Event 'change'")
+                if (fresh or device or recorder) and due is None:
                     due = time.monotonic() + SETTLE
         if due is not None and time.monotonic() >= due:
             due = None

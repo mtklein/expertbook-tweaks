@@ -70,6 +70,8 @@ def wire():
     if ports("-i", "mic.echo.reference:input_"):
         every = listed("sources")
         mine = next((s for s in every if s["name"] == microphone), {})
+        processed = next((s["index"] for s in every if s["name"] == "mic.processed"), None)
+        heard = any(o.get("source") == processed for o in listed("source-outputs"))
         tags = set()
         for sink in listed("sinks"):
             if not real(sink):
@@ -87,8 +89,8 @@ def wire():
             for side in ("FL", "FR"):
                 direct = [f"{sink['name']}:monitor_{side}", f"mic.echo.reference:input_{side}"]
                 bridged = [f"bridge.{tag}:output_{side}", f"mic.echo.reference:input_{side}"]
-                subprocess.run(["pw-link"] + ([] if shared else ["-d"]) + direct, capture_output=True)
-                subprocess.run(["pw-link"] + (["-d"] if shared else []) + bridged, capture_output=True)
+                subprocess.run(["pw-link"] + ([] if shared and heard else ["-d"]) + direct, capture_output=True)
+                subprocess.run(["pw-link"] + ([] if heard and not shared else ["-d"]) + bridged, capture_output=True)
         for line in systemctl("list-units", "--plain", "--no-legend", "clock-bridge-*.service").stdout.split("\n"):
             unit = line.split(" ")[0]
             if unit.startswith("clock-bridge-") and unit[len("clock-bridge-"):-len(".service")] not in tags:
