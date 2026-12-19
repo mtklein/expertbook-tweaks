@@ -181,3 +181,14 @@ unsigned long XRRGetOutputPrimary(void *display, unsigned long window) {
     }
     return first_output ? first_output : real(display, window);
 }
+
+const char *SDL_GetDisplayName(int index) {
+    static char names[8][64];
+    const char *(*real)(int) = dlsym(RTLD_NEXT, "SDL_GetDisplayName");
+    const char *name = real(index);
+    const char *open = name ? strrchr(name, '(') : NULL;
+    const char *close = open ? strrchr(open, ')') : NULL;
+    if (!close || close[1] || index < 0 || index >= 8) return name;
+    snprintf(names[index], sizeof names[index], "%.*s", (int)(close - open - 1), open + 1);
+    return names[index];
+}
