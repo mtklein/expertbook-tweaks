@@ -121,10 +121,7 @@
 
   services.getty.autologinUser = "mtklein";
   services.getty.extraArgs = [ "--noclear" "--noissue" "--skip-login" ];
-  systemd.services."getty@tty1" = {
-    overrideStrategy = "asDropin";
-    serviceConfig.Type = "simple";
-  };
+  systemd.services."getty@".serviceConfig.Type = "simple";
   programs.hyprland = {
     enable = true;
     withUWSM = true;
