@@ -3,6 +3,7 @@ Description=Voice for spoken replies (Piper), kept loaded
 PartOf=graphical-session.target
 After=graphical-session.target
 ConditionEnvironment=WAYLAND_DISPLAY
+ConditionPathExists=!%h/.local/state/assistant-app
 
 [Service]
 ExecStart=/etc/expertbook/piper-venv/bin/python %h/.local/bin/speak-replies serve

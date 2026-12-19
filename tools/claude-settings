@@ -23,15 +23,27 @@ def ensure(event, command, matcher=None, **extra):
     groups.append(group)
 
 
+def drop(event, command, matcher=None, **extra):
+    groups = hooks.get(event, [])
+    for group in groups:
+        group["hooks"] = [h for h in group.get("hooks", []) if h.get("command") != command]
+    groups[:] = [g for g in groups if g.get("hooks")]
+    if not groups:
+        hooks.pop(event, None)
+
+
 ensure("Notification", "$HOME/.local/bin/attention on prompt", "permission_prompt|elicitation_dialog")
 ensure("PreToolUse", "$HOME/.local/bin/attention on prompt", "AskUserQuestion|ExitPlanMode")
 for event in ("PostToolUse", "PostToolUseFailure", "PermissionDenied", "Stop"):
     ensure(event, "$HOME/.local/bin/attention off prompt")
 for event in ("UserPromptSubmit", "SessionEnd"):
     ensure(event, "$HOME/.local/bin/attention off")
-ensure("UserPromptSubmit", "$HOME/.local/bin/speak-replies context")
-ensure("MessageDisplay", "$HOME/.local/bin/speak-replies display", **{"async": True})
-ensure("Stop", "$HOME/.local/bin/speak-replies turn-end", **{"async": True})
+console_only = ensure
+if (Path.home() / ".local/state/assistant-app").exists():
+    console_only = drop
+console_only("UserPromptSubmit", "$HOME/.local/bin/speak-replies context")
+console_only("MessageDisplay", "$HOME/.local/bin/speak-replies display", **{"async": True})
+console_only("Stop", "$HOME/.local/bin/speak-replies turn-end", **{"async": True})
 ensure("UserPromptSubmit", "$HOME/.local/bin/claude-busy on", **{"async": True})
 ensure("Stop", "$HOME/.local/bin/claude-busy off", **{"async": True})
 ensure("SessionEnd", "$HOME/.local/bin/claude-busy off", **{"async": True})

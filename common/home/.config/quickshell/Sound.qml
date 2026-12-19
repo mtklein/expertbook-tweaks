@@ -62,6 +62,16 @@ Singleton {
     onLoadFailed: root.wakeWord = false
   }
 
+  property bool assistantApp: false
+
+  FileView {
+    id: assistantFile
+    path: Quickshell.env("HOME") + "/.local/state/assistant-app"
+    printErrors: false
+    onLoaded: root.assistantApp = true
+    onLoadFailed: root.assistantApp = false
+  }
+
   property bool roomNoisy: false
 
   FileView {
@@ -75,7 +85,7 @@ Singleton {
 
   IpcHandler {
     target: "wakeword"
-    function refresh(): void { wakeWordFile.reload(); repliesFile.reload() }
+    function refresh(): void { wakeWordFile.reload(); repliesFile.reload(); assistantFile.reload() }
   }
 
   property string picked: ""

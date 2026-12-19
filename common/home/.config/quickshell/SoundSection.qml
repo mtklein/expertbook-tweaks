@@ -180,6 +180,14 @@ Column {
   }
 
   PanelRow {
+    icon: "󰚩"
+    label: "Assistant"
+    status: "on"
+    note: Sound.assistantApp ? "Claude app" : "console"
+    onClicked: Quickshell.execDetached(["assistant", "toggle"])
+  }
+  PanelRow {
+    visible: !Sound.assistantApp
     icon: "󰗋"
     label: "Wake word"
     status: Sound.wakeWord ? "on" : "off"
@@ -187,7 +195,7 @@ Column {
     onClicked: Quickshell.execDetached(["wake-word", "toggle"])
   }
   PanelRow {
-    visible: Sound.wakeWord
+    visible: Sound.wakeWord && !Sound.assistantApp
     icon: "󰍩"
     label: "Replies"
     status: Sound.replies !== "off" ? "on" : "off"

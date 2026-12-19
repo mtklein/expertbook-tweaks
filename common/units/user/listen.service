@@ -3,6 +3,7 @@ Description=On-device dictation (Parakeet)
 PartOf=graphical-session.target
 After=graphical-session.target
 ConditionEnvironment=WAYLAND_DISPLAY
+ConditionPathExists=!%h/.local/state/assistant-app
 
 [Service]
 ExecStart=/etc/expertbook/listen-env/bin/python %h/.local/bin/listen serve

@@ -1,7 +1,14 @@
 local CONSOLE = "qconsole"
 local SPECIAL = "special:" .. CONSOLE
-local CONSOLE_APPS = { ["expertbook.console"] = true }
-local START_CONSOLE = "ghostty --class=expertbook.console -e console-claude"
+local home = os.getenv("HOME") or ""
+local flag = io.open(home .. "/.local/state/assistant-app")
+local APP = flag ~= nil
+if flag then flag:close() end
+local CLASS = APP and "com.anthropic.Claude" or "expertbook.console"
+local CONSOLE_APPS = { [CLASS] = true }
+local START_CONSOLE = APP and (home .. "/claude-desktop/launcher/bin/claude-desktop --ozone-platform-hint=auto --password-store=gnome-libsecret")
+  or "ghostty --class=expertbook.console -e console-claude"
+local CLASS_RULE = CLASS:gsub("%.", "\\.")
 local AFTER_RELEASE_MS = 20
 local share = o.console_share
 local box = o.console_box
@@ -11,8 +18,8 @@ hl.on("hyprland.start", function()
 end)
 
 hl.config({ decoration = { dim_special = 0.6 } })
-o.window({ class = "expertbook\\.console", workspace = SPECIAL }, { stay_focused = true })
-o.window({ class = "expertbook\\.console", workspace = SPECIAL }, { rounding = 10, square_top = true })
+o.window({ class = CLASS_RULE, workspace = SPECIAL }, { stay_focused = true })
+o.window({ class = CLASS_RULE, workspace = SPECIAL }, { rounding = 10, square_top = true })
 
 local beside, below = nil, nil
 local function cover(side, bottom)
@@ -327,7 +334,7 @@ local function alt_key(down)
     alt_held, alt_chord = true, false
     alt_press = alt_press + 1
     local mine = alt_press
-    if not listening then
+    if not APP and not listening then
       listening, alt_listening = true, true
       listen("start hold hidden")
     end

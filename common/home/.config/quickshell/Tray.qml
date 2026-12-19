@@ -12,10 +12,11 @@ Row {
       required property var modelData
       width: Theme.slot
       height: Theme.barHeight
+      readonly property bool claude: modelData.id.startsWith("Claude_status_icon")
       IconImage {
         anchors.centerIn: parent
         implicitSize: 14
-        source: entry.modelData.icon
+        source: entry.claude ? "file://" + Quickshell.env("HOME") + "/claude-desktop/root/usr/lib/claude-desktop/resources/TrayIconLinux-Dark.png" : entry.modelData.icon
       }
       MouseArea {
         anchors.fill: parent
