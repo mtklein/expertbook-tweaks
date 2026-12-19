@@ -11,6 +11,7 @@ import sherpa_onnx
 RATE = 16000
 CHUNK = 512
 QUIET = 4.0
+REPAUSE = 1.0
 VOICE_LEVEL = 0.003
 APP = "Claude"
 MODEL = "/etc/expertbook/silero_vad.onnx"
@@ -45,6 +46,8 @@ class Call:
         self.vad = sherpa_onnx.VoiceActivityDetector(config, buffer_size_in_seconds=30)
         self.voice_at = 0.0
         self.held = False
+        self.paused_at = 0.0
+        self.voices = {}
 
     def hear_voice(self, player):
         while True:
@@ -56,17 +59,26 @@ class Call:
                 self.voice_at = time.monotonic()
 
     def hold(self, on, why=""):
-        if on == self.held:
+        now = time.monotonic()
+        if on == self.held and not (on and now - self.paused_at > REPAUSE):
             return
+        if on != self.held:
+            say(f"media paused: {why}" if on else "media resumed")
         self.held = on
-        say(f"media paused: {why}" if on else "media resumed")
+        self.paused_at = now
         subprocess.run(["media-hold", "pause" if on else "resume", "call"])
+
+    def follow_voices(self):
+        live = {str(s["properties"]["object.serial"]) for s in streams("sink-inputs")}
+        for serial in set(self.voices) - live:
+            self.voices.pop(serial).kill()
+        for serial in live - set(self.voices):
+            self.voices[serial] = record("--target", serial)
+            threading.Thread(target=self.hear_voice, args=(self.voices[serial],), daemon=True).start()
 
     def run(self):
         mic = record()
-        voices = [record("--target", str(s["properties"]["object.serial"])) for s in streams("sink-inputs")]
-        for voice in voices:
-            threading.Thread(target=self.hear_voice, args=(voice,), daemon=True).start()
+        self.follow_voices()
         checked = last = time.monotonic()
         try:
             while True:
@@ -88,9 +100,10 @@ class Call:
                     checked = now
                     if not streams("source-outputs"):
                         return
+                    self.follow_voices()
         finally:
             self.hold(False)
-            for process in [mic, *voices]:
+            for process in [mic, *self.voices.values()]:
                 process.kill()
 
 
