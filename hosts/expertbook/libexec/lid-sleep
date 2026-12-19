@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+import glob
+import json
+import os
+import select
+import struct
+import subprocess
+import sys
+
+HOLD = 1.0
+EV_SW, SW_LID = 5, 0
+EVENT = struct.Struct("llHHi")
+
+
+def find():
+    for path in glob.glob("/sys/class/input/input*"):
+        try:
+            if open(path + "/name").read().strip() == "Lid Switch":
+                return "/dev/input/" + os.path.basename(glob.glob(path + "/event*")[0])
+        except (OSError, IndexError):
+            pass
+    return None
+
+
+def kept_awake():
+    out = subprocess.run(["busctl", "--json=short", "call", "org.freedesktop.login1", "/org/freedesktop/login1",
+                          "org.freedesktop.login1.Manager", "ListInhibitors"], capture_output=True, text=True).stdout
+    try:
+        holds = json.loads(out)["data"][0]
+    except (ValueError, KeyError, IndexError):
+        return False
+    return any("handle-lid-switch" in what.split(":") and mode == "block" for what, _, _, mode, *_ in holds)
+
+
+def main():
+    node = find()
+    if not node:
+        sys.exit("lid-sleep: no input device named Lid Switch")
+    closed = False
+    due = False
+    with open(node, "rb", buffering=0) as dev:
+        while True:
+            ready, _, _ = select.select([dev], [], [], HOLD if due else None)
+            if ready:
+                _, _, kind, code, value = EVENT.unpack(dev.read(EVENT.size))
+                if kind != EV_SW or code != SW_LID:
+                    continue
+                if closed and due and not value:
+                    print("lid-sleep: closed and opened again within a second, ignored", file=sys.stderr, flush=True)
+                closed = bool(value)
+                due = closed
+                continue
+            due = False
+            if kept_awake():
+                print("lid-sleep: lid closed, kept awake by a lid inhibitor", file=sys.stderr, flush=True)
+                continue
+            print("lid-sleep: lid closed, sleeping", file=sys.stderr, flush=True)
+            subprocess.run(["systemctl", "suspend-then-hibernate"])
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,11 @@
+[Unit]
+Description=Sleep when the lid has stayed closed for a second
+
+[Service]
+Environment=PATH=/run/current-system/sw/bin
+ExecStart=/etc/expertbook/libexec/lid-sleep
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
