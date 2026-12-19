@@ -24,7 +24,7 @@ Panel {
     if (at.length < 2) return
     fetch.command = ["curl", "-fsS", "--max-time", "10",
       "https://api.open-meteo.com/v1/forecast?latitude=" + Number(at[0]).toFixed(1) + "&longitude=" + Number(at[1]).toFixed(1) +
-      "&hourly=temperature_2m,precipitation_probability,dew_point_2m" +
+      "&hourly=temperature_2m,dew_point_2m" +
       "&temperature_unit=fahrenheit&timezone=auto&forecast_days=3"]
     fetch.running = true
   }
@@ -63,7 +63,7 @@ Panel {
         }
         var list = []
         for (var i = first; i < end; i++)
-          list.push({ time: h.time[i], temp: h.temperature_2m[i], rain: h.precipitation_probability[i], dew: h.dew_point_2m[i] })
+          list.push({ time: h.time[i], temp: h.temperature_2m[i], dew: h.dew_point_2m[i] })
         root.hours = list
         root.fetched = Date.now()
       }
@@ -91,12 +91,6 @@ Panel {
       if (hi - lo < 10) { var mid = (hi + lo) / 2; lo = mid - 5; hi = mid + 5 }
       var x = function(i) { return 4 + i * (width - 8) / (list.length - 1) }
       var y = function(v) { return bottom - (v - lo) / (hi - lo) * (bottom - top) }
-      var slot = (width - 8) / (list.length - 1)
-      ctx.fillStyle = Qt.rgba(0.42, 0.66, 1, 0.35)
-      for (i = 0; i < list.length; i++) {
-        var p = list[i].rain || 0
-        if (p > 0) ctx.fillRect(x(i) - slot / 2 + 1, bottom - p / 100 * (bottom - top), slot - 2, p / 100 * (bottom - top))
-      }
       ctx.lineWidth = 1.5
       ctx.strokeStyle = String(Theme.dimText)
       ctx.beginPath()
