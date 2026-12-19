@@ -12,7 +12,7 @@ application/pdf=chromium-browser.desktop
 
 x-scheme-handler/http=chromium-browser.desktop
 x-scheme-handler/https=chromium-browser.desktop
-x-scheme-handler/claude=claude-desktop.desktop
+x-scheme-handler/claude=com.anthropic.Claude.desktop
 
 video/mp4=mpv.desktop
 video/x-msvideo=mpv.desktop
