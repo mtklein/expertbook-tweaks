@@ -124,6 +124,7 @@ end
 o.bind("SUPER + C", "Copy", function() tap(in_terminal() and "CTRL SHIFT" or "CTRL", "C") end)
 o.bind("SUPER + V", "Paste", function() tap(in_terminal() and "CTRL SHIFT" or "CTRL", "V") end)
 
+local held = { locked = true, repeating = true }
 o.bind("XF86AudioRaiseVolume", "Volume up", shell("volume-up"), { repeating = true })
 o.bind("XF86AudioLowerVolume", "Volume down", shell("volume-down"), { repeating = true })
 o.bind("XF86AudioMute", "Mute", shell("mute"))

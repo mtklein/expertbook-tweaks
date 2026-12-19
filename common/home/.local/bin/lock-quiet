@@ -1,6 +1,6 @@
 #!/bin/sh
 list=$XDG_RUNTIME_DIR/lock-quiet
-unmuted() { pactl -f json list "$1" | jq -r '.[] | select((.monitor_source // "") == "" and .mute == false) | .name'; }
+unmuted() { pactl -f json list "$1" | jq -r '.[] | select(.mute == false and (.name | endswith(".monitor") | not)) | .name'; }
 case ${1:-} in
   on)
     media-hold pause lock
