@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+import hashlib
+import re
+import subprocess
+import sys
+import tempfile
+import urllib.request
+from pathlib import Path
+
+BASE = "https://downloads.claude.ai/claude-desktop/apt/stable"
+SIGNER = "31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE"
+INDEX = "main/binary-amd64/Packages"
+REPO = Path(__file__).resolve().parents[4]
+NIX = REPO / "nixos/packages.nix"
+KEY = REPO / "tools/claude-desktop-key.asc"
+
+
+def fetch(path):
+    with urllib.request.urlopen(f"{BASE}/{path}", timeout=60) as reply:
+        return reply.read()
+
+
+def signed_release():
+    release, signature = fetch("dists/stable/Release"), fetch("dists/stable/Release.gpg")
+    with tempfile.TemporaryDirectory() as home:
+        Path(home, "Release").write_bytes(release)
+        Path(home, "Release.gpg").write_bytes(signature)
+        gpg = ["gpg", "--homedir", home, "--batch", "--quiet"]
+        subprocess.run(gpg + ["--import", str(KEY)], check=True, capture_output=True)
+        status = subprocess.run(gpg + ["--status-fd", "1", "--verify", f"{home}/Release.gpg", f"{home}/Release"],
+                                capture_output=True, text=True)
+    if status.returncode != 0 or f"VALIDSIG {SIGNER} " not in status.stdout:
+        sys.exit("claude-desktop-update: the release file is not signed by Anthropic's key")
+    return release.decode()
+
+
+def newest(release):
+    wanted = re.search(rf"^SHA256:\n(?: .*\n)*? ([0-9a-f]{{64}}) +\d+ {re.escape(INDEX)}$", release, re.M)
+    if not wanted:
+        sys.exit("claude-desktop-update: the release file lists no package index")
+    index = fetch(f"dists/stable/{INDEX}")
+    if hashlib.sha256(index).hexdigest() != wanted.group(1):
+        sys.exit("claude-desktop-update: the package index does not match the signed release file")
+    found = []
+    for stanza in index.decode().split("\n\n"):
+        fields = dict(line.split(": ", 1) for line in stanza.splitlines() if ": " in line and not line.startswith(" "))
+        if fields.get("Package") == "claude-desktop" and fields.get("Architecture") == "amd64":
+            found.append(fields)
+    if not found:
+        sys.exit("claude-desktop-update: the package index has no claude-desktop")
+    return max(found, key=lambda f: [int(n) for n in re.findall(r"\d+", f["Version"])])
+
+
+def main():
+    latest = newest(signed_release())
+    version, checksum = latest["Version"], latest["SHA256"]
+    if not re.fullmatch(r"[0-9.]+", version) or not re.fullmatch(r"[0-9a-f]{64}", checksum):
+        sys.exit("claude-desktop-update: unexpected version or checksum in the package index")
+    if latest["Filename"] != f"pool/main/c/claude-desktop/claude-desktop_{version}_amd64.deb":
+        sys.exit(f"claude-desktop-update: unexpected file name {latest['Filename']}")
+    text = NIX.read_text()
+    block = re.search(r'(pname = "claude-desktop";\n\s*version = ")([^"]+)(";(?:.|\n)*?sha256 = ")([0-9a-f]{64})(";)', text)
+    if not block:
+        sys.exit("claude-desktop-update: claude-desktop not found in packages.nix")
+    if block.group(2) == version and block.group(4) == checksum:
+        print(f"claude-desktop {version} is current")
+        return
+    git = ["git", "-C", str(REPO)]
+    if subprocess.run(git + ["diff", "--quiet", "HEAD", "--", "nixos/packages.nix"]).returncode != 0:
+        sys.exit("claude-desktop-update: packages.nix has uncommitted changes; not touching it")
+    NIX.write_text(text[:block.start()] + block.group(1) + version + block.group(3) + checksum + block.group(5) + text[block.end():])
+    subprocess.run(git + ["commit", "--quiet", "-m", f"Claude desktop app {block.group(2)} -> {version}", "--", "nixos/packages.nix"], check=True)
+    print(f"claude-desktop {block.group(2)} -> {version}, committed")
+    if subprocess.run(git + ["push", "--quiet"]).returncode != 0:
+        print("claude-desktop-update: committed, but the push failed", file=sys.stderr)
+
+
+main()

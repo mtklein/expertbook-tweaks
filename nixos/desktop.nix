@@ -198,6 +198,20 @@
       Persistent = true;
     };
   };
+  systemd.user.services.claude-desktop-update = {
+    path = with pkgs; [ git gnupg python3 openssh ];
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "%h/.local/bin/claude-desktop-update";
+    };
+  };
+  systemd.user.timers.claude-desktop-update = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnCalendar = "04:20";
+      Persistent = true;
+    };
+  };
   programs.dconf.enable = true;
   programs.dconf.profiles.user.databases = [
     {

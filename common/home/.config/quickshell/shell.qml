@@ -13,5 +13,4 @@ ShellRoot {
   Lock {}
   Caption {}
   SpeechCaption {}
-  Notices {}
 }
