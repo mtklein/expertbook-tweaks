@@ -114,21 +114,25 @@ end
 
 local beside = { name = "Apple Computer Inc Studio XDR", match = "desc:Apple Computer Inc Studio XDR", mode = "5120x2880@120.04", width = 5120, height = 2880, scale = SCALES[scale_tied and edp_scale_index or nearest_scale(read_number(state .. "beside-scale", 2))], limit = 1000, tied = read_number(state .. "beside-tied", 1) ~= 0, nits = read_number(state .. "beside-nits", 200) }
 
+local edp_closed = false
+
 function edp_hdr_level(level, mode)
   local nits = level <= 0 and 0 or edp_sdr_white * level ^ edp_brightness_gamma
   local whole, remainder = white(nits)
-  hl.monitor({
-    output = "eDP-1", mode = mode or "preferred", position = "0x0", scale = edp_scale,
-    bitdepth = 10, cm = "hdr",
-    sdr_max_luminance = whole,
-    sdrbrightness = remainder,
-    sdr_min_luminance = 0,
-  })
+  if not edp_closed then
+    hl.monitor({
+      output = "eDP-1", mode = mode or "preferred", position = "0x0", scale = edp_scale,
+      bitdepth = 10, cm = "hdr",
+      sdr_max_luminance = whole,
+      sdrbrightness = remainder,
+      sdr_min_luminance = 0,
+    })
+  end
   if externals_off then
     hl.monitor({ output = beside.match, disabled = true })
     return
   end
-  whole, remainder = white(math.min(beside.limit, beside.tied and nits or beside.nits))
+  whole, remainder = white(math.min(beside.limit, beside.tied and not edp_closed and nits or beside.nits))
   hl.monitor({
     output = beside.match, disabled = false, mode = beside.mode, scale = beside.scale,
     position = string.format("%dx%d", origin(beside.name, beside.width / beside.scale, beside.height / beside.scale, "left", 1)),
@@ -181,8 +185,10 @@ end
 
 function beside_set(nits)
   beside.nits = math.max(2, math.min(beside.limit, nits))
-  beside.tied = false
-  write_number(state .. "beside-tied", 0)
+  if not edp_closed then
+    beside.tied = false
+    write_number(state .. "beside-tied", 0)
+  end
   write_number(state .. "beside-nits", beside.nits)
   edp_hdr_level(saved_level())
 end
@@ -201,7 +207,7 @@ local function beside_pop()
   local ok, monitors = pcall(hl.get_monitors)
   for _, monitor in ipairs(ok and monitors or {}) do
     if (monitor.description or ""):find(beside.name, 1, true) then
-      local nits = math.min(beside.limit, beside.tied and laptop_nits() or beside.nits)
+      local nits = math.min(beside.limit, beside.tied and not edp_closed and laptop_nits() or beside.nits)
       local percent = math.floor((nits / beside.limit) ^ (1 / edp_brightness_gamma) * 100 + 0.5)
       hl.exec_cmd(string.format("qs ipc call osd popOn %s brightness %d '%d%%'", monitor.name, percent, percent))
     end
@@ -209,13 +215,13 @@ local function beside_pop()
 end
 
 function beside_osd()
-  if beside.tied then beside_pop() end
+  if beside.tied and not edp_closed then beside_pop() end
 end
 
 function beside_step(direction, fine, quiet)
   if not beside_focused() then return end
   local silent = quiet == 1 or quiet == true
-  if beside.tied then
+  if beside.tied and not edp_closed then
     hl.exec_cmd(string.format("hdr-brightness %s--monitor eDP-1 %s", silent and "--no-osd " or "",
       direction > 0 and (fine and "+1%" or "+5%") or (fine and "1%-" or "5%-")))
     return
@@ -281,7 +287,7 @@ end
 
 function display_scale_tie(on)
   if on then
-    display_scale("all", nearest_scale(edp_scale))
+    display_scale("all", nearest_scale(edp_closed and beside.scale or edp_scale))
   else
     scale_tied = false
     write_number(state .. "scale-tied", 0)
@@ -300,13 +306,40 @@ dofile(home .. "/.config/hypr/tv-mode.lua")
 function display_externals(on)
   externals_off = not on
   write_number(state .. "externals-off", externals_off and 1 or 0)
+  if externals_off and edp_closed then
+    edp_closed = false
+    hl.monitor({ output = "eDP-1", disabled = false })
+  end
   others_rule()
   edp_hdr_level(saved_level())
   place_others()
 end
 
-function edp_lid(closed)
-  if closed or tv_panel_off then return end
-  hl.monitor({ output = "eDP-1", disabled = false })
-  edp_hdr_level(saved_level())
+local function lid_closed()
+  local pipe = io.popen("cat /proc/acpi/button/lid/*/state 2>/dev/null")
+  local text = pipe and pipe:read("a") or ""
+  if pipe then pipe:close() end
+  return text:find("closed", 1, true) ~= nil
 end
+
+local function stays_awake()
+  local f = io.open((os.getenv("XDG_RUNTIME_DIR") or "/tmp") .. "/lid-stays-awake")
+  if f then f:close() end
+  return f ~= nil
+end
+
+function edp_lid(closed)
+  if closed then
+    if not stays_awake() then return end
+    if not edp_closed and beside.tied then beside.nits = math.max(2, math.min(beside.limit, laptop_nits())) end
+    edp_closed = true
+    hl.monitor({ output = "eDP-1", disabled = true })
+    edp_hdr_level(saved_level())
+  elseif not tv_panel_off then
+    edp_closed = false
+    hl.monitor({ output = "eDP-1", disabled = false })
+    edp_hdr_level(saved_level())
+  end
+end
+
+if lid_closed() and stays_awake() then edp_lid(true) end
