@@ -1,0 +1,20 @@
+#!/usr/bin/env python3
+import base64, glob, hashlib, os, re, subprocess, sys
+
+out = sys.argv[1]
+where = subprocess.run(["flatpak", "info", "--show-location", "com.nvidia.geforcenow"], capture_output=True, text=True).stdout.strip() + "/files/mall"
+source = glob.glob(where + "/main.*.js")
+if len(source) != 1: sys.exit("mall: expected one main.*.js, found %d" % len(source))
+name = os.path.basename(source[0])
+old = open(source[0], "rb").read()
+new, count = re.subn(
+    rb"(GetSystemInfo,\{keys:\[\.\.\.\w\]\}\)\.pipe\(\([^)]*\)\((\w)=>\(delete \2\._return_code,delete \2\._return_status,delete \2\._return_internal,)\2\)",
+    rb'\1"Linux"===\2.Platform&&(\2.Platform="Mac"),\2)', old)
+if count != 1: sys.exit("mall: system information handler not found")
+digest = lambda data: b"sha384-" + base64.b64encode(hashlib.sha384(data).digest())
+page = open(where + "/index.html", "rb").read()
+if digest(old) not in page: sys.exit("mall: index.html does not carry the script's digest")
+os.makedirs(out, exist_ok=True)
+for stale in os.listdir(out): os.remove(os.path.join(out, stale))
+open(os.path.join(out, name), "wb").write(new)
+open(os.path.join(out, "index.html"), "wb").write(page.replace(digest(old), digest(new)))

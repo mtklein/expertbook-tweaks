@@ -10,6 +10,8 @@ name=$(printf %s "$screen" | cut -f1)
 key=$(printf %s "$screen" | cut -f5)
 "$dir/edid" "$edid" "${name:-eDP-1}" 2>/dev/null || edid=
 [ -z "$key" ] || "$dir/profile" load "$key" $(printf %s "$screen" | cut -f2-4)
+mall=$HOME/.local/state/geforcenow-mall
+"$dir/mall" "$mall" || mall=
 sdl=$dir/sdl/lib/libSDL2-2.0.so.0
 if [ "${GFN_PIXELS:-1}" != 0 ] && [ -e "$sdl" ]; then
   ln -f "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR/gfn-wayland"
@@ -28,7 +30,7 @@ flatpak run "$@" \
   ${name:+--env=SDL_VIDEO_DISPLAY_PRIORITY="$name"} \
   ${name:+--env=GFN_OUTPUT="$name"} \
   ${edid:+--env=GAMESCOPE_PATCHED_EDID_FILE="$edid"} \
-  --env=GFN_FAKE_DIR="$dir/steamos" \
+  ${mall:+--env=GFN_MALL="$mall"} \
   --env=LD_PRELOAD="$redirect" \
   ${GFN_VULKAN_DRIVER:+--env=VK_ICD_FILENAMES="$GFN_VULKAN_DRIVER"} \
   ${GFN_ENV:+$(printf -- "--env=%s " $GFN_ENV)} \

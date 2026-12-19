@@ -9,39 +9,23 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-static const char *names[][2] = {
-    {"/run/host/os-release", "os-release"},
-    {"/run/host/etc/os-release", "os-release"},
-    {"/etc/os-release", "os-release"},
-    {"/usr/lib/os-release", "os-release"},
-    {"/sys/class/dmi/id/product_name", "product_name"},
-    {"/sys/class/dmi/id/sys_vendor", "sys_vendor"},
-    {"/sys/class/dmi/id/board_vendor", "board_vendor"},
-    {"/sys/class/dmi/id/board_name", "board_name"},
-    {"/sys/devices/virtual/dmi/id/product_name", "product_name"},
-    {"/sys/devices/virtual/dmi/id/sys_vendor", "sys_vendor"},
-    {"/sys/devices/virtual/dmi/id/board_vendor", "board_vendor"},
-    {"/sys/devices/virtual/dmi/id/board_name", "board_name"},
-};
-
 static const char *prefixes[][2] = {
     {"/run/host/etc/ssl/certs", "/etc/ssl/certs"},
 };
 
 static const char *redirect(const char *path, char *buffer, size_t size) {
-    const char *dir = getenv("GFN_FAKE_DIR");
-    if (!dir || !path) return path;
+    const char *mall = getenv("GFN_MALL");
+    if (mall && path && !strncmp(path, "/app/mall/", 10)) {
+        int (*real_access)(const char *, int) = dlsym(RTLD_NEXT, "access");
+        snprintf(buffer, size, "%s/%s", mall, path + 10);
+        if (real_access(buffer, R_OK) == 0) return buffer;
+    }
+    if (!path) return path;
     for (size_t i = 0; i < sizeof prefixes / sizeof prefixes[0]; i++) {
         size_t n = strlen(prefixes[i][0]);
         if (strncmp(path, prefixes[i][0], n) || (path[n] && path[n] != '/')) continue;
         snprintf(buffer, size, "%s%s", prefixes[i][1], path + n);
         return buffer;
-    }
-    for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {
-        if (strcmp(path, names[i][0])) continue;
-        snprintf(buffer, size, "%s/%s", dir, names[i][1]);
-        int (*real_access)(const char *, int) = dlsym(RTLD_NEXT, "access");
-        return real_access(buffer, R_OK) == 0 ? buffer : path;
     }
     return path;
 }
