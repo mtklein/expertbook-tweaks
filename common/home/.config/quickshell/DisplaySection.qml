@@ -271,7 +271,7 @@ Column {
 
   Line {
     visible: root.pair && !root.tied
-    label: "Laptop"
+    icon: "󰌢"
     value: root.percent / 100
     note: root.measured && root.status.nits ? Math.round(root.status.nits) + " nits" : root.percent + "%"
     onMoved: function(v) { root.setLaptop(v) }
@@ -279,7 +279,7 @@ Column {
 
   Line {
     visible: root.pair && !root.tied
-    label: root.other ? String(root.other.model) : ""
+    icon: "󰍹"
     value: Math.pow(Math.max(0, root.otherNits) / root.otherLimit, 1 / root.gamma)
     note: Math.round(root.otherNits) + " nits"
     onMoved: function(v) { root.setOther(v) }
@@ -298,7 +298,7 @@ Column {
 
   Line {
     visible: root.kelvin > 0 && root.pair && !root.whiteTied
-    label: "Laptop"
+    icon: "󰌢"
     value: (root.kelvin - root.warmest) / (root.coolest - root.warmest)
     note: root.kelvin + " K"
     onMoved: function(v) { root.setWhite(v, false) }
@@ -306,7 +306,7 @@ Column {
 
   Line {
     visible: root.kelvin > 0 && root.pair && !root.whiteTied
-    label: root.other ? String(root.other.model) : ""
+    icon: "󰍹"
     readonly property int shown: parseInt(root.otherKelvin) || root.kelvin
     value: (shown - root.warmest) / (root.coolest - root.warmest)
     note: shown + " K"
@@ -330,7 +330,7 @@ Column {
 
   Line {
     visible: root.pair && root.scale !== null && !root.scale.tied
-    label: "Laptop"
+    icon: "󰌢"
     notches: 3
     live: false
     value: root.scale ? (root.scale.laptop - 1) / 2 : 0
@@ -340,7 +340,7 @@ Column {
 
   Line {
     visible: root.pair && root.scale !== null && !root.scale.tied
-    label: root.other ? String(root.other.model) : ""
+    icon: "󰍹"
     notches: 3
     live: false
     value: root.scale ? (root.scale.other - 1) / 2 : 0

@@ -52,6 +52,18 @@ Singleton {
     return /^(Speaker|Microphones)$/.test(name) ? "Laptop" : name
   }
 
+  function glyph(title) {
+    if (title === "Laptop") return "󰌢"
+    var have = String(title).toLowerCase().split(/[^a-z0-9]+/)
+    var all = Hyprland.monitors.values
+    for (var i = 0; i < all.length; i++) {
+      if (/^eDP/.test(String(all[i].name))) continue
+      var wanted = String((all[i].lastIpcObject || {}).model || "").toLowerCase().split(/[^a-z0-9]+/).filter(function(w) { return w !== "" })
+      if (wanted.length > 0 && wanted.every(function(w) { return have.indexOf(w) >= 0 })) return "󰍹"
+    }
+    return ""
+  }
+
   function setMuted(on) {
     for (var i = 0; i < outputs.length; i++) if (outputs[i].audio) outputs[i].audio.muted = on
   }

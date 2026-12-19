@@ -11,14 +11,15 @@ Column {
   readonly property bool hasApps: Sound.apps.length > 0
   readonly property bool named: groups.length > 1
   readonly property bool oneMic: Sound.inputs.length <= 1
-  readonly property int nameWidth: named ? 150 : 4
+  readonly property bool glyphs: groups.every(function(g) { return g.glyph !== "" })
+  readonly property int nameWidth: !named ? 4 : (glyphs ? Theme.slot + 4 : 150)
   readonly property var groups: {
     var order = []
     var found = {}
     function slot(node) {
       var name = Sound.title(node)
       if (!found[name]) {
-        found[name] = { name: name, output: null, input: null }
+        found[name] = { name: name, glyph: Sound.glyph(name), output: null, input: null }
         order.push(found[name])
       }
       return found[name]
@@ -51,12 +52,18 @@ Column {
         width: parent.width
         height: Theme.rowHeight
         BarText {
-          visible: root.named
+          visible: root.named && group.modelData.glyph === ""
           x: 8
           anchors.verticalCenter: parent.verticalCenter
           width: root.nameWidth - 8
           elide: Text.ElideRight
           text: group.modelData.name
+        }
+        BarIcon {
+          visible: root.named && group.modelData.glyph !== ""
+          x: 4
+          height: parent.height
+          text: group.modelData.glyph
         }
         BarIcon {
           id: speaker
@@ -176,12 +183,18 @@ Column {
         }
 
         BarText {
-          visible: root.named && group.output === null
+          visible: root.named && group.output === null && group.modelData.glyph === ""
           x: 8
           anchors.verticalCenter: parent.verticalCenter
           width: root.nameWidth - 8
           elide: Text.ElideRight
           text: group.modelData.name
+        }
+        BarIcon {
+          visible: root.named && group.output === null && group.modelData.glyph !== ""
+          x: 4
+          height: parent.height
+          text: group.modelData.glyph
         }
         BarIcon {
           id: mic
