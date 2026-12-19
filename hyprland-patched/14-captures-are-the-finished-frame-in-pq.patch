@@ -154,8 +154,7 @@ diff -ru a/src/render/Renderer.cpp b/src/render/Renderer.cpp
 +    }
 +
      if (whitePointInShader(PMONITOR) && PMONITOR->m_ctm != Mat3x3::identity()) {
--        if (targetImageDescription->id() == PMONITOR->m_imageDescription->id()) {
-+        if (targetImageDescription->id() == PMONITOR->m_imageDescription->id() || (toCapture && fromWork)) {
+         if (targetImageDescription->id() == PMONITOR->m_imageDescription->id()) {
              if (!sky)
                  matrix = linearWhitePoint(PMONITOR->m_ctm, targetImageDescription) * matrix;
          } else if (sky) {
