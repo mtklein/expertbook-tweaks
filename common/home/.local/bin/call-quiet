@@ -1,0 +1,107 @@
+#!/etc/expertbook/listen-env/bin/python
+import json
+import subprocess
+import sys
+import threading
+import time
+
+import numpy as np
+import sherpa_onnx
+
+RATE = 16000
+CHUNK = 512
+QUIET = 8.0
+VOICE_LEVEL = 0.003
+APP = "Claude"
+MODEL = "/etc/expertbook/listen-models/silero_vad.onnx"
+
+
+def streams(kind):
+    out = subprocess.run(["pactl", "-f", "json", "list", kind], capture_output=True, text=True).stdout
+    try:
+        found = json.loads(out)
+    except ValueError:
+        return []
+    return [s for s in found if s.get("properties", {}).get("application.name") == APP]
+
+
+def record(*where):
+    return subprocess.Popen(["pw-record", "--raw", *where, "--rate", str(RATE), "--channels", "1", "--format", "s16", "-"],
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+
+
+def say(text):
+    print(text, flush=True)
+
+
+class Call:
+    def __init__(self):
+        config = sherpa_onnx.VadModelConfig()
+        config.silero_vad.model = MODEL
+        config.silero_vad.min_silence_duration = 0.5
+        config.silero_vad.window_size = CHUNK
+        config.silero_vad.threshold = 0.5
+        config.sample_rate = RATE
+        self.vad = sherpa_onnx.VoiceActivityDetector(config, buffer_size_in_seconds=30)
+        self.voice_at = 0.0
+        self.held = False
+
+    def hear_voice(self, player):
+        while True:
+            data = player.stdout.read(CHUNK * 2)
+            if not data:
+                return
+            level = np.abs(np.frombuffer(data, dtype=np.int16).astype(np.float32) / 32768).max()
+            if level > VOICE_LEVEL:
+                self.voice_at = time.monotonic()
+
+    def hold(self, on, why=""):
+        if on == self.held:
+            return
+        self.held = on
+        say(f"media paused: {why}" if on else "media resumed")
+        subprocess.run(["media-hold", "pause" if on else "resume", "call"])
+
+    def run(self):
+        mic = record()
+        voices = [record("--target", str(s["properties"]["object.serial"])) for s in streams("sink-inputs")]
+        for voice in voices:
+            threading.Thread(target=self.hear_voice, args=(voice,), daemon=True).start()
+        checked = last = time.monotonic()
+        try:
+            while True:
+                data = mic.stdout.read(CHUNK * 2)
+                if not data:
+                    return
+                now = time.monotonic()
+                self.vad.accept_waveform(np.frombuffer(data, dtype=np.int16).astype(np.float32) / 32768)
+                while not self.vad.empty():
+                    self.vad.pop()
+                speaking = self.vad.is_speech_detected()
+                voiced = now - self.voice_at < 0.5
+                if speaking or voiced:
+                    last = now
+                    self.hold(True, "you are speaking" if speaking else "Claude is speaking")
+                elif now - last > QUIET:
+                    self.hold(False)
+                if now - checked > 2:
+                    checked = now
+                    if not streams("source-outputs"):
+                        return
+        finally:
+            self.hold(False)
+            for process in [mic, *voices]:
+                process.kill()
+
+
+def main():
+    while True:
+        if streams("source-outputs"):
+            say("call open")
+            Call().run()
+            say("call over")
+        time.sleep(2)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
