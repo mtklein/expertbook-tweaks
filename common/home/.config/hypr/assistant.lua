@@ -190,6 +190,22 @@ local function pull_down_toggle()
   end
 end
 
+local beside_from = nil
+
+local function free_monitor(here)
+  local ok, monitors = pcall(hl.get_monitors)
+  if not ok or not monitors then return nil end
+  local free = nil
+  for _, monitor in ipairs(monitors) do
+    local ws = monitor.active_workspace
+    if monitor.name ~= here.name and ws and not ws.has_fullscreen then
+      if monitor.name:match("^eDP") then return monitor end
+      free = free or monitor
+    end
+  end
+  return free
+end
+
 local function toggle()
   if pulled_down() then return pull_down_toggle() end
   local w = find_window()
@@ -197,9 +213,25 @@ local function toggle()
   local ws = here and here.active_workspace
   if not ws then return end
   local over = ws.has_fullscreen and not (w and w.fullscreen > 0 and w.workspace and w.workspace.name == ws.name)
+  local free = over and free_monitor(here) or nil
+  if free then
+    if w and shown() and w.monitor and w.monitor.name ~= here.name then
+      beside_from = nil
+      return hl.dispatch(hl.dsp.event("shelf send " .. w.address))
+    end
+    beside_from = here.name
+    hl.dispatch(hl.dsp.focus({ monitor = free.name }))
+    here, ws, over = free, free.active_workspace, false
+  end
   if not over and w and w.workspace and w.workspace.name == "special:shelf" then return hl.dispatch(hl.dsp.event("shelf return " .. w.address)) end
-  if not over and w and shown() then
-    return hl.dispatch(hl.dsp.event("shelf send " .. w.address))
+  if not over and w and shown() and not free then
+    hl.dispatch(hl.dsp.event("shelf send " .. w.address))
+    if beside_from then
+      local back = beside_from
+      beside_from = nil
+      hl.dispatch(hl.dsp.focus({ monitor = back }))
+    end
+    return
   end
   if over then
     if not w then
