@@ -70,7 +70,6 @@ def wire():
     if ports("-i", "mic.echo.reference:input_"):
         every = listed("sources")
         mine = next((s for s in every if s["name"] == microphone), {})
-        warm = "mic.processed"
         tags = set()
         for sink in listed("sinks"):
             if not real(sink):
@@ -79,7 +78,7 @@ def wire():
             tags.add(tag)
             if systemctl("is-active", f"clock-bridge-{tag}.service").stdout.strip() != "active":
                 subprocess.run(["systemd-run", "--user", "--quiet", "--collect", f"--unit=clock-bridge-{tag}",
-                                "clock-bridge", sink["name"], f"bridge.{tag}", warm], capture_output=True)
+                                "clock-bridge", sink["name"], f"bridge.{tag}"], capture_output=True)
                 for _ in range(20):
                     if ports("-o", f"bridge.{tag}:output_"):
                         break

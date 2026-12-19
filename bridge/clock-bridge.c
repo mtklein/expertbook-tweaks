@@ -51,9 +51,9 @@ static void pace(struct pace *p, uint64_t frames, int64_t time) {
 
 struct bridge {
     struct pw_main_loop *loop;
-    struct pw_stream *in, *out, *warm;
+    struct pw_stream *in, *out;
     uint64_t heard, heard_before;
-    int quiet_ticks, warming;
+    int quiet_ticks;
     float ring[RING][CHANNELS];
     uint64_t written;
     double read;
@@ -202,12 +202,6 @@ static void on_out(void *data) {
     pw_stream_queue_buffer(b->out, buffer);
 }
 
-static void on_warm(void *data) {
-    struct bridge *b = data;
-    struct pw_buffer *buffer = pw_stream_dequeue_buffer(b->warm);
-    if (buffer) pw_stream_queue_buffer(b->warm, buffer);
-}
-
 static void on_tick(void *data, uint64_t expirations) {
     (void)expirations;
     struct bridge *b = data;
@@ -219,15 +213,8 @@ static void on_tick(void *data, uint64_t expirations) {
                 b->running, b->seen_held, b->seen_target, b->ratio, b->seen_step, b->restarts, b->in_block, b->out_block, b->quiet_ticks);
         fclose(f);
     }
-    if (!b->warm) return;
-    int wanted = b->quiet_ticks < 8;
-    if (wanted != b->warming) {
-        b->warming = wanted;
-        pw_stream_set_active(b->warm, wanted);
-    }
 }
 
-static const struct pw_stream_events warm_events = {PW_VERSION_STREAM_EVENTS, .process = on_warm};
 static const struct pw_stream_events in_events = {PW_VERSION_STREAM_EVENTS, .process = on_in};
 static const struct pw_stream_events out_events = {PW_VERSION_STREAM_EVENTS, .process = on_out};
 
@@ -237,8 +224,8 @@ static void quit(void *data, int signal_number) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 3 && argc != 4) {
-        fprintf(stderr, "usage: clock-bridge SINK NODE-NAME [KEEP-WARM-SOURCE]\n");
+    if (argc != 3) {
+        fprintf(stderr, "usage: clock-bridge SINK NODE-NAME\n");
         return 2;
     }
     struct bridge *b = calloc(1, sizeof *b);
@@ -272,17 +259,7 @@ int main(int argc, char **argv) {
         PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS | PW_STREAM_FLAG_RT_PROCESS, format, 1);
     pw_stream_connect(b->out, PW_DIRECTION_OUTPUT, PW_ID_ANY,
         PW_STREAM_FLAG_MAP_BUFFERS | PW_STREAM_FLAG_RT_PROCESS, format, 1);
-    if (argc == 4) {
-        snprintf(name, sizeof name, "%s.warm", argv[2]);
-        b->quiet_ticks = 8;
-        b->warm = pw_stream_new_simple(loop, name, pw_properties_new(
-            PW_KEY_MEDIA_TYPE, "Audio", PW_KEY_MEDIA_CATEGORY, "Capture", PW_KEY_MEDIA_ROLE, "DSP",
-            PW_KEY_NODE_NAME, name, PW_KEY_TARGET_OBJECT, argv[3], NULL), &warm_events, b);
-        if (b->warm) {
-            pw_stream_connect(b->warm, PW_DIRECTION_INPUT, PW_ID_ANY,
-                PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS | PW_STREAM_FLAG_RT_PROCESS | PW_STREAM_FLAG_INACTIVE, format, 1);
-        }
-    }
+    b->quiet_ticks = 8;
     const char *runtime = getenv("XDG_RUNTIME_DIR");
     snprintf(b->status, sizeof b->status, "%s/clock-%s", runtime ? runtime : "/tmp", argv[2]);
     struct timespec every = {.tv_sec = 0, .tv_nsec = 500000000};
