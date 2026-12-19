@@ -73,7 +73,7 @@ Panel {
   Canvas {
     id: chart
     width: parent.width
-    height: 84
+    height: 98
     visible: root.hours.length > 1
     property var hours: root.hours
     onHoursChanged: requestPaint()
@@ -82,7 +82,7 @@ Panel {
       ctx.reset()
       var list = hours
       if (list.length < 2) return
-      var top = 14, bottom = height - 16
+      var top = 14, bottom = height - 30
       var lo = 1e9, hi = -1e9
       for (var i = 0; i < list.length; i++) {
         lo = Math.min(lo, list[i].temp, list[i].dew)
@@ -113,7 +113,10 @@ Panel {
       ctx.fillText(root.hourLabel(list[least].time), Math.min(width - 14, Math.max(14, x(least))), height - 2)
       ctx.fillStyle = String(Theme.barText)
       ctx.fillText(Math.round(list[most].temp) + "°", Math.min(width - 14, Math.max(14, x(most))), y(list[most].temp) - 4)
-      ctx.fillText(Math.round(list[least].temp) + "°", Math.min(width - 14, Math.max(14, x(least))), Math.min(bottom + 12, y(list[least].temp) + 13))
+      var at = Math.min(width - 14, Math.max(14, x(least)))
+      var under = y(list[least].temp)
+      for (i = 0; i < list.length; i++) if (Math.abs(x(i) - at) < 18) under = Math.max(under, y(list[i].temp), y(list[i].dew))
+      ctx.fillText(Math.round(list[least].temp) + "°", at, under + 13)
     }
   }
 
