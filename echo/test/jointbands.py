@@ -25,9 +25,22 @@ def parts(far, near, y, n=16384):
     return video, voice, np.maximum(syy - video - voice, 1e-30)
 
 
+def lag(x, y, most=48000):
+    n = min(len(x), len(y))
+    c = np.fft.irfft(np.conj(np.fft.rfft(x[:n], 2 * n)) * np.fft.rfft(y[:n], 2 * n))
+    return int(np.argmax(np.abs(np.concatenate([c[-most:], c[:most]])))) - most
+
+
+def late(x, by):
+    return np.concatenate([np.zeros(by), x]) if by >= 0 else x[-by:]
+
+
 far, near, raw, proc = (load(p)[96000:] for p in sys.argv[1:5])
+video_lag, voice_lag = lag(far, raw), lag(near, raw)
+chain = lag(near, proc) - voice_lag
 f = np.fft.rfftfreq(16384, 1 / 48000)
-r, p = parts(far, near, raw), parts(far, near, proc)
+r = parts(late(far, video_lag), late(near, voice_lag), raw)
+p = parts(late(far, video_lag + chain), late(near, voice_lag + chain), proc)
 db = lambda x: 10 * np.log10(x + 1e-30)
 print("band          raw: voice-video  voice-rest | processed: voice-video  voice-rest | video removed")
 for lo, hi in ((80, 150), (150, 300), (300, 1000), (1000, 3000), (3000, 7000), (150, 7000)):

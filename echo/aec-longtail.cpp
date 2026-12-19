@@ -93,6 +93,8 @@ struct impl_data {
 	std::vector<std::vector<float>> cleaned;
 	struct band band;
 	std::vector<float> low, mixed, estimate, lifted;
+	std::vector<std::vector<float>> ref_line, ref_late;
+	uint32_t ref_delay = 0;
 };
 
 SPA_LOG_TOPIC_DEFINE_STATIC(log_topic, "spa.aec.longtail");
@@ -168,6 +170,13 @@ static int longtail_init2(void *object, const struct spa_dict *args,
 	impl->estimate.assign(small, 0.0f);
 	impl->lifted.assign(impl->frame, 0.0f);
 
+	int late = 0;
+	if (auto str = spa_dict_lookup(args, "longtail.delay.ms"))
+		late = std::max(0, atoi(str));
+	impl->ref_delay = play_info->rate / 1000 * late;
+	impl->ref_line.assign(play_info->channels, std::vector<float>(impl->ref_delay, 0.0f));
+	impl->ref_late.assign(play_info->channels, std::vector<float>(play_info->rate / 100, 0.0f));
+
 	impl->apm = std::move(apm);
 	impl->rec_info = *rec_info;
 	impl->out_info = *out_info;
@@ -214,6 +223,16 @@ static int longtail_run(void *object, const float *rec[], const float *play[], f
 	for (size_t i = 0; i < num_blocks; i++) {
 		for (size_t j = 0; j < speakers; j++)
 			impl->play_buffer[j] = const_cast<float *>(play[j]) + play_config.num_frames() * i;
+		if (impl->ref_delay) {
+			size_t count = play_config.num_frames();
+			for (size_t j = 0; j < speakers; j++) {
+				auto &line = impl->ref_line[j];
+				line.insert(line.end(), impl->play_buffer[j], impl->play_buffer[j] + count);
+				std::copy(line.begin(), line.begin() + count, impl->ref_late[j].begin());
+				line.erase(line.begin(), line.begin() + count);
+				impl->play_buffer[j] = impl->ref_late[j].data();
+			}
+		}
 		for (size_t j = 0; j < mics; j++)
 			impl->rec_buffer[j] = const_cast<float *>(rec[j]) + rec_config.num_frames() * i;
 		for (size_t j = 0; j < impl->out_info.channels; j++)

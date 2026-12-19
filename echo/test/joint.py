@@ -29,9 +29,22 @@ def parts(far, near, y, n=16384):
     return 10 * np.log10((np.abs(h1) ** 2 * s11)[band].sum() + 1e-30), 10 * np.log10((np.abs(h2) ** 2 * s22)[band].sum() + 1e-30)
 
 
+def lag(x, y, most=48000):
+    n = min(len(x), len(y))
+    c = np.fft.irfft(np.conj(np.fft.rfft(x[:n], 2 * n)) * np.fft.rfft(y[:n], 2 * n))
+    return int(np.argmax(np.abs(np.concatenate([c[-most:], c[:most]])))) - most
+
+
+def late(x, by):
+    return np.concatenate([np.zeros(by), x]) if by >= 0 else x[-by:]
+
+
 far, near, raw, proc = (load(p)[96000:] for p in sys.argv[1:5])
-video_raw, voice_raw = parts(far, near, raw)
-video_proc, voice_proc = parts(far, near, proc)
+video_lag, voice_lag = lag(far, raw), lag(near, raw)
+chain = lag(near, proc) - voice_lag
+video_raw, voice_raw = parts(late(far, video_lag), late(near, voice_lag), raw)
+video_proc, voice_proc = parts(late(far, video_lag + chain), late(near, voice_lag + chain), proc)
+print("delay to the microphone: video %.0f ms, voice %.0f ms; through the chain %+.0f ms" % (video_lag / 48, voice_lag / 48, chain / 48))
 print("raw microphone: voice %+.0f dB against the video" % (voice_raw - video_raw))
 print("processed: voice %+.0f dB against the video; video down %.0f dB, voice changed %+.0f dB" % (
     voice_proc - video_proc, video_raw - video_proc, voice_proc - voice_raw))

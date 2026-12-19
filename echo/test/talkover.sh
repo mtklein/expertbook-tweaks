@@ -5,6 +5,11 @@ P=alsa_output.pci-0000_00_1f.3-platform-sof_sdw.HiFi__Speaker__sink
 M=$(mic-mode chosen)
 tag=$(printf %s "$P" | md5sum | cut -c1-8)
 systemctl --user stop screen-audio
+declare -A before
+for sink in $S $P; do
+  before[$sink]=$(pactl get-sink-volume $sink | grep -o '[0-9]*%' | head -1 | tr -d %)
+  [ "${before[$sink]}" -le 50 ] || pactl set-sink-volume $sink 50%
+done
 media-hold pause talkover
 (timeout $((${2:-45} + 25)) pw-record --target mic.processed --channels 1 --rate 48000 warm.wav &)
 sleep 2
@@ -19,6 +24,7 @@ sleep ${2:-45}
 (timeout 11 pw-record --target mic.processed --channels 1 --rate 48000 proc.wav &)
 (pw-play --target $P --volume ${1:-1.0} near48.wav &)
 sleep 12; pkill -x pw-play; pkill -x pw-record
+for sink in $S $P; do pactl set-sink-volume $sink ${before[$sink]}%; done
 mic-mode wire
 media-hold resume talkover
 systemctl --user start screen-audio
