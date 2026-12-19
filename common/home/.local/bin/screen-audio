@@ -199,6 +199,9 @@ def reconcile():
             continue
         found = windows_of(stream, clients)
         if found:
+            found = [c for c in found if c.get("workspace", {}).get("name") != "special:shelf"]
+            if not found:
+                continue
             window = min(found, key=lambda c: c.get("focusHistoryID", 1 << 30))
             target = own.get(window.get("monitor"), default)
         elif not lid_open:
