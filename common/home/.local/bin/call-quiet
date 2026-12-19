@@ -86,14 +86,15 @@ class Call:
                 if not data:
                     return
                 now = time.monotonic()
-                self.vad.accept_waveform(np.frombuffer(data, dtype=np.int16).astype(np.float32) / 32768)
+                samples = np.frombuffer(data, dtype=np.int16).astype(np.float32) / 32768
+                self.vad.accept_waveform(samples)
                 while not self.vad.empty():
                     self.vad.pop()
                 speaking = self.vad.is_speech_detected()
                 voiced = now - self.voice_at < 0.5
                 if speaking or voiced:
                     last = now
-                    self.hold(True, "you are speaking" if speaking else "Claude is speaking")
+                    self.hold(True, f"speech at the microphone, peak {20 * np.log10(max(float(np.abs(samples).max()), 1e-5)):.0f} dB" if speaking else "Claude is speaking")
                 elif now - last > QUIET:
                     self.hold(False)
                 if now - checked > 2:
