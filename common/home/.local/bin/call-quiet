@@ -10,7 +10,7 @@ import sherpa_onnx
 
 RATE = 16000
 CHUNK = 512
-QUIET = 4.0
+QUIET = 3.0
 REPAUSE = 1.0
 VOICE_LEVEL = 0.003
 APP = "Claude"
