@@ -9,6 +9,7 @@ flock 9
 players() { busctl --user list --no-legend | awk '/^org\.mpris\.MediaPlayer2\./ { print $1 }'; }
 playing() { busctl --user get-property "$1" "$path" "$player" PlaybackStatus 2>/dev/null | grep -q Playing; }
 if [ "$1" = toggle ]; then
+  [ -e "$state/holders/lock" ] && exit 0
   rm -f "$state/stopped.new"
   if [ -e "$state/paused" ]; then
     [ -e "$state/stopped" ] || sort -u "$state/paused" >"$state/stopped"

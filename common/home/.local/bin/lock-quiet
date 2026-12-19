@@ -1,0 +1,16 @@
+#!/bin/sh
+list=$XDG_RUNTIME_DIR/lock-quiet
+unmuted() { pactl -f json list "$1" | jq -r '.[] | select((.monitor_source // "") == "" and .mute == false) | .name'; }
+case ${1:-} in
+  on)
+    media-hold pause lock
+    unmuted sources | while read -r name; do pactl set-source-mute "$name" 1 && echo "source $name" >>"$list"; done
+    unmuted sinks | while read -r name; do pactl set-sink-mute "$name" 1 && echo "sink $name" >>"$list"; done ;;
+  off)
+    if [ -e "$list" ]; then
+      while read -r kind name; do pactl "set-$kind-mute" "$name" 0; done <"$list"
+      rm -f "$list"
+    fi
+    media-hold resume lock ;;
+  *) echo "usage: lock-quiet on | off" >&2; exit 2 ;;
+esac

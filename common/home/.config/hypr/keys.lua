@@ -124,12 +124,11 @@ end
 o.bind("SUPER + C", "Copy", function() tap(in_terminal() and "CTRL SHIFT" or "CTRL", "C") end)
 o.bind("SUPER + V", "Paste", function() tap(in_terminal() and "CTRL SHIFT" or "CTRL", "V") end)
 
-local held = { locked = true, repeating = true }
-o.bind("XF86AudioRaiseVolume", "Volume up", shell("volume-up"), held)
-o.bind("XF86AudioLowerVolume", "Volume down", shell("volume-down"), held)
-o.bind("XF86AudioMute", "Mute", shell("mute"), { locked = true })
+o.bind("XF86AudioRaiseVolume", "Volume up", shell("volume-up"), { repeating = true })
+o.bind("XF86AudioLowerVolume", "Volume down", shell("volume-down"), { repeating = true })
+o.bind("XF86AudioMute", "Mute", shell("mute"))
 o.bind("XF86AudioMicMute", "Mute microphone", shell("microphone-mute"))
-o.bind("XF86AudioPlay", "Play or pause", "media-hold toggle", { locked = true })
+o.bind("XF86AudioPlay", "Play or pause", "media-hold toggle")
 o.bind("SUPER + M", "Minimize window", shell("minimize"))
 
 o.bind("XF86MonBrightnessUp", "Brightness up", "brightness +5%", held)
