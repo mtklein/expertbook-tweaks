@@ -26,6 +26,7 @@ flatpak run "$@" \
   --env=VK_INSTANCE_LAYERS=VK_LAYER_expertbook_decode_size \
   --env=SDL_VIDEODRIVER=wayland \
   ${name:+--env=SDL_VIDEO_DISPLAY_PRIORITY="$name"} \
+  ${name:+--env=GFN_OUTPUT="$name"} \
   ${edid:+--env=GAMESCOPE_PATCHED_EDID_FILE="$edid"} \
   --env=GFN_FAKE_DIR="$dir/steamos" \
   --env=LD_PRELOAD="$redirect" \

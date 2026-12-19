@@ -116,3 +116,68 @@ DIR *opendir(const char *path) {
     DIR *(*real)(const char *) = dlsym(RTLD_NEXT, "opendir");
     return real(redirect(path, buffer, sizeof buffer));
 }
+
+typedef struct {
+    unsigned long timestamp, config;
+    int ncrtc;
+    unsigned long *crtcs;
+    int noutput;
+    unsigned long *outputs;
+} resources;
+
+typedef struct {
+    unsigned long timestamp, crtc;
+    char *name;
+} output_info;
+
+static unsigned long first_output;
+
+static void to_front(unsigned long *list, int count, unsigned long id) {
+    for (int i = 1; i < count; i++) {
+        if (list[i] != id) continue;
+        memmove(list + 1, list, i * sizeof *list);
+        list[0] = id;
+        return;
+    }
+}
+
+static resources *focused_first(void *display, resources *r) {
+    const char *want = getenv("GFN_OUTPUT");
+    output_info *(*info)(void *, resources *, unsigned long) = dlsym(RTLD_NEXT, "XRRGetOutputInfo");
+    void (*release)(output_info *) = dlsym(RTLD_NEXT, "XRRFreeOutputInfo");
+    if (!r || !want || !info || !release) return r;
+    for (int i = 0; i < r->noutput; i++) {
+        unsigned long id = r->outputs[i];
+        output_info *o = info(display, r, id);
+        if (!o) continue;
+        int match = o->name && !strcmp(o->name, want);
+        unsigned long crtc = o->crtc;
+        release(o);
+        if (!match) continue;
+        first_output = id;
+        to_front(r->outputs, r->noutput, id);
+        to_front(r->crtcs, r->ncrtc, crtc);
+        break;
+    }
+    return r;
+}
+
+resources *XRRGetScreenResourcesCurrent(void *display, unsigned long window) {
+    resources *(*real)(void *, unsigned long) = dlsym(RTLD_NEXT, "XRRGetScreenResourcesCurrent");
+    return focused_first(display, real(display, window));
+}
+
+resources *XRRGetScreenResources(void *display, unsigned long window) {
+    resources *(*real)(void *, unsigned long) = dlsym(RTLD_NEXT, "XRRGetScreenResources");
+    return focused_first(display, real(display, window));
+}
+
+unsigned long XRRGetOutputPrimary(void *display, unsigned long window) {
+    unsigned long (*real)(void *, unsigned long) = dlsym(RTLD_NEXT, "XRRGetOutputPrimary");
+    if (!first_output) {
+        void (*release)(resources *) = dlsym(RTLD_NEXT, "XRRFreeScreenResources");
+        resources *r = XRRGetScreenResourcesCurrent(display, window);
+        if (r && release) release(r);
+    }
+    return first_output ? first_output : real(display, window);
+}
