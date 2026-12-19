@@ -63,7 +63,7 @@ Singleton {
     var out = []
     for (var i = 0; i < all.length; i++) {
       var n = all[i]
-      if (!n.isStream || n.isSink || !n.audio) continue
+      if (!n.isStream || !n.isSink || !n.audio) continue
       if (/^(bridge|mic)\./.test(String(n.name))) continue
       out.push(n)
     }
