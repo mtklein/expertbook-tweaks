@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Bluetooth
+import Quickshell.Io
 
 Column {
   id: root
@@ -26,6 +27,31 @@ Column {
   }
 
   property string forgetting: ""
+  property var levels: ({})
+
+  Process {
+    id: read
+    command: ["sh", "-c", "for p in /sys/class/power_supply/*/; do [ -e $p/capacity ] || [ ! -e $p/capacity_level ] || echo \"$(sed -n 's/^HID_UNIQ=//p' $p/device/uevent) $(cat $p/capacity_level)\"; done"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        var found = {}
+        var lines = String(text).trim().split("\n")
+        for (var i = 0; i < lines.length; i++) {
+          var parts = lines[i].split(" ")
+          if (parts.length === 2 && parts[0] !== "") found[parts[0].toLowerCase()] = parts[1].toLowerCase()
+        }
+        root.levels = found
+      }
+    }
+  }
+
+  Timer {
+    interval: 30000
+    repeat: true
+    triggeredOnStart: true
+    running: root.panelOpen
+    onTriggered: read.running = true
+  }
 
   readonly property bool connected: devices.some(function(d) { return d.connected })
 
@@ -65,7 +91,7 @@ Column {
           if (modelData.pairing) return "pairing…"
           if (modelData.state === BluetoothDeviceState.Connecting) return "connecting…"
           if (modelData.state === BluetoothDeviceState.Disconnecting) return "disconnecting…"
-          if (modelData.connected) return modelData.batteryAvailable ? Math.round(modelData.battery * 100) + "%" : "connected"
+          if (modelData.connected) return modelData.batteryAvailable ? Math.round(modelData.battery * 100) + "%" : (root.levels[String(modelData.address).toLowerCase()] || "connected")
           return modelData.paired ? "" : "new"
         }
         onRightClicked: root.forgetting = modelData.paired && root.forgetting !== modelData.address ? modelData.address : ""
