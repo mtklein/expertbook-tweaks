@@ -28,6 +28,7 @@ Column {
 
   property string forgetting: ""
   property var levels: ({})
+  readonly property var steps: ["󰂎", "󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂", "󰁹"]
   readonly property var glyphs: ({ critical: "󰁺", low: "󰁼", normal: "󰁿", high: "󰂁", full: "󰁹" })
 
   Process {
@@ -92,7 +93,7 @@ Column {
           if (modelData.pairing) return "pairing…"
           if (modelData.state === BluetoothDeviceState.Connecting) return "connecting…"
           if (modelData.state === BluetoothDeviceState.Disconnecting) return "disconnecting…"
-          if (modelData.connected) return modelData.batteryAvailable ? Math.round(modelData.battery * 100) + "%" : (root.glyphs[root.levels[String(modelData.address).toLowerCase()]] || "connected")
+          if (modelData.connected) return modelData.batteryAvailable ? root.steps[Math.max(0, Math.min(10, Math.round(modelData.battery * 10)))] : (root.glyphs[root.levels[String(modelData.address).toLowerCase()]] || "connected")
           return modelData.paired ? "" : "new"
         }
         onRightClicked: root.forgetting = modelData.paired && root.forgetting !== modelData.address ? modelData.address : ""
