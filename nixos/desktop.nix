@@ -23,6 +23,9 @@
   systemd.services.nixos-upgrade = {
     preStart = ''
       until ${pkgs.getent}/bin/getent hosts api.github.com >/dev/null; do ${pkgs.coreutils}/bin/sleep 5; done
+      ${pkgs.util-linux}/bin/runuser -u mtklein -- ${pkgs.coreutils}/bin/env HOME=/home/mtklein \
+        PATH=${lib.makeBinPath (with pkgs; [ git gnupg python3 openssh coreutils ])} \
+        ${pkgs.python3}/bin/python3 /home/mtklein/.local/bin/claude-desktop-update || true
     '';
     startLimitBurst = 3;
     startLimitIntervalSec = 6 * 60 * 60;
@@ -195,20 +198,6 @@
     wantedBy = [ "timers.target" ];
     timerConfig = {
       OnCalendar = "05:10";
-      Persistent = true;
-    };
-  };
-  systemd.user.services.claude-desktop-update = {
-    path = with pkgs; [ git gnupg python3 openssh ];
-    serviceConfig = {
-      Type = "oneshot";
-      ExecStart = "%h/.local/bin/claude-desktop-update";
-    };
-  };
-  systemd.user.timers.claude-desktop-update = {
-    wantedBy = [ "timers.target" ];
-    timerConfig = {
-      OnCalendar = "04:20";
       Persistent = true;
     };
   };
