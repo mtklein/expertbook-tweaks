@@ -31,7 +31,7 @@ def speak(text, seconds, drive, repeat):
     return np.tile((x * 32767).astype(np.int16), repeat)
 
 
-for name, samples in (("far-long.wav", speak(FAR, 14, 3, 3)), ("near48.wav", speak(NEAR, 14, 0, 1))):
+for name, samples in (("far-long.wav", speak(FAR, 14, 3, 5)), ("near48.wav", speak(NEAR, 14, 0, 1))):
     with wave.open(str(HERE / name), "w") as w:
         w.setnchannels(1)
         w.setsampwidth(2)

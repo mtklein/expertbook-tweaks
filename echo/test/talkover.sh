@@ -6,15 +6,19 @@ M=$(mic-mode chosen)
 tag=$(printf %s "$P" | md5sum | cut -c1-8)
 systemctl --user stop screen-audio
 media-hold pause talkover
+(timeout $((${2:-45} + 25)) pw-record --target mic.processed --channels 1 --rate 48000 warm.wav &)
+sleep 2
+mic-mode wire
+sleep 1
 for side in FL FR; do pw-link -d bridge.$tag:output_$side mic.echo.reference:input_$side 2>/dev/null; pw-link -d $P:monitor_$side mic.echo.reference:input_$side 2>/dev/null; done
 (pw-play --target $S far-long.wav &)
-sleep ${2:-12}
+sleep ${2:-45}
 (timeout 11 pw-record -P '{ stream.capture.sink = true }' --target $S --channels 1 --rate 48000 ref.wav &)
 (timeout 11 pw-record -P '{ stream.capture.sink = true }' --target $P --channels 1 --rate 48000 near-heard.wav &)
 (timeout 11 pw-record --target $M --channels 1 --rate 48000 raw.wav &)
 (timeout 11 pw-record --target mic.processed --channels 1 --rate 48000 proc.wav &)
 (pw-play --target $P --volume ${1:-1.0} near48.wav &)
-sleep 12; pkill -x pw-play
+sleep 12; pkill -x pw-play; pkill -x pw-record
 mic-mode wire
 media-hold resume talkover
 systemctl --user start screen-audio
