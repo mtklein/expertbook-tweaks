@@ -19,7 +19,7 @@ Column {
     function slot(node) {
       var name = Sound.title(node)
       if (!found[name]) {
-        found[name] = { name: name, glyph: Sound.glyph(name), output: null, input: null }
+        found[name] = { name: name, glyph: /^bluez_/.test(String(node.name)) ? "󰋋" : Sound.glyph(name), output: null, input: null }
         order.push(found[name])
       }
       return found[name]

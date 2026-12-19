@@ -54,6 +54,9 @@ Rectangle {
     anchors.rightMargin: root.fold !== "" ? 26 : 8
     anchors.verticalCenter: parent.verticalCenter
     text: root.note
+    width: Math.min(implicitWidth, root.width - anchors.rightMargin - (root.icon !== "" ? Theme.slot + 2 : 8) - (root.label !== "" ? 60 : 0))
+    elide: Text.ElideRight
+    horizontalAlignment: Text.AlignRight
     color: Theme.dimText
     font.italic: root.noteItalic
   }

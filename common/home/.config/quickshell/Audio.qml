@@ -24,7 +24,7 @@ Scope {
   function reportEverywhere() {
     var monitors = Hyprland.monitors.values
     for (var i = 0; i < monitors.length; i++) {
-      var node = sinkFor(monitors[i]) || Pipewire.defaultAudioSink
+      var node = phones || sinkFor(monitors[i]) || Pipewire.defaultAudioSink
       if (!node || !node.audio) continue
       var percent = Math.round(node.audio.volume * 100)
       osd.showOn(String(monitors[i].name), Sound.muted ? "muted" : "volume", Sound.muted ? 0 : percent, Sound.muted ? "muted" : percent + "%")
@@ -32,7 +32,12 @@ Scope {
   }
 
   readonly property var screenSink: sinkFor(Hyprland.focusedMonitor)
-  readonly property var sink: screenSink || Pipewire.defaultAudioSink
+  readonly property var phones: {
+    var nodes = Pipewire.nodes.values
+    for (var i = 0; i < nodes.length; i++) if (nodes[i].isSink && !nodes[i].isStream && nodes[i].audio && /^bluez_/.test(String(nodes[i].name))) return nodes[i]
+    return null
+  }
+  readonly property var sink: phones || screenSink || Pipewire.defaultAudioSink
   readonly property var source: Pipewire.defaultAudioSource
   readonly property bool microphoneMuted: !!(source && source.audio && source.audio.muted)
   function showMicrophoneLight() {

@@ -165,13 +165,16 @@ def reconcile():
     default_name = subprocess.run(["pactl", "get-default-sink"], capture_output=True, text=True).stdout.strip()
     default = next((s for s in sinks if s.get("name") == default_name), None)
     wanted = default
-    if not lid_open and own:
+    phones = next((s for s in sinks if s.get("properties", {}).get("device.api") == "bluez5"), None)
+    if phones is not None:
+        wanted = phones
+    elif not lid_open and own:
         wanted = next(iter(own.values()))
     elif lid_open and (default is None or default["index"] in screen_sinks) and built_in:
         wanted = built_in[0]
     if wanted is not None and (default is None or wanted["index"] != default["index"]):
         subprocess.run(["pactl", "set-default-sink", wanted["name"]])
-        log(f"default output -> {wanted.get('description')}")
+        log(f"default output -> {wanted.get('description') or wanted['name']}")
         default = wanted
     sources = [s for s in run_json("pactl", "-f", "json", "list", "sources")
                if s.get("properties", {}).get("device.class") != "monitor" and not s.get("name", "").startswith("mic.")]
@@ -195,10 +198,12 @@ def reconcile():
     for stream in run_json("pactl", "-f", "json", "list", "sink-inputs"):
         if stream.get("properties", {}).get("node.name", "").startswith("bridge."):
             continue
-        if stream.get("sink") not in ours:
+        if phones is None and stream.get("sink") not in ours:
             continue
         found = windows_of(stream, clients)
-        if found:
+        if phones is not None:
+            target = phones
+        elif found:
             found = [c for c in found if c.get("workspace", {}).get("name") != "special:shelf"]
             if not found:
                 continue
@@ -212,7 +217,7 @@ def reconcile():
             continue
         moved = subprocess.run(["pactl", "move-sink-input", str(stream["index"]), target["name"]]).returncode == 0
         name = found[0].get("class") if found else stream.get("properties", {}).get("application.name", "stream")
-        log(f"{name}: stream {stream['index']} -> {target.get('description')}" + ("" if moved else " (failed)"))
+        log(f"{name}: stream {stream['index']} -> {target.get('description') or target['name']}" + ("" if moved else " (failed)"))
     if MIC_MODE:
         microphone_tool("wire")
 
