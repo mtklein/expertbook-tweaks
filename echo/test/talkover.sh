@@ -3,7 +3,6 @@ cd "$(dirname "$0")"
 S=alsa_output.usb-Apple_Inc._Studio_Display_XDR_00008150-001C25DC36C0401C-02.analog-stereo
 P=alsa_output.pci-0000_00_1f.3-platform-sof_sdw.HiFi__Speaker__sink
 M=$(mic-mode chosen)
-if dictation-key recording; then echo "dictating, skipped"; exit 0; fi
 tag=$(printf %s "$P" | md5sum | cut -c1-8)
 systemctl --user stop screen-audio
 media-hold pause talkover

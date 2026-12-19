@@ -78,10 +78,8 @@
     "expertbook/piper-venv".source = pkgs.python3.withPackages (p: [ (p.toPythonModule pkgs.piper-tts) ]);
     "expertbook/gfn-redirect.so".source = "${ours.gfn-redirect}/lib/redirect.so";
     "expertbook/claude-tray.png".source = "${ours.claude-desktop}/lib/claude-desktop/resources/TrayIconLinux-Dark.png";
-    "expertbook/listen-models/silero_vad.onnx".source = ours.silero-vad;
-    "expertbook/listen-models/smart-turn-v3.2-cpu.onnx".source = ours.smart-turn;
-    "expertbook/listen-models/speaker.onnx".source = ours.speaker-model;
-    "expertbook/listen-models/audio-tagging".source = ours.audio-tagging;
+    "expertbook/silero_vad.onnx".source = ours.silero-vad;
+    "expertbook/call-quiet-env".source = pkgs.python3.withPackages (p: [ p.sherpa-onnx p.numpy ]);
     "expertbook/hyprland-plugins/flight.so".source =
       let hyprland = config.programs.hyprland.package; in
       "${hyprland.stdenv.mkDerivation {

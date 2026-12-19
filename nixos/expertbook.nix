@@ -85,8 +85,6 @@ in
     protontricks
   ];
   environment.etc = {
-    "expertbook/listen-env".source = pkgs.python3.withPackages (p: [ p.sherpa-onnx p.numpy p.onnxruntime p.openvino ]);
-    "expertbook/listen-models/parakeet-tdt-0.6b-v2-onnx".source = ours.parakeet-npu;
     "wireplumber/wireplumber.conf.d/52-disable-bt-sco-offload.conf".source = asus + "/audio-fix/52-disable-bt-sco-offload.conf";
     "expertbook/spa-0.2".source = pkgs.symlinkJoin {
       name = "expertbook-spa";

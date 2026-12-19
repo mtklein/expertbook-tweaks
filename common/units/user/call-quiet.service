@@ -3,7 +3,6 @@ Description=Pause media while anyone speaks during a call with the Claude app
 PartOf=graphical-session.target
 After=graphical-session.target
 ConditionEnvironment=WAYLAND_DISPLAY
-ConditionPathExists=%h/.local/state/assistant-app
 
 [Service]
 ExecStart=%h/.local/bin/call-quiet

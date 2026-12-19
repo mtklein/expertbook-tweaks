@@ -178,28 +178,4 @@ Column {
       }
     }
   }
-
-  PanelRow {
-    icon: "󰚩"
-    label: "Assistant"
-    status: "on"
-    note: Sound.assistantApp ? "Claude app" : "console"
-    onClicked: Quickshell.execDetached(["assistant", "toggle"])
-  }
-  PanelRow {
-    visible: !Sound.assistantApp
-    icon: "󰗋"
-    label: "Wake word"
-    status: Sound.wakeWord ? "on" : "off"
-    note: !Sound.wakeWord ? "off" : Sound.roomNoisy ? "name only, room not quiet" : "on"
-    onClicked: Quickshell.execDetached(["wake-word", "toggle"])
-  }
-  PanelRow {
-    visible: Sound.wakeWord && !Sound.assistantApp
-    icon: "󰍩"
-    label: "Replies"
-    status: Sound.replies !== "off" ? "on" : "off"
-    note: ({ always: "after anything said", done: "after the last word", off: "off" })[Sound.replies] || ""
-    onClicked: Quickshell.execDetached(["wake-word", "replies"])
-  }
 }

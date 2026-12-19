@@ -1,20 +1,15 @@
-local CONSOLE = "qconsole"
-local SPECIAL = "special:" .. CONSOLE
-local home = os.getenv("HOME") or ""
-local flag = io.open(home .. "/.local/state/assistant-app")
-local APP = flag ~= nil
-if flag then flag:close() end
-local CLASS = APP and "com.anthropic.Claude" or "expertbook.console"
-local CONSOLE_APPS = { [CLASS] = true }
-local START_CONSOLE = APP and "claude-desktop"
-  or "ghostty --class=expertbook.console -e console-claude"
-local CLASS_RULE = CLASS:gsub("%.", "\\.")
+local NAME = "assistant"
+local SPECIAL = "special:" .. NAME
+local CLASS = "com.anthropic.Claude"
+local APPS = { [CLASS] = true }
+local START = "claude-desktop"
+local CLASS_RULE = "com\\.anthropic\\.Claude"
 local AFTER_RELEASE_MS = 20
 local share = o.console_share
 local box = o.console_box
 
 hl.on("hyprland.start", function()
-  hl.exec_cmd(o.launch(START_CONSOLE), { workspace = "special:shelf silent" })
+  hl.exec_cmd(o.launch(START), { workspace = "special:shelf silent" })
 end)
 
 hl.config({ decoration = { dim_special = 0.6 } })
@@ -65,7 +60,7 @@ local function fit(monitor)
   return cover(math.floor((width - wide) / 2), math.floor(height - tall))
 end
 
-local function console_monitor()
+local function home_monitor()
   local ws = hl.get_workspace(SPECIAL)
   local mon = ws and ws.visible and ws.monitor
   if mon and mon.scale and mon.scale > 0 then
@@ -75,13 +70,13 @@ local function console_monitor()
 end
 
 local function refit(monitor)
-  if fit(monitor or console_monitor()) then
+  if fit(monitor or home_monitor()) then
     hl.exec_scheduled_prop_refresh_immediately()
   end
 end
 
 cover(0, 0)
-fit(console_monitor())
+fit(home_monitor())
 
 hl.on("monitor.layout_changed", function() refit() end)
 hl.on("monitor.focused", function() refit() end)
@@ -146,9 +141,9 @@ local function primary()
   return first
 end
 
-local function find_console()
+local function find_window()
   for _, window in ipairs(hl.get_windows()) do
-    if CONSOLE_APPS[window.class] then return window end
+    if APPS[window.class] then return window end
   end
 end
 
@@ -157,9 +152,9 @@ local function pulled_down()
   return ws ~= nil and ws.visible
 end
 
-local function console_shown()
+local function shown()
   if pulled_down() then return true end
-  local w = find_console()
+  local w = find_window()
   if not w or not w.workspace or w.workspace.name == SPECIAL then return false end
   local on = hl.get_workspace(w.workspace.name)
   return on ~= nil and on.visible
@@ -187,7 +182,7 @@ local function pull_down_toggle()
   elseif not showing then
     came_from = nil
   end
-  hl.dispatch(hl.dsp.workspace.toggle_special(CONSOLE))
+  hl.dispatch(hl.dsp.workspace.toggle_special(NAME))
   if showing and came_from then
     local back = came_from
     came_from = nil
@@ -195,20 +190,20 @@ local function pull_down_toggle()
   end
 end
 
-local function toggle_console()
+local function toggle()
   if pulled_down() then return pull_down_toggle() end
-  local w = find_console()
+  local w = find_window()
   local here = hl.get_active_monitor()
   local ws = here and here.active_workspace
   if not ws then return end
   local over = ws.has_fullscreen and not (w and w.fullscreen > 0 and w.workspace and w.workspace.name == ws.name)
   if not over and w and w.workspace and w.workspace.name == "special:shelf" then return hl.dispatch(hl.dsp.event("shelf return " .. w.address)) end
-  if not over and w and console_shown() then
+  if not over and w and shown() then
     return hl.dispatch(hl.dsp.event("shelf send " .. w.address))
   end
   if over then
     if not w then
-      hl.exec_cmd(o.launch(START_CONSOLE), { workspace = SPECIAL .. " silent" })
+      hl.exec_cmd(o.launch(START), { workspace = SPECIAL .. " silent" })
     elseif w.workspace and w.workspace.name ~= SPECIAL then
       put_away(w)
     end
@@ -217,7 +212,7 @@ local function toggle_console()
     return
   end
   if not w then
-    hl.exec_cmd(o.launch(START_CONSOLE), { workspace = ws.name })
+    hl.exec_cmd(o.launch(START), { workspace = ws.name })
     return
   end
   local target = "address:" .. w.address
@@ -225,12 +220,10 @@ local function toggle_console()
   hl.dispatch(hl.dsp.focus({ window = target }))
 end
 
-function console_toggle() toggle_console() end
-
 hl.on("window.open", function(window)
   recount()
   if not window or not window.workspace or window.workspace.name ~= SPECIAL then return end
-  if CONSOLE_APPS[window.class] then return end
+  if APPS[window.class] then return end
   local monitor = hl.get_active_monitor()
   local ws = monitor and monitor.active_workspace
   if not ws then return end
@@ -240,149 +233,20 @@ hl.on("window.open", function(window)
 end)
 hold_focus(pulled_down())
 
-local function console_window()
-  local w = find_console()
-  return w and "address:" .. w.address
-end
-
-local LISTEN = "echo %s | socat -t 2 - UNIX-CONNECT:\"$XDG_RUNTIME_DIR/listen.sock\" >/dev/null"
-local listening = false
-
-local function listen(words)
-  hl.exec_cmd(string.format(LISTEN, words))
-end
-
-local function quiet_room(pause)
-  hl.exec_cmd("dictation-key hush")
-  hl.exec_cmd(pause and "speak-replies pause" or "speak-replies hush")
-end
-
-local SHIFTED = {
-  ["!"] = "1", ["@"] = "2", ["#"] = "3", ["$"] = "4", ["%"] = "5", ["^"] = "6", ["&"] = "7", ["*"] = "8",
-  ["("] = "9", [")"] = "0", ["_"] = "minus", ["+"] = "equal", ["{"] = "bracketleft", ["}"] = "bracketright",
-  ["|"] = "backslash", [":"] = "semicolon", ['"'] = "apostrophe", ["<"] = "comma", [">"] = "period",
-  ["?"] = "slash", ["~"] = "grave",
-}
-local PLAIN = {
-  [" "] = "space", ["-"] = "minus", ["="] = "equal", ["["] = "bracketleft", ["]"] = "bracketright",
-  ["\\"] = "backslash", [";"] = "semicolon", ["'"] = "apostrophe", [","] = "comma", ["."] = "period",
-  ["/"] = "slash", ["`"] = "grave",
-}
-
-local SEND_AFTER_TYPING_MS = 250
-
-function console_type(text, window)
-  window = window or console_window()
-  if not window then return false end
-  for _, code in utf8.codes(text) do
-    local c = utf8.char(code)
-    local mods, key = "", nil
-    if c:match("^%l$") or c:match("^%d$") then
-      key = c
-    elseif c:match("^%u$") then
-      mods, key = "SHIFT", c:lower()
-    elseif PLAIN[c] then
-      key = PLAIN[c]
-    elseif SHIFTED[c] then
-      mods, key = "SHIFT", SHIFTED[c]
-    end
-    if key then hl.dispatch(hl.dsp.send_shortcut({ mods = mods, key = key, window = window })) end
-  end
-  hl.timer(function()
-    hl.dispatch(hl.dsp.send_shortcut({ mods = "", key = "Return", window = window }))
-  end, { timeout = SEND_AFTER_TYPING_MS, type = "oneshot" })
-  return true
-end
-
-local never_mind
-never_mind = hl.bind("Escape", function()
-  never_mind:set_enabled(false)
-  listen("cancel")
-end, { description = "Throw away what followed the wake word" })
-never_mind:set_enabled(false)
-
-function listen_woken(pause)
-  listening = true
-  never_mind:set_enabled(true)
-  quiet_room(pause)
-end
-
-function listen_done(sent, shown)
-  listening = false
-  never_mind:set_enabled(false)
-  if not shown then return end
-  hl.exec_cmd("dictation-key unhush")
-end
-
-o.bind("code:192", "Wake word on or off", "wake-word toggle")
-
 local RIGHT_ALT = 108
-local TALK_AFTER_MS = 200
-local alt_held, alt_chord, alt_press, alt_listening, alt_talking = false, false, 0, false, false
-
-local throw_away
-throw_away = hl.bind("ALT + Escape", function()
-  alt_talking, alt_listening = false, false
-  throw_away:set_enabled(false)
-  listen("cancel")
-end, { description = "Throw the dictation away while Right Alt is held" })
-throw_away:set_enabled(false)
-
-local function alt_key(down)
-  if down then
-    if alt_held then return end
-    alt_held, alt_chord = true, false
-    alt_press = alt_press + 1
-    local mine = alt_press
-    if not APP and not listening then
-      listening, alt_listening = true, true
-      listen("start hold hidden")
-    end
-    hl.timer(function()
-      if mine == alt_press and alt_held and not alt_chord and alt_listening then
-        alt_talking = true
-        throw_away:set_enabled(true)
-        listen("show")
-        quiet_room()
-      end
-    end, { timeout = TALK_AFTER_MS, type = "oneshot" })
-    return
-  end
-  if not alt_held then return end
-  alt_held = false
-  alt_press = alt_press + 1
-  if alt_talking then
-    alt_talking, alt_listening = false, false
-    throw_away:set_enabled(false)
-    listen("send")
-    return
-  end
-  if alt_listening then
-    alt_listening = false
-    listen("cancel")
-  end
-  if not alt_chord then
-    hl.timer(function()
-      toggle_console()
-    end, { timeout = AFTER_RELEASE_MS, type = "oneshot" })
-  end
-end
+local alt_held, alt_chord = false, false
 
 hl.on("input.keyboard.key", function(code, _, state)
   if code ~= RIGHT_ALT then
-    if state == 1 and alt_held and not alt_chord then
-      alt_chord = true
-      if alt_listening and not alt_talking then
-        alt_listening = false
-        listen("cancel")
-      end
-    end
+    if state == 1 and alt_held then alt_chord = true end
     return
   end
   if state == 1 then
-    alt_key(true)
-  elseif state == 0 then
-    alt_key(false)
+    if not alt_held then alt_held, alt_chord = true, false end
+  elseif state == 0 and alt_held then
+    alt_held = false
+    if not alt_chord then
+      hl.timer(function() toggle() end, { timeout = AFTER_RELEASE_MS, type = "oneshot" })
+    end
   end
 end)
-

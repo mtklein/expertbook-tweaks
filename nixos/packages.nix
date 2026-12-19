@@ -169,46 +169,9 @@ rec {
     installPhase = "install -Dm644 image.bin $out/lib/firmware/intel/ish/ish_ptl_59b8d9f2_6f5619d0.bin";
   };
 
-  parakeet = pkgs.fetchzip {
-    name = "parakeet-tdt-0.6b-v2-int8";
-    url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2";
-    postFetch = "rm -r $out/test_wavs";
-    hash = "sha256-WNT/C6gENYQ60S5VS1hL2zjYl2rlDEvFP3k0zsV9C9Q=";
-  };
-
-  parakeet-npu = pkgs.runCommand "parakeet-tdt-0.6b-v2-onnx" { } (pkgs.lib.concatStrings (pkgs.lib.mapAttrsToList
-    (name: hash: ''
-      install -Dm644 ${pkgs.fetchurl {
-        inherit name hash;
-        url = "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v2-onnx/resolve/109a6cdeeff6c99d6d0e487ae24cffdef58c3d84/${name}";
-      }} $out/${name}
-    '')
-    {
-      "nemo128.onnx" = "sha256-qf3hSG6/zAjzKNda1GEMZ4Nf6ljHO6V+Mgmm9s8Bnp8=";
-      "encoder-model.onnx" = "sha256-OYe80oF12CnRKIiplqhOj2Kg43TZ/9ZAZiwVFa3GedM=";
-      "encoder-model.onnx.data" = "sha256-TatzYtSHTYWWUEWx5BstYd0swPslZxp/az3Ee/EgzEE=";
-      "decoder_joint-model.onnx" = "sha256-y7UqB71wq1tn+EOdSzzYcEsYRntEMLysta2r4VS40ZE=";
-      "vocab.txt" = "sha256-7BgrcN1CETr/bFNyx1ysWMlSRD6yIyL1e71/U5d9SX0=";
-    }));
-
   silero-vad = pkgs.fetchurl {
     url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx";
     hash = "sha256-niRJ4Qh0ltjUyrqQfyPgvT942R+lUkebucI6wJy7H9Y=";
-  };
-
-  speaker-model = pkgs.fetchurl {
-    url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_en_voxceleb_resnet34_LM.onnx";
-    hash = "sha256-zixds/ssQ48dWN41V3yVG8J+oNQe90lo3kpIChpZ45s=";
-  };
-
-  audio-tagging = pkgs.fetchzip {
-    url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/audio-tagging-models/sherpa-onnx-ced-tiny-audio-tagging-2024-04-19.tar.bz2";
-    hash = "sha256-x0VU4wlUVWYBtmgCD2jJxvStNXwC4DKpnAqYb4NyQs4=";
-  };
-
-  smart-turn = pkgs.fetchurl {
-    url = "https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/f766f81d3cfdf7737ac64aad813d91bbfd56bf93/smart-turn-v3.2-cpu.onnx";
-    hash = "sha256-K7AmMWsUpmBIanWxczzT+6uML9AxTcmve+SfjMqWfk8=";
   };
 
   libexec = pkgs.runCommand "expertbook-libexec" { buildInputs = [ pkgs.python3 pkgs.bash ]; } ''

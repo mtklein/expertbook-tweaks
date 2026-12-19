@@ -1,4 +1,4 @@
-#!/etc/expertbook/listen-env/bin/python
+#!/etc/expertbook/call-quiet-env/bin/python
 import json
 import subprocess
 import sys
@@ -13,7 +13,7 @@ CHUNK = 512
 QUIET = 4.0
 VOICE_LEVEL = 0.003
 APP = "Claude"
-MODEL = "/etc/expertbook/listen-models/silero_vad.onnx"
+MODEL = "/etc/expertbook/silero_vad.onnx"
 
 
 def streams(kind):

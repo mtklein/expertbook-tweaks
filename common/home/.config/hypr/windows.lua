@@ -1,7 +1,7 @@
 o.window(".*", { suppress_event = "maximize" })
 o.window({ class = "^$", title = "^$", xwayland = true, float = true, fullscreen = false, pin = false }, { no_focus = true })
 
-o.window("(com\\.mitchellh\\.ghostty|expertbook\\.console)", { tag = "+terminal" })
+o.window("com\\.mitchellh\\.ghostty", { tag = "+terminal" })
 
 o.window({ tag = "floating-window" }, { float = true, center = true, size = { 875, 600 } })
 o.window("(org.gnome.NautilusPreviewer|imv|mpv)", { tag = "+floating-window" })

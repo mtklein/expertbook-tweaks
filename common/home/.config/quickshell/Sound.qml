@@ -32,62 +32,6 @@ Singleton {
     return out
   }
 
-  property bool hushed: false
-
-  FileView {
-    path: Quickshell.env("XDG_RUNTIME_DIR") + "/dictation-hushed"
-    watchChanges: true
-    printErrors: false
-    onFileChanged: reload()
-    onLoaded: root.hushed = text().trim() !== ""
-    onLoadFailed: root.hushed = false
-  }
-
-  property bool wakeWord: false
-  property string replies: "always"
-
-  FileView {
-    id: repliesFile
-    path: Quickshell.env("HOME") + "/.local/state/listen-for-replies"
-    printErrors: false
-    onLoaded: root.replies = text().trim()
-    onLoadFailed: root.replies = "always"
-  }
-
-  FileView {
-    id: wakeWordFile
-    path: Quickshell.env("HOME") + "/.local/state/wake-word"
-    printErrors: false
-    onLoaded: root.wakeWord = text().trim() === "on"
-    onLoadFailed: root.wakeWord = false
-  }
-
-  property bool assistantApp: false
-
-  FileView {
-    id: assistantFile
-    path: Quickshell.env("HOME") + "/.local/state/assistant-app"
-    printErrors: false
-    onLoaded: root.assistantApp = true
-    onLoadFailed: root.assistantApp = false
-  }
-
-  property bool roomNoisy: false
-
-  FileView {
-    path: Quickshell.env("XDG_RUNTIME_DIR") + "/listen-room"
-    printErrors: false
-    watchChanges: true
-    onFileChanged: reload()
-    onLoaded: root.roomNoisy = text().trim() === "noisy"
-    onLoadFailed: root.roomNoisy = false
-  }
-
-  IpcHandler {
-    target: "wakeword"
-    function refresh(): void { wakeWordFile.reload(); repliesFile.reload(); assistantFile.reload() }
-  }
-
   property string picked: ""
 
   FileView {

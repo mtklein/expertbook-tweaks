@@ -9,7 +9,6 @@ claude.mkdir(parents=True, exist_ok=True)
 
 settings_file = claude / "settings.json"
 settings = json.loads(settings_file.read_text()) if settings_file.exists() else {}
-settings.setdefault("voice", {"enabled": True, "mode": "tap"})
 hooks = settings.setdefault("hooks", {})
 
 
@@ -23,47 +22,15 @@ def ensure(event, command, matcher=None, **extra):
     groups.append(group)
 
 
-def drop(event, command, matcher=None, **extra):
-    groups = hooks.get(event, [])
-    for group in groups:
-        group["hooks"] = [h for h in group.get("hooks", []) if h.get("command") != command]
-    groups[:] = [g for g in groups if g.get("hooks")]
-    if not groups:
-        hooks.pop(event, None)
-
-
 ensure("Notification", "$HOME/.local/bin/attention on prompt", "permission_prompt|elicitation_dialog")
 ensure("PreToolUse", "$HOME/.local/bin/attention on prompt", "AskUserQuestion|ExitPlanMode")
 for event in ("PostToolUse", "PostToolUseFailure", "PermissionDenied", "Stop"):
     ensure(event, "$HOME/.local/bin/attention off prompt")
 for event in ("UserPromptSubmit", "SessionEnd"):
     ensure(event, "$HOME/.local/bin/attention off")
-console_only = ensure
-if (Path.home() / ".local/state/assistant-app").exists():
-    console_only = drop
-console_only("UserPromptSubmit", "$HOME/.local/bin/speak-replies context")
-console_only("MessageDisplay", "$HOME/.local/bin/speak-replies display", **{"async": True})
-console_only("Stop", "$HOME/.local/bin/speak-replies turn-end", **{"async": True})
-console_only("UserPromptSubmit", "$HOME/.local/bin/claude-busy on", **{"async": True})
-console_only("Stop", "$HOME/.local/bin/claude-busy off", **{"async": True})
-console_only("SessionEnd", "$HOME/.local/bin/claude-busy off", **{"async": True})
 ensure("Stop", "$HOME/.local/bin/as-root --turn-end", **{"async": True})
 ensure("SessionEnd", "$HOME/.local/bin/as-root --turn-end", **{"async": True})
 settings_file.write_text(json.dumps(settings, indent=2) + "\n")
-
-keys_file = claude / "keybindings.json"
-keys = json.loads(keys_file.read_text()) if keys_file.exists() else {
-    "$schema": "https://www.schemastore.org/claude-code-keybindings.json",
-    "$docs": "https://code.claude.com/docs/en/keybindings",
-    "bindings": [],
-}
-chat = next((b for b in keys["bindings"] if b.get("context") == "Chat"), None)
-if chat is None:
-    chat = {"context": "Chat", "bindings": {}}
-    keys["bindings"].append(chat)
-chat["bindings"].setdefault("space", None)
-chat["bindings"].setdefault("meta+k", "voice:pushToTalk")
-keys_file.write_text(json.dumps(keys, indent=2) + "\n")
 
 state_file = (claude if other else Path.home()) / ".claude.json"
 if state_file.exists():
