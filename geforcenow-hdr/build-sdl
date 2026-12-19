@@ -9,6 +9,7 @@ src=$out/src
 mkdir -p "$src"
 cd "$src"
 [ -d SDL ] || git clone -q --depth 1 -b release-3.4.20 https://github.com/libsdl-org/SDL
+git -C SDL apply --check "$here/sdl-window-display.patch" 2>/dev/null && git -C SDL apply "$here/sdl-window-display.patch"
 [ -d sdl2-compat ] || git clone -q --depth 1 -b release-2.32.74 https://github.com/libsdl-org/sdl2-compat
 cmake -S SDL -B SDL/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$out" -DCMAKE_INSTALL_LIBDIR=lib \
   -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF

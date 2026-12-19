@@ -1,0 +1,18 @@
+diff --git i/src/video/wayland/SDL_waylandwindow.c w/src/video/wayland/SDL_waylandwindow.c
+index 56b9fc4..52aa864 100644
+--- i/src/video/wayland/SDL_waylandwindow.c
++++ w/src/video/wayland/SDL_waylandwindow.c
+@@ -2997,11 +2997,11 @@ SDL_DisplayID Wayland_GetDisplayForWindow(SDL_VideoDevice *_this, SDL_Window *wi
+ {
+     SDL_WindowData *wind = window->internal;
+ 
+-    if (wind) {
++    if (wind && wind->last_displayID) {
+         return wind->last_displayID;
+     }
+ 
+-    return 0;
++    return SDL_GetPrimaryDisplay();
+ }
+ 
+ bool Wayland_SetWindowOpacity(SDL_VideoDevice *_this, SDL_Window *window, float opacity)
