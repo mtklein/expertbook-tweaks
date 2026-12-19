@@ -6,7 +6,7 @@ local APP = flag ~= nil
 if flag then flag:close() end
 local CLASS = APP and "com.anthropic.Claude" or "expertbook.console"
 local CONSOLE_APPS = { [CLASS] = true }
-local START_CONSOLE = APP and (home .. "/claude-desktop/launcher/bin/claude-desktop --ozone-platform-hint=auto --password-store=gnome-libsecret")
+local START_CONSOLE = APP and (home .. "/claude-desktop/launcher/bin/claude-desktop --ozone-platform-hint=auto --enable-features=WaylandWpColorManagerV1 --password-store=gnome-libsecret")
   or "ghostty --class=expertbook.console -e console-claude"
 local CLASS_RULE = CLASS:gsub("%.", "\\.")
 local AFTER_RELEASE_MS = 20
