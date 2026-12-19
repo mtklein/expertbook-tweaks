@@ -7,6 +7,7 @@ ShellRoot {
   Shelf {}
   Osd { id: osd }
   Audio { osd: osd }
+  BluetoothOsd { osd: osd }
   Menu { id: menu }
   Displays {}
   Polkit {}
