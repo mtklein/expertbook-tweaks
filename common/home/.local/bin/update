@@ -15,10 +15,15 @@ if [[ ${1:-} != --check ]]; then
   sudo systemctl start --verbose nixos-upgrade.service
   say "Changed"
   nix store diff-closures "$before" /run/current-system
+  say "Updating Flatpak apps"
+  systemctl --user start flatpak-update.service
+  journalctl --user -u flatpak-update.service --invocation=0 --no-pager -o cat | grep -v '^ ' || true
 fi
 [[ $(systemctl show -P Result nixos-upgrade.service) == success ]] || note "the last update failed: journalctl -u nixos-upgrade"
+[[ $(systemctl --user show -P Result flatpak-update.service) == success ]] || note "the last Flatpak update failed: journalctl --user -u flatpak-update"
 reason=$(reboot-needed) && note "$reason: reboot"
 systemctl list-timers --no-pager nixos-upgrade.timer
+systemctl --user list-timers --no-pager flatpak-update.timer
 
 say "Summary"
 if (( ${#attention[@]} )); then
