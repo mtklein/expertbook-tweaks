@@ -295,6 +295,7 @@ Column {
   }
 
   PanelRow {
+    visible: !root.externalOn || root.anyOther
     icon: "󰌢"
     label: "Screen"
     status: root.laptopOn ? "on" : "off"

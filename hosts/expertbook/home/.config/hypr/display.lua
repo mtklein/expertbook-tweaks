@@ -37,7 +37,6 @@ end
 local laptop_on, external_on = read_screens()
 local externals_off = not external_on
 local laptop_off = false
-local screen_off = false
 
 local function others_rule()
   if externals_off then
@@ -322,35 +321,15 @@ edp_hdr_level(saved_level())
 
 dofile(home .. "/.config/hypr/tv-mode.lua")
 
-local SCREEN_OFF = state .. "screen-off"
-os.remove(SCREEN_OFF)
-
 local function save_screens()
   local f = io.open(state .. "screens", "w")
   if f then f:write(laptop_on and "1" or "0", " ", external_on and "1" or "0", "\n"); f:close() end
-end
-
-local function power(on)
-  screen_off = not on
-  hl.config({ misc = { key_press_enables_dpms = on, mouse_move_enables_dpms = on } })
-  hl.dispatch(hl.dsp.dpms({ action = on and "on" or "off" }))
-  if on then
-    os.remove(SCREEN_OFF)
-  else
-    local f = io.open(SCREEN_OFF, "w")
-    if f then f:close() end
-  end
 end
 
 local function apply_screens()
   externals_off = not external_on
   local shows = external_on and external_attached()
   local off = not laptop_on and shows
-  if not laptop_on and not shows then
-    if not screen_off then power(false) end
-    return
-  end
-  if screen_off then power(true) end
   if externals_off and edp_closed then
     edp_closed = false
     hl.monitor({ output = "eDP-1", disabled = false })
@@ -370,6 +349,15 @@ end
 
 function display_screen(which, on)
   if which == "laptop" then laptop_on = on else external_on = on end
+  if not laptop_on and not (external_on and external_attached()) then
+    if not external_attached() then
+      laptop_on = true
+    elseif which == "laptop" then
+      external_on = true
+    else
+      laptop_on = true
+    end
+  end
   save_screens()
   apply_screens()
 end
@@ -378,10 +366,6 @@ function display_screen_toggle(which)
   if which == "laptop" then display_screen(which, not laptop_on) else display_screen(which, not external_on) end
 end
 
-function edp_screen(on)
-  if on == laptop_on and not (on and screen_off) then return end
-  display_screen("laptop", on)
-end
 
 local external_first = false
 
@@ -397,24 +381,18 @@ local function shown_windows()
 end
 
 function display_screens_cycle()
-  if not external_attached() then
-    display_screen("laptop", not laptop_on)
-    return
-  end
+  if not external_attached() then return end
   if laptop_on and external_on then
     local laptop, external = shown_windows()
     external_first = external > 0 and laptop == 0
     laptop_on, external_on = not external_first, external_first
-  elseif not laptop_on and not external_on then
-    laptop_on, external_on = true, true
   elseif laptop_on == external_first then
-    laptop_on, external_on = false, false
+    laptop_on, external_on = true, true
   else
     laptop_on, external_on = not laptop_on, not external_on
   end
   save_screens()
   apply_screens()
-  if not laptop_on and not external_on then return end
   local glyph = laptop_on and not external_on and "󰌢" or "󰍹"
   local said = laptop_on and external_on and "both screens" or (laptop_on and "laptop only" or "external only")
   hl.timer(function()
