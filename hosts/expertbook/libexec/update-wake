@@ -18,12 +18,21 @@ held_awake() {
 }
 
 rest() {
-  if /etc/expertbook/libexec/lid-closed && ! held_awake; then
+  if ! /etc/expertbook/libexec/lid-closed; then
+    echo "update-wake: $1, lid open, staying awake" >&2
+  elif held_awake; then
+    echo "update-wake: $1, lid closed but held awake, staying awake" >&2
+  else
     echo "update-wake: $1, lid closed, sleeping again" >&2
     exec systemctl suspend-then-hibernate
   fi
-  echo "update-wake: $1, staying awake" >&2
   exit 0
+}
+
+busy() {
+  case $(systemctl is-active nixos-upgrade.service) in active|activating|reloading) return 0 ;; esac
+  case $(systemctl --user -M "$user@" is-active flatpak-update.service) in active|activating|reloading) return 0 ;; esac
+  return 1
 }
 
 started_since() {
@@ -57,17 +66,34 @@ arm)
   echo "$at" >"$alarm" && echo "$at" >"$armed"
   ;;
 woke)
-  [ -e "$armed" ] || exit 0
-  at=$(cat "$armed")
-  rm -f "$armed"
-  echo 0 >"$alarm"
   now=$(date +%s)
-  [ "$now" -ge "$((at - 5))" ] && [ "$now" -le "$((at + 90))" ] || exit 0
-  systemctl --no-block start "update-wake@$at.service"
+  if [ -e "$armed" ]; then
+    at=$(cat "$armed")
+    rm -f "$armed"
+    echo 0 >"$alarm"
+    if [ "$now" -ge "$((at - 5))" ] && [ "$now" -le "$((at + 1800))" ]; then
+      echo "update-wake: woke $((now - at)) s after the alarm, running the updates" >&2
+      systemctl --no-block start "update-wake@$at.service"
+      exit 0
+    fi
+    echo "update-wake: woke $((now - at)) s after the alarm, not an alarm wake" >&2
+  fi
+  if /etc/expertbook/libexec/lid-closed; then
+    echo "update-wake: woke with the lid closed" >&2
+    systemctl --no-block start "update-wake@lid-$now.service"
+  fi
   ;;
 run)
+  case $2 in
+  lid-*)
+    sleep 20
+    limit=$((${2#lid-} + 2700))
+    while busy && [ "$(date +%s)" -lt "$limit" ]; do sleep 5; done
+    rest "woke with the lid closed"
+    ;;
+  esac
   since=$(($2 - 60))
-  limit=$(($2 + 2700))
+  limit=$(($(date +%s) + 2700))
   on_mains || rest "on battery"
   tries=0
   until getent hosts api.github.com >/dev/null; do
