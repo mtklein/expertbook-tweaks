@@ -221,6 +221,7 @@
 
   environment.systemPackages = with pkgs; [
     ours.deep-wallpaper
+    xrandr
     quickshell
     (ghostty.overrideAttrs (old: {
       patches = (old.patches or [ ]) ++ (map (f: repo + "/ghostty-patched/${f}")
