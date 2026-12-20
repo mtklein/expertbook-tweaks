@@ -144,63 +144,95 @@ hl.on("monitor.added", fit_screens)
 
 local showing = {}
 local lent = {}
+local settling = 0
+
+local function live_monitors()
+  local ok, monitors = pcall(hl.get_monitors)
+  local live = {}
+  for _, monitor in ipairs(ok and monitors or {}) do live[monitor.name] = monitor end
+  return live
+end
 
 local function note_showing()
-  local ok, monitors = pcall(hl.get_monitors)
-  for _, monitor in ipairs(ok and monitors or {}) do
+  if settling > 0 then return end
+  for name, monitor in pairs(live_monitors()) do
     local ws = monitor.active_workspace
-    if ws then showing[monitor.name] = ws.id end
+    if ws and not ws.special then showing[name] = ws.id end
   end
 end
 
 note_showing()
-hl.on("workspace.active", note_showing)
+for _, event in ipairs({ "workspace.active", "workspace.created", "workspace.removed" }) do
+  hl.on(event, function() hl.timer(note_showing, { timeout = 700, type = "oneshot" }) end)
+end
 
-hl.on("monitor.removed", function(gone)
-  local name = gone and gone.name
-  local id = name and showing[name]
-  showing[name or ""] = nil
-  if not id then return end
-  hl.timer(function()
-    local ws = hl.get_workspace(tostring(id))
-    local windows = ws and hl.get_workspace_windows(ws) or {}
-    local ok, monitors = pcall(hl.get_monitors)
-    local host = ok and monitors and monitors[1]
-    local onto = host and host.active_workspace
-    if #windows == 0 or not onto or onto.id == id then return end
-    if #hl.get_workspace_windows(onto) == 0 then
-      hl.dispatch(hl.dsp.focus({ monitor = host.name }))
-      hl.dispatch(hl.dsp.focus({ workspace = tostring(id), on_current_monitor = true }))
-    else
-      local addresses = {}
-      for _, window in ipairs(windows) do
-        addresses[#addresses + 1] = window.address
-        hl.dispatch(hl.dsp.window.move({ window = "address:" .. window.address, workspace = tostring(onto.id), follow = false }))
-      end
-      lent[name] = { home = id, windows = addresses }
-    end
-    note_showing()
-  end, { timeout = 300, type = "oneshot" })
-end)
-
-hl.on("monitor.added", function(back)
-  local loan = back and lent[back.name]
-  if not loan then
-    hl.timer(note_showing, { timeout = 500, type = "oneshot" })
-    return
+local function windows_of(id)
+  local ws = hl.get_workspace(tostring(id))
+  local found = {}
+  for _, window in ipairs(ws and hl.get_workspace_windows(ws) or {}) do
+    if window.mapped and not window.pinned then found[#found + 1] = window end
   end
-  lent[back.name] = nil
-  hl.timer(function()
-    local there = {}
-    for _, window in ipairs(hl.get_windows()) do there[window.address] = true end
-    for _, address in ipairs(loan.windows) do
-      if there[address] then
-        hl.dispatch(hl.dsp.window.move({ window = "address:" .. address, workspace = tostring(loan.home), follow = false }))
+  return found
+end
+
+local function shown_on(live, id)
+  for name, monitor in pairs(live) do
+    if monitor.active_workspace and monitor.active_workspace.id == id then return name end
+  end
+end
+
+local function settle_screens()
+  local live = live_monitors()
+  local seen = {}
+  for name, id in pairs(showing) do
+    for _, window in ipairs(windows_of(id)) do seen[#seen + 1] = { address = window.address, from = name } end
+    if not live[name] then showing[name] = nil end
+  end
+  for name, loan in pairs(lent) do
+    local onto = live[name] and live[name].active_workspace
+    if onto and not onto.special then
+      lent[name] = nil
+      for _, window in ipairs(hl.get_windows()) do
+        if loan[window.address] and window.workspace and not window.workspace.special then
+          hl.dispatch(hl.dsp.window.move({ window = "address:" .. window.address, workspace = tostring(onto.id), follow = false }))
+        end
       end
     end
-    note_showing()
-  end, { timeout = 500, type = "oneshot" })
-end)
+  end
+  local at = {}
+  for _, window in ipairs(hl.get_windows()) do at[window.address] = window end
+  for _, was in ipairs(seen) do
+    local window = at[was.address]
+    local ws = window and window.workspace
+    if ws and not ws.special and not shown_on(live, ws.id) then
+      local host = window.monitor and live[window.monitor.name]
+      for _, monitor in pairs(live) do
+        if not host or (monitor.focused and not (window.monitor and live[window.monitor.name])) then host = monitor end
+      end
+      local onto = host and host.active_workspace
+      if onto and not onto.special then
+        hl.dispatch(hl.dsp.window.move({ window = "address:" .. was.address, workspace = tostring(onto.id), follow = false }))
+        if not live[was.from] then
+          lent[was.from] = lent[was.from] or {}
+          lent[was.from][was.address] = true
+        end
+      end
+    end
+  end
+end
+
+local function screens_moved()
+  settling = settling + 1
+  hl.timer(function()
+    settling = settling - 1
+    if settling > 0 then return end
+    settle_screens()
+    hl.timer(note_showing, { timeout = 400, type = "oneshot" })
+  end, { timeout = 400, type = "oneshot" })
+end
+
+hl.on("monitor.removed", screens_moved)
+hl.on("monitor.added", screens_moved)
 
 function cycle_window()
   local window = hl.get_active_window()

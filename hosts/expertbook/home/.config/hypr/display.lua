@@ -353,11 +353,29 @@ function display_screens(mode)
   apply_screens()
 end
 
+local SCREEN_OFF = state .. "screen-off"
+os.remove(SCREEN_OFF)
+local screen_off = false
+
+function edp_screen(on)
+  screen_off = not on
+  hl.config({ misc = { key_press_enables_dpms = on, mouse_move_enables_dpms = on } })
+  hl.dispatch(hl.dsp.dpms({ action = on and "on" or "off" }))
+  if on then
+    os.remove(SCREEN_OFF)
+  else
+    local f = io.open(SCREEN_OFF, "w")
+    if f then f:close() end
+  end
+end
+
 function display_screens_cycle()
   if not external_attached() then
     if screens ~= "both" then display_screens("both") end
+    edp_screen(screen_off)
     return
   end
+  if screen_off then edp_screen(true) end
   display_screens(SCREENS[screens])
   local said = SCREENS_SAID[screens]
   hl.timer(function()
@@ -367,6 +385,7 @@ end
 
 local function screens_changed()
   hl.timer(function()
+    if screen_off and external_attached() then edp_screen(true) end
     if (screens == "external" and external_attached()) ~= laptop_off then apply_screens() end
   end, { timeout = 500, type = "oneshot" })
 end
