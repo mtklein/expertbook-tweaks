@@ -26,6 +26,7 @@ struct output {
     char label[64];
     int32_t width, height;
     int32_t mode[2];
+    int32_t x, y, wide, tall;
     int turned;
     struct wl_surface *surface;
     struct zwlr_layer_surface_v1 *layer;
@@ -42,6 +43,8 @@ static struct wl_compositor *compositor;
 static struct zwlr_layer_shell_v1 *shell;
 static struct wp_viewporter *viewporter;
 static struct output *outputs;
+static float frame[4] = {0, 0, 1.6f, 1}, frame_aspect = 1.6f;
+static int relaid, replace;
 static EGLDisplay egl;
 static EGLConfig config;
 static EGLContext context;
@@ -199,6 +202,11 @@ static int look_up(void) {
     float sun = sun_height((float)now, (float)dawn, (float)rise, (float)set, (float)dusk);
     static time_t placed;
     int moved = 0;
+    if (replace) {
+        replace = 0;
+        placed = 0;
+        moved = 1;
+    }
     snprintf(path, sizeof path, "%s/.local/state/stargaze", home ? home : "");
     float darkness = access(path, F_OK) == 0 ? fmaxf(0, fminf(1, (-6 - sun) / 6)) : 0;
     if (darkness != dark) {
@@ -214,7 +222,7 @@ static int look_up(void) {
         snprintf(path, sizeof path, "%s/.local/state/sky-place", home ? home : "");
         f = fopen(path, "r");
         if (f) {
-            if (fscanf(f, "%lf %lf", &lat, &lon) == 2) heavens((double)t, lat, lon, sun, 1.6f);
+            if (fscanf(f, "%lf %lf", &lat, &lon) == 2) heavens((double)t, lat, lon, sun, frame_aspect);
             fclose(f);
         }
         moved |= before || shown || galaxy_light > 0 || moon.strength > 0;
@@ -272,11 +280,41 @@ static int look_up(void) {
     return changed | (preview << 1);
 }
 
+static void layout(void) {
+    int32_t left = 0, top = 0, right = 0, bottom = 0, any = 0;
+    for (struct output *o = outputs; o; o = o->next) {
+        if (!o->wide || !o->tall) continue;
+        if (!any || o->x < left) left = o->x;
+        if (!any || o->y < top) top = o->y;
+        if (!any || o->x + o->wide > right) right = o->x + o->wide;
+        if (!any || o->y + o->tall > bottom) bottom = o->y + o->tall;
+        any = 1;
+    }
+    if (!any) return;
+    frame[0] = (float)left;
+    frame[1] = (float)top;
+    frame[2] = (float)(right - left);
+    frame[3] = (float)(bottom - top);
+    float aspect = frame[2] / frame[3];
+    if (aspect != frame_aspect) {
+        frame_aspect = aspect;
+        replace = 1;
+    }
+}
+
 static void draw(struct output *o) {
     if (!eglMakeCurrent(egl, o->egl, o->egl, context)) return;
     eglSwapInterval(egl, 0);
     glViewport(0, 0, o->width, o->height);
+    float part[4] = {
+        (2 * (float)o->x + (float)o->wide - 2 * frame[0]) / frame[2] - 1,
+        1 - (2 * (float)o->y + (float)o->tall - 2 * frame[1]) / frame[3],
+        (float)o->wide / frame[2],
+        (float)o->tall / frame[3],
+    };
     glUseProgram(program);
+    glUniform4fv(glGetUniformLocation(program, "part"), 1, part);
+    glUniform1f(glGetUniformLocation(program, "aspect"), frame_aspect);
     glUniform1i(glGetUniformLocation(program, "height"), o->height);
     glUniform2f(glGetUniformLocation(program, "size"), (float)o->width, (float)o->height);
     glUniform1f(glGetUniformLocation(program, "grain"), o->dimmed ? 1.0f / (1.0f - dim) : 1.0f);
@@ -294,13 +332,14 @@ static void draw(struct output *o) {
     glUniform3fv(glGetUniformLocation(program, "sheet_light"), 1, cast);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     if (shown || galaxy_light > 0 || moon.strength > 0) {
-        float unit = (float)o->height / 1800, squash = 1.6f * (float)o->height / (float)o->width;
+        float unit = (float)o->height / 1800, whole = unit / part[3];
         glEnable(GL_BLEND);
         glBlendFunc(GL_DST_ALPHA, GL_ONE);
         glColorMask(1, 1, 1, 0);
         if (galaxy_light > 0) {
             glUseProgram(glow);
-            glUniform1f(glGetUniformLocation(glow, "squash"), squash);
+            glUniform4fv(glGetUniformLocation(glow, "part"), 1, part);
+            glUniform1f(glGetUniformLocation(glow, "aspect"), frame_aspect);
             glUniform1f(glGetUniformLocation(glow, "strength"), galaxy_light);
             glUniformMatrix3fv(glGetUniformLocation(glow, "galaxy"), 1, GL_FALSE, galaxy);
             glDrawArrays(GL_TRIANGLES, 0, 3);
@@ -309,7 +348,7 @@ static void draw(struct output *o) {
             glUseProgram(dots);
             glUniform1f(glGetUniformLocation(dots, "unit"), unit);
             glUniform1f(glGetUniformLocation(dots, "deep"), dark);
-            glUniform1f(glGetUniformLocation(dots, "squash"), squash);
+            glUniform4fv(glGetUniformLocation(dots, "part"), 1, part);
             glEnableVertexAttribArray(0);
             glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, 0, points);
             glDrawArrays(GL_POINTS, 0, shown);
@@ -317,8 +356,8 @@ static void draw(struct output *o) {
         }
         if (moon.strength > 0) {
             glUseProgram(disc);
-            glUniform1f(glGetUniformLocation(disc, "unit"), unit);
-            glUniform2f(glGetUniformLocation(disc, "at"), moon.x * squash, moon.y);
+            glUniform1f(glGetUniformLocation(disc, "unit"), whole);
+            glUniform2f(glGetUniformLocation(disc, "at"), (moon.x - part[0]) / part[2], (moon.y - part[1]) / part[3]);
             glUniform3fv(glGetUniformLocation(disc, "sun"), 1, moon.sun);
             glUniform2fv(glGetUniformLocation(disc, "north"), 1, moon.north);
             glUniform2f(glGetUniformLocation(disc, "strength"), moon.strength, moon.light);
@@ -339,6 +378,12 @@ static void configure(void *data, struct zwlr_layer_surface_v1 *layer, uint32_t 
     zwlr_layer_surface_v1_ack_configure(layer, serial);
     if (!width || !height) return;
     wp_viewport_set_destination(o->viewport, (int32_t)width, (int32_t)height);
+    if (o->wide != (int32_t)width || o->tall != (int32_t)height) {
+        o->wide = (int32_t)width;
+        o->tall = (int32_t)height;
+        relaid = 1;
+        layout();
+    }
     if (!o->window) {
         o->window = wl_egl_window_create(o->surface, o->width, o->height);
         o->egl = eglCreatePlatformWindowSurface(egl, config, o->window, NULL);
@@ -372,8 +417,12 @@ static void start(struct output *o) {
 
 static void geometry(void *data, struct wl_output *wl, int32_t x, int32_t y, int32_t w, int32_t h, int32_t subpixel,
                      const char *make, const char *model, int32_t transform) {
-    (void)wl; (void)x; (void)y; (void)w; (void)h; (void)subpixel; (void)make; (void)model;
-    ((struct output *)data)->turned = transform & 1;
+    (void)wl; (void)w; (void)h; (void)subpixel; (void)make; (void)model;
+    struct output *o = data;
+    o->turned = transform & 1;
+    if (o->x != x || o->y != y) relaid = 1;
+    o->x = x;
+    o->y = y;
 }
 static void mode(void *data, struct wl_output *wl, uint32_t flags, int32_t w, int32_t h, int32_t refresh) {
     (void)wl; (void)refresh;
@@ -443,6 +492,7 @@ static void global_remove(void *data, struct wl_registry *registry, uint32_t nam
         if (o->surface) wl_surface_destroy(o->surface);
         wl_output_destroy(o->wl);
         free(o);
+        relaid = 1;
         break;
     }
 }
@@ -482,6 +532,8 @@ static int graphics(void) {
         "uniform vec3 sky[16];\n"
         "uniform float cover, puff, wet, snow, side, fringe;\n"
         "uniform vec2 shift, size;\n"
+        "uniform vec4 part;\n"
+        "uniform float aspect;\n"
         "uniform vec3 lit, high, shadow, sheet_light;\n"
         "out vec4 colour;\n"
         "float open = 1.0;\n"
@@ -594,7 +646,8 @@ static int graphics(void) {
         "  return full > 0.0 ? mix(broken, blanket(x, y), full) : broken; }\n"
         "void main() {\n"
         "  ivec2 at = ivec2(int(gl_FragCoord.x), height - 1 - int(gl_FragCoord.y));\n"
-        "  float x = 2.0 * gl_FragCoord.x / size.x - 1.0, y = gl_FragCoord.y / size.y;\n"
+        "  vec2 whole = (2.0 * gl_FragCoord.xy / size - 1.0) * part.zw + part.xy;\n"
+        "  float x = whole.x * aspect / 1.6, y = 0.5 * whole.y + 0.5;\n"
         "  vec3 noise;\n"
         "  for (int i = 0; i < 3; i++) noise[i] = hash(uvec3(at, i)) - hash(uvec3(at, i + 3));\n"
         "  vec3 out_signal = signal(max(from_oklab(clouded(above(y), x, y)), 0.0) * white) + noise * grain / 1023.0;\n"
@@ -604,11 +657,12 @@ static int graphics(void) {
     glAttachShader(dots, compile(GL_VERTEX_SHADER,
         "#version 300 es\n"
         "layout(location = 0) in vec4 star;\n"
-        "uniform float unit, squash, deep;\n"
+        "uniform float unit, deep;\n"
+        "uniform vec4 part;\n"
         "out vec3 tint;\n"
         "out float wide;\n"
         "void main() {\n"
-        "  gl_Position = vec4(star.x * squash, star.y, 0.0, 1.0); gl_PointSize = 14.0 * unit;\n"
+        "  gl_Position = vec4((star.xy - part.xy) / part.zw, 0.0, 1.0); gl_PointSize = 14.0 * unit;\n"
         "  float peak = min(1.0, star.z) * (0.26 + 0.17 * star.z) / (1.0 + 0.12 * deep * star.z); wide = 2.2 + 0.55 * star.z;\n"
         "  vec3 warm = mix(vec3(1.0, 0.98, 0.95), vec3(1.0, 0.78, 0.56), clamp((star.w - 0.4) / 1.2, 0.0, 1.0));\n"
         "  tint = peak * mix(vec3(0.74, 0.85, 1.0), warm, clamp((star.w + 0.2) / 0.6, 0.0, 1.0)); }\n"));
@@ -628,7 +682,8 @@ static int graphics(void) {
         "#version 300 es\n"
         "precision highp float;\n"
         "in vec2 at;\n"
-        "uniform float squash, strength;\n"
+        "uniform float aspect, strength;\n"
+        "uniform vec4 part;\n"
         "uniform mat3 galaxy;\n"
         "out vec4 colour;\n"
         "float hash(uvec3 v) { v = v * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u;\n"
@@ -640,7 +695,8 @@ static int graphics(void) {
         "  return mix(a, b, t.z); }\n"
         "void main() {\n"
         "  const float reach = 0.630597, tall = 0.573576, deep = 0.819152;\n"
-        "  vec2 p = vec2(at.x / squash * 1.6, at.y) * reach / 2.0;\n"
+        "  vec2 whole = at * part.zw + part.xy;\n"
+        "  vec2 p = vec2(whole.x * aspect, whole.y) * reach / 2.0;\n"
         "  float k = dot(p, p), depth = (1.0 - k) / (1.0 + k);\n"
         "  vec3 view = vec3(p * (1.0 + depth), depth), g = galaxy * view;\n"
         "  float height = view.y * deep + view.z * tall;\n"
@@ -743,7 +799,7 @@ int main(int argc, char **argv) {
         while (wl_display_prepare_read(display) != 0) wl_display_dispatch_pending(display);
         wl_display_flush(display);
         struct pollfd fds[2] = {{.fd = wl_display_get_fd(display), .events = POLLIN}, {.fd = events, .events = POLLIN}};
-        int woke = poll(fds, events >= 0 ? 2 : 1, previewing && rest > 1000 ? 1000 : rest);
+        int woke = poll(fds, events >= 0 ? 2 : 1, relaid ? 0 : previewing && rest > 1000 ? 1000 : rest);
         if (woke < 0) {
             wl_display_cancel_read(display);
             continue;
@@ -755,9 +811,12 @@ int main(int argc, char **argv) {
         }
         if (fds[0].revents & (POLLERR | POLLHUP)) return 1;
         if (wl_display_dispatch_pending(display) < 0) return 1;
+        int again = relaid;
+        relaid = 0;
+        if (again) layout();
         int turned = look_up();
         previewing = turned >> 1;
-        if (turned & 1) {
+        if ((turned & 1) || again) {
             for (struct output *o = outputs; o; o = o->next) {
                 if (o->egl != EGL_NO_SURFACE && o->drawn) draw(o);
             }
