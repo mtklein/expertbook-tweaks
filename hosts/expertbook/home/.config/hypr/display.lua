@@ -383,15 +383,35 @@ function edp_screen(on)
   display_screen("laptop", on)
 end
 
+local external_first = false
+
+local function shown_windows()
+  local laptop, external = 0, 0
+  for _, window in ipairs(hl.get_windows()) do
+    local ws, monitor = window.workspace, window.monitor
+    if ws and monitor and not ws.special and monitor.active_workspace and monitor.active_workspace.id == ws.id then
+      if monitor.name == "eDP-1" then laptop = laptop + 1 else external = external + 1 end
+    end
+  end
+  return laptop, external
+end
+
 function display_screens_cycle()
   if not external_attached() then
     display_screen("laptop", not laptop_on)
     return
   end
-  if laptop_on and external_on then external_on = false
-  elseif laptop_on then laptop_on, external_on = false, true
-  elseif external_on then external_on = false
-  else laptop_on, external_on = true, true end
+  if laptop_on and external_on then
+    local laptop, external = shown_windows()
+    external_first = external > 0 and laptop == 0
+    laptop_on, external_on = not external_first, external_first
+  elseif not laptop_on and not external_on then
+    laptop_on, external_on = true, true
+  elseif laptop_on == external_first then
+    laptop_on, external_on = false, false
+  else
+    laptop_on, external_on = not laptop_on, not external_on
+  end
   save_screens()
   apply_screens()
   if not laptop_on and not external_on then return end
