@@ -1,12 +1,14 @@
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <GLES3/gl3.h>
+#include <limits.h>
 #include <math.h>
 #include <poll.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/inotify.h>
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <time.h>
@@ -24,6 +26,7 @@ struct output {
     struct wl_output *wl;
     uint32_t name;
     char label[64];
+    char model[128];
     int32_t width, height;
     int32_t mode[2];
     int32_t x, y, wide, tall;
@@ -48,7 +51,9 @@ static int relaid, replace;
 static EGLDisplay egl;
 static EGLConfig config;
 static EGLContext context;
-static GLuint program, dots, disc, glow;
+static GLuint program, dots, disc, glow, tint, canvas, easel;
+static int32_t canvas_size[2];
+static char trim_path[PATH_MAX];
 static float dim = 0.6f;
 static float sky[ROWS][3];
 static const float WINDOW = 45;
@@ -302,10 +307,81 @@ static void layout(void) {
     }
 }
 
+static void trim_for(const struct output *o, float gain[3]) {
+    gain[0] = gain[1] = gain[2] = 1;
+    FILE *f = fopen(trim_path, "r");
+    if (!f) return;
+    char text[256];
+    while (fgets(text, sizeof text, f)) {
+        float found[3];
+        int used = 0;
+        if (sscanf(text, "%f %f %f %n", &found[0], &found[1], &found[2], &used) < 3 || !used) continue;
+        if (found[0] < 0 || found[1] < 0 || found[2] < 0) continue;
+        text[strcspn(text, "\n")] = 0;
+        if (!text[used] || !strstr(o->model, text + used)) continue;
+        memcpy(gain, found, sizeof found);
+        break;
+    }
+    fclose(f);
+}
+
+static float linear(float v) {
+    return v <= 0.04045f ? v / 12.92f : powf((v + 0.055f) / 1.055f, 2.4f);
+}
+
+static int trim_matrix(const float gain[3], float out[9]) {
+    static const float wide[3][3] = {{0.627404f, 0.329283f, 0.043313f}, {0.069097f, 0.919540f, 0.011362f}, {0.016391f, 0.088013f, 0.895595f}};
+    static const float narrow[3][3] = {{1.660491f, -0.587641f, -0.072850f}, {-0.124550f, 1.132900f, -0.008349f}, {-0.018151f, -0.100579f, 1.118730f}};
+    float white[3] = {linear(fminf(gain[0], 1)), linear(fminf(gain[1], 1)), linear(fminf(gain[2], 1))}, scale[3], top = 0;
+    float level = fmaxf(white[0], fmaxf(white[1], white[2]));
+    for (int i = 0; i < 3; i++) {
+        scale[i] = fmaxf(0, wide[i][0] * white[0] + wide[i][1] * white[1] + wide[i][2] * white[2]);
+        top = fmaxf(top, scale[i]);
+    }
+    if (top <= 0) return 0;
+    for (int i = 0; i < 3; i++) {
+        for (int j = 0; j < 3; j++) {
+            out[3 * i + j] = 0;
+            for (int k = 0; k < 3; k++) out[3 * i + j] += narrow[i][k] * scale[k] * level / top * wide[k][j];
+        }
+    }
+    return 1;
+}
+
+static int canvas_for(int32_t width, int32_t height) {
+    if (canvas && width == canvas_size[0] && height == canvas_size[1]) return 1;
+    if (canvas) {
+        glDeleteTextures(1, &canvas);
+        glDeleteFramebuffers(1, &easel);
+        canvas = 0;
+    }
+    glGenTextures(1, &canvas);
+    glBindTexture(GL_TEXTURE_2D, canvas);
+    glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA16F, width, height);
+    glGenFramebuffers(1, &easel);
+    glBindFramebuffer(GL_FRAMEBUFFER, easel);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, canvas, 0);
+    int whole = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    if (!whole) {
+        glDeleteTextures(1, &canvas);
+        glDeleteFramebuffers(1, &easel);
+        canvas = 0;
+        return 0;
+    }
+    canvas_size[0] = width;
+    canvas_size[1] = height;
+    return 1;
+}
+
 static void draw(struct output *o) {
     if (!eglMakeCurrent(egl, o->egl, o->egl, context)) return;
     eglSwapInterval(egl, 0);
     glViewport(0, 0, o->width, o->height);
+    float gain[3], trim[9];
+    trim_for(o, gain);
+    int trimmed = (gain[0] != 1 || gain[1] != 1 || gain[2] != 1) && trim_matrix(gain, trim) && canvas_for(o->width, o->height);
+    glBindFramebuffer(GL_FRAMEBUFFER, trimmed ? easel : 0);
     float part[4] = {
         (2 * (float)o->x + (float)o->wide - 2 * frame[0]) / frame[2] - 1,
         1 - (2 * (float)o->y + (float)o->tall - 2 * frame[1]) / frame[3],
@@ -365,6 +441,13 @@ static void draw(struct output *o) {
         }
         glDisable(GL_BLEND);
     }
+    if (trimmed) {
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glUseProgram(tint);
+        glUniformMatrix3fv(glGetUniformLocation(tint, "trim"), 1, GL_TRUE, trim);
+        glBindTexture(GL_TEXTURE_2D, canvas);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+    }
     glColorMask(0, 0, 0, 1);
     glClearColor(0, 0, 0, 1);
     glClear(GL_COLOR_BUFFER_BIT);
@@ -417,8 +500,9 @@ static void start(struct output *o) {
 
 static void geometry(void *data, struct wl_output *wl, int32_t x, int32_t y, int32_t w, int32_t h, int32_t subpixel,
                      const char *make, const char *model, int32_t transform) {
-    (void)wl; (void)w; (void)h; (void)subpixel; (void)make; (void)model;
+    (void)wl; (void)w; (void)h; (void)subpixel;
     struct output *o = data;
+    snprintf(o->model, sizeof o->model, "%s %s", make, model);
     o->turned = transform & 1;
     if (o->x != x || o->y != y) relaid = 1;
     o->x = x;
@@ -733,9 +817,23 @@ static int graphics(void) {
         "  float day = smoothstep(-0.02, 0.16, dot(n, sun)) * smoothstep(1.0 + edge, 1.0 - edge, r);\n"
         "  float glow = strength.y * 0.10 * exp(-max(r - 1.0, 0.0) * 1.1) * smoothstep(5.0, 3.0, r);\n"
         "  colour = vec4(vec3(1.0, 0.95, 0.80) * strength.x * day * (1.0 - 0.28 * seas) + vec3(0.85, 0.92, 1.0) * glow, 1.0); }\n"));
+    tint = glCreateProgram();
+    glAttachShader(tint, compile(GL_VERTEX_SHADER,
+        "#version 300 es\n"
+        "void main() { gl_Position = vec4(float(gl_VertexID % 2) * 4.0 - 1.0, float(gl_VertexID / 2) * 4.0 - 1.0, 0.0, 1.0); }\n"));
+    glAttachShader(tint, compile(GL_FRAGMENT_SHADER,
+        "#version 300 es\n"
+        "precision highp float;\n"
+        "uniform mat3 trim;\n"
+        "uniform sampler2D drawn;\n"
+        "out vec4 colour;\n"
+        "void main() {\n"
+        "  vec3 c = texelFetch(drawn, ivec2(gl_FragCoord.xy), 0).rgb;\n"
+        "  c = trim * pow(max(c, 0.0), vec3(2.2));\n"
+        "  colour = vec4(pow(max(c, 0.0), vec3(1.0 / 2.2)), 1.0); }\n"));
     GLint linked = 1;
-    const GLuint all[] = {program, dots, disc, glow};
-    for (int i = 0; i < 4; i++) {
+    const GLuint all[] = {program, dots, disc, glow, tint};
+    for (int i = 0; i < 5; i++) {
         GLint good = 0;
         glLinkProgram(all[i]);
         glGetProgramiv(all[i], GL_LINK_STATUS, &good);
@@ -793,13 +891,29 @@ int main(int argc, char **argv) {
             events = -1;
         }
     }
+    const char *home = getenv("HOME");
+    char folder[PATH_MAX], real[PATH_MAX];
+    snprintf(trim_path, sizeof trim_path, "%s/.config/white-point-trim", home ? home : "");
+    snprintf(folder, sizeof folder, "%s/.config", home ? home : "");
+    if (realpath(trim_path, real)) {
+        snprintf(trim_path, sizeof trim_path, "%s", real);
+        snprintf(folder, sizeof folder, "%s", real);
+        char *slash = strrchr(folder, '/');
+        if (slash) *slash = 0;
+    }
+    int watch = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+    if (watch >= 0) inotify_add_watch(watch, folder, IN_CLOSE_WRITE | IN_MOVED_TO | IN_CREATE);
+    for (struct output *o = outputs; o; o = o->next) {
+        if (o->egl != EGL_NO_SURFACE && o->drawn) draw(o);
+    }
     char pending[4096];
     size_t held = 0;
     for (;;) {
         while (wl_display_prepare_read(display) != 0) wl_display_dispatch_pending(display);
         wl_display_flush(display);
-        struct pollfd fds[2] = {{.fd = wl_display_get_fd(display), .events = POLLIN}, {.fd = events, .events = POLLIN}};
-        int woke = poll(fds, events >= 0 ? 2 : 1, relaid ? 0 : previewing && rest > 1000 ? 1000 : rest);
+        struct pollfd fds[3] = {{.fd = wl_display_get_fd(display), .events = POLLIN}, {.fd = watch, .events = POLLIN},
+                                {.fd = events, .events = POLLIN}};
+        int woke = poll(fds, events >= 0 ? 3 : 2, relaid ? 0 : previewing && rest > 1000 ? 1000 : rest);
         if (woke < 0) {
             wl_display_cancel_read(display);
             continue;
@@ -813,6 +927,11 @@ int main(int argc, char **argv) {
         if (wl_display_dispatch_pending(display) < 0) return 1;
         int again = relaid;
         relaid = 0;
+        if (fds[1].revents & POLLIN) {
+            char moved[4096];
+            while (read(watch, moved, sizeof moved) > 0) {}
+            again = 1;
+        }
         if (again) layout();
         int turned = look_up();
         previewing = turned >> 1;
@@ -821,7 +940,7 @@ int main(int argc, char **argv) {
                 if (o->egl != EGL_NO_SURFACE && o->drawn) draw(o);
             }
         }
-        if (events >= 0 && (fds[1].revents & (POLLIN | POLLHUP))) {
+        if (events >= 0 && (fds[2].revents & (POLLIN | POLLHUP))) {
             ssize_t got = read(events, pending + held, sizeof pending - 1 - held);
             if (got <= 0) {
                 close(events);
