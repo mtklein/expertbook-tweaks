@@ -63,7 +63,8 @@ arm)
     at=$(date -d 04:39 +%s)
     [ "$at" -gt "$(($(date +%s) + 60))" ] || at=$(date -d 'tomorrow 04:39' +%s)
   fi
-  echo "$at" >"$alarm" && echo "$at" >"$armed"
+  now=$(date +%s)
+  echo "$((now + (at - now) * 1000 / 1008))" >"$alarm" && echo "$at" >"$armed"
   ;;
 woke)
   now=$(date +%s)
@@ -71,7 +72,7 @@ woke)
     at=$(cat "$armed")
     rm -f "$armed"
     echo 0 >"$alarm"
-    if [ "$now" -ge "$((at - 5))" ] && [ "$now" -le "$((at + 1800))" ]; then
+    if [ "$now" -ge "$((at - 120))" ] && [ "$now" -le "$((at + 1800))" ]; then
       echo "update-wake: woke $((now - at)) s after the alarm, running the updates" >&2
       systemctl --no-block start "update-wake@$at.service"
       exit 0
