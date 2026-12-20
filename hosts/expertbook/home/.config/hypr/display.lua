@@ -17,8 +17,28 @@ end
 
 hl.env("GDK_SCALE", "2")
 hl.env("QSG_DISTANCEFIELD_ANTIALIASING", "gray")
-local externals_off = read_number(state .. "externals-off", 0) ~= 0
-write_number(state .. "externals-off", externals_off and 1 or 0)
+local SCREENS = { both = "laptop", laptop = "external", external = "both" }
+
+local function read_screens()
+  local f = io.open(state .. "screens")
+  local word = f and f:read("l") or ""
+  if f then f:close() end
+  return SCREENS[word] and word or "both"
+end
+
+local function external_attached()
+  local pipe = io.popen("for f in /sys/class/drm/card*-*/status; do case $f in *eDP*) ;; *) cat $f ;; esac; done 2>/dev/null")
+  local text = pipe and pipe:read("a") or ""
+  if pipe then pipe:close() end
+  for line in text:gmatch("[^\n]+") do
+    if line == "connected" then return true end
+  end
+  return false
+end
+
+local screens = read_screens()
+local externals_off = screens == "laptop"
+local laptop_off = false
 
 local function others_rule()
   if externals_off then
@@ -119,7 +139,7 @@ local edp_closed = false
 function edp_hdr_level(level, mode)
   local nits = level <= 0 and 0 or edp_sdr_white * level ^ edp_brightness_gamma
   local whole, remainder = white(nits)
-  if not edp_closed then
+  if not edp_closed and not laptop_off then
     hl.monitor({
       output = "eDP-1", mode = mode or "preferred", position = "0x0", scale = edp_scale,
       bitdepth = 10, cm = "hdr",
@@ -303,17 +323,56 @@ edp_hdr_level(saved_level())
 
 dofile(home .. "/.config/hypr/tv-mode.lua")
 
-function display_externals(on)
-  externals_off = not on
-  write_number(state .. "externals-off", externals_off and 1 or 0)
+local function apply_screens()
+  externals_off = screens == "laptop"
+  local off = screens == "external" and external_attached()
   if externals_off and edp_closed then
     edp_closed = false
     hl.monitor({ output = "eDP-1", disabled = false })
   end
+  if not off and laptop_off then
+    laptop_off = false
+    if not edp_closed and not tv_panel_off then hl.monitor({ output = "eDP-1", disabled = false }) end
+  end
   others_rule()
   edp_hdr_level(saved_level())
   place_others()
+  if off and not laptop_off then
+    laptop_off = true
+    hl.monitor({ output = "eDP-1", disabled = true })
+  end
 end
+
+local SCREENS_SAID = { both = "both screens", laptop = "laptop only", external = "external only" }
+
+function display_screens(mode)
+  if not SCREENS[mode] then return end
+  screens = mode
+  local f = io.open(state .. "screens", "w")
+  if f then f:write(mode, "\n"); f:close() end
+  apply_screens()
+end
+
+function display_screens_cycle()
+  if not external_attached() then
+    if screens ~= "both" then display_screens("both") end
+    return
+  end
+  display_screens(SCREENS[screens])
+  local said = SCREENS_SAID[screens]
+  hl.timer(function()
+    hl.exec_cmd(string.format("qs ipc call osd pop %s -1 '%s'", screens == "laptop" and "󰌢" or "󰍹", said))
+  end, { timeout = 700, type = "oneshot" })
+end
+
+local function screens_changed()
+  hl.timer(function()
+    if (screens == "external" and external_attached()) ~= laptop_off then apply_screens() end
+  end, { timeout = 500, type = "oneshot" })
+end
+
+hl.on("monitor.added", screens_changed)
+hl.on("monitor.removed", screens_changed)
 
 local function lid_closed()
   local pipe = io.popen("cat /proc/acpi/button/lid/*/state 2>/dev/null")
@@ -337,9 +396,10 @@ function edp_lid(closed)
     edp_hdr_level(saved_level())
   elseif not tv_panel_off then
     edp_closed = false
-    hl.monitor({ output = "eDP-1", disabled = false })
+    if not laptop_off then hl.monitor({ output = "eDP-1", disabled = false }) end
     edp_hdr_level(saved_level())
   end
 end
 
 if lid_closed() and stays_awake() then edp_lid(true) end
+if screens ~= "both" then apply_screens() end

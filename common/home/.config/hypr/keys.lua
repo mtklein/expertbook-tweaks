@@ -140,7 +140,9 @@ o.bind("ALT + XF86MonBrightnessDown", "Brightness down precise", "brightness 1%-
 o.bind("switch:on:Lid Switch", nil, function() edp_lid(true) end, { locked = true })
 o.bind("switch:off:Lid Switch", nil, function() edp_lid(false) end, { locked = true })
 
-if edp_cycle_scale then
+if display_screens_cycle then
+  o.bind("SUPER + P", "Cycle screens: both, laptop only, external only", function() display_screens_cycle() end)
+elseif edp_cycle_scale then
   o.bind("SUPER + P", "Cycle display scale", function() edp_cycle_scale() end)
 else
   o.bind("SUPER + P", "Full screen", hl.dsp.window.fullscreen({ mode = "fullscreen" }))

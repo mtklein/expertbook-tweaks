@@ -26,7 +26,7 @@ Column {
     }
     return null
   }
-  property bool externalsOff: false
+  property string screens: "both"
   readonly property bool anyOther: {
     var all = Hyprland.monitors.values
     for (var i = 0; i < all.length; i++) if (!/^eDP/.test(String(all[i].name))) return true
@@ -110,11 +110,14 @@ Column {
   }
 
   FileView {
-    path: root.home + "/.local/state/externals-off"
+    path: root.home + "/.local/state/screens"
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
-    onLoaded: root.externalsOff = parseFloat(text()) !== 0
+    onLoaded: {
+      var word = text().trim()
+      root.screens = word === "laptop" || word === "external" ? word : "both"
+    }
   }
 
   FileView {
@@ -290,11 +293,10 @@ Column {
   }
 
   PanelRow {
-    visible: root.externalsOff || root.anyOther
-    icon: root.externalsOff ? "󰶐" : "󰍹"
-    label: "External display"
-    status: root.externalsOff ? "off" : "on"
-    note: root.externalsOff ? "off" : "on"
-    onClicked: Quickshell.execDetached(["hyprctl", "eval", "display_externals(" + (root.externalsOff ? "true" : "false") + ")"])
+    visible: root.screens !== "both" || root.anyOther
+    icon: root.screens === "laptop" ? "󰌢" : "󰍹"
+    label: "Screens"
+    note: root.screens === "both" ? "both" : (root.screens === "laptop" ? "laptop only" : "external only")
+    onClicked: Quickshell.execDetached(["hyprctl", "eval", "display_screens('" + (root.screens === "both" ? "laptop" : (root.screens === "laptop" ? "external" : "both")) + "')"])
   }
 }

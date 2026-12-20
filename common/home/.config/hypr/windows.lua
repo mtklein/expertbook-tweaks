@@ -202,6 +202,25 @@ hl.on("monitor.added", function(back)
   end, { timeout = 500, type = "oneshot" })
 end)
 
+function cycle_window()
+  local window = hl.get_active_window()
+  if not window then return end
+  if window.fullscreen and window.fullscreen > 0 then
+    hl.dispatch(hl.dsp.window.fullscreen({ action = "unset" }))
+    if not window.floating then
+      hl.dispatch(hl.dsp.window.float({ action = "set" }))
+      comfortable(window)
+    end
+    return
+  end
+  if window.floating then
+    if window.pinned then hl.dispatch(hl.dsp.window.pin({ action = "unset" })) end
+    hl.dispatch(hl.dsp.window.float({ action = "unset" }))
+    return
+  end
+  hl.dispatch(hl.dsp.window.fullscreen({ mode = "fullscreen", action = "set" }))
+end
+
 function toggle_tiling(pinned)
   local window = hl.get_active_window()
   if not window then return end
