@@ -17,13 +17,11 @@ end
 
 hl.env("GDK_SCALE", "2")
 hl.env("QSG_DISTANCEFIELD_ANTIALIASING", "gray")
-local SCREENS = { both = "laptop", laptop = "external", external = "both" }
-
 local function read_screens()
   local f = io.open(state .. "screens")
-  local word = f and f:read("l") or ""
+  local laptop, external = (f and f:read("l") or ""):match("^([01]) ([01])$")
   if f then f:close() end
-  return SCREENS[word] and word or "both"
+  return laptop ~= "0", external ~= "0"
 end
 
 local function external_attached()
@@ -36,9 +34,10 @@ local function external_attached()
   return false
 end
 
-local screens = read_screens()
-local externals_off = screens == "laptop"
+local laptop_on, external_on = read_screens()
+local externals_off = not external_on
 local laptop_off = false
+local screen_off = false
 
 local function others_rule()
   if externals_off then
@@ -323,9 +322,35 @@ edp_hdr_level(saved_level())
 
 dofile(home .. "/.config/hypr/tv-mode.lua")
 
+local SCREEN_OFF = state .. "screen-off"
+os.remove(SCREEN_OFF)
+
+local function save_screens()
+  local f = io.open(state .. "screens", "w")
+  if f then f:write(laptop_on and "1" or "0", " ", external_on and "1" or "0", "\n"); f:close() end
+end
+
+local function power(on)
+  screen_off = not on
+  hl.config({ misc = { key_press_enables_dpms = on, mouse_move_enables_dpms = on } })
+  hl.dispatch(hl.dsp.dpms({ action = on and "on" or "off" }))
+  if on then
+    os.remove(SCREEN_OFF)
+  else
+    local f = io.open(SCREEN_OFF, "w")
+    if f then f:close() end
+  end
+end
+
 local function apply_screens()
-  externals_off = screens == "laptop"
-  local off = screens == "external" and external_attached()
+  externals_off = not external_on
+  local shows = external_on and external_attached()
+  local off = not laptop_on and shows
+  if not laptop_on and not shows then
+    if not screen_off then power(false) end
+    return
+  end
+  if screen_off then power(true) end
   if externals_off and edp_closed then
     edp_closed = false
     hl.monitor({ output = "eDP-1", disabled = false })
@@ -343,50 +368,48 @@ local function apply_screens()
   end
 end
 
-local SCREENS_SAID = { both = "both screens", laptop = "laptop only", external = "external only" }
-
-function display_screens(mode)
-  if not SCREENS[mode] then return end
-  screens = mode
-  local f = io.open(state .. "screens", "w")
-  if f then f:write(mode, "\n"); f:close() end
+function display_screen(which, on)
+  if which == "laptop" then laptop_on = on else external_on = on end
+  save_screens()
   apply_screens()
 end
 
-local SCREEN_OFF = state .. "screen-off"
-os.remove(SCREEN_OFF)
-local screen_off = false
+function display_screen_toggle(which)
+  if which == "laptop" then display_screen(which, not laptop_on) else display_screen(which, not external_on) end
+end
 
 function edp_screen(on)
-  screen_off = not on
-  hl.config({ misc = { key_press_enables_dpms = on, mouse_move_enables_dpms = on } })
-  hl.dispatch(hl.dsp.dpms({ action = on and "on" or "off" }))
-  if on then
-    os.remove(SCREEN_OFF)
-  else
-    local f = io.open(SCREEN_OFF, "w")
-    if f then f:close() end
-  end
+  if on == laptop_on and not (on and screen_off) then return end
+  display_screen("laptop", on)
 end
 
 function display_screens_cycle()
   if not external_attached() then
-    if screens ~= "both" then display_screens("both") end
-    edp_screen(screen_off)
+    display_screen("laptop", not laptop_on)
     return
   end
-  if screen_off then edp_screen(true) end
-  display_screens(SCREENS[screens])
-  local said = SCREENS_SAID[screens]
+  if laptop_on and external_on then external_on = false
+  elseif laptop_on then laptop_on, external_on = false, true
+  elseif external_on then external_on = false
+  else laptop_on, external_on = true, true end
+  save_screens()
+  apply_screens()
+  if not laptop_on and not external_on then return end
+  local glyph = laptop_on and not external_on and "󰌢" or "󰍹"
+  local said = laptop_on and external_on and "both screens" or (laptop_on and "laptop only" or "external only")
   hl.timer(function()
-    hl.exec_cmd(string.format("qs ipc call osd pop %s -1 '%s'", screens == "laptop" and "󰌢" or "󰍹", said))
+    hl.exec_cmd(string.format("qs ipc call osd pop %s -1 '%s'", glyph, said))
   end, { timeout = 700, type = "oneshot" })
 end
 
 local function screens_changed()
   hl.timer(function()
-    if screen_off and external_attached() then edp_screen(true) end
-    if (screens == "external" and external_attached()) ~= laptop_off then apply_screens() end
+    local shows = external_on and external_attached()
+    if not laptop_on and not shows and laptop_off then
+      laptop_on = true
+      save_screens()
+    end
+    if (not laptop_on and shows) ~= laptop_off then apply_screens() end
   end, { timeout = 500, type = "oneshot" })
 end
 
@@ -421,4 +444,8 @@ function edp_lid(closed)
 end
 
 if lid_closed() and stays_awake() then edp_lid(true) end
-if screens ~= "both" then apply_screens() end
+if not laptop_on and not (external_on and external_attached()) then
+  laptop_on = true
+end
+save_screens()
+if not laptop_on or not external_on then apply_screens() end

@@ -26,7 +26,8 @@ Column {
     }
     return null
   }
-  property string screens: "both"
+  property bool laptopOn: true
+  property bool externalOn: true
   readonly property bool anyOther: {
     var all = Hyprland.monitors.values
     for (var i = 0; i < all.length; i++) if (!/^eDP/.test(String(all[i].name))) return true
@@ -115,8 +116,9 @@ Column {
     printErrors: false
     onFileChanged: reload()
     onLoaded: {
-      var word = text().trim()
-      root.screens = word === "laptop" || word === "external" ? word : "both"
+      var bits = text().trim().split(" ")
+      root.laptopOn = bits[0] !== "0"
+      root.externalOn = bits[1] !== "0"
     }
   }
 
@@ -293,10 +295,19 @@ Column {
   }
 
   PanelRow {
-    visible: root.screens !== "both" || root.anyOther
-    icon: root.screens === "laptop" ? "󰌢" : "󰍹"
-    label: "Screens"
-    note: root.screens === "both" ? "both" : (root.screens === "laptop" ? "laptop only" : "external only")
-    onClicked: Quickshell.execDetached(["hyprctl", "eval", "display_screens('" + (root.screens === "both" ? "laptop" : (root.screens === "laptop" ? "external" : "both")) + "')"])
+    icon: "󰌢"
+    label: "Screen"
+    status: root.laptopOn ? "on" : "off"
+    note: root.laptopOn ? "on" : "off"
+    onClicked: Quickshell.execDetached(["hyprctl", "eval", "display_screen_toggle('laptop')"])
+  }
+
+  PanelRow {
+    visible: !root.externalOn || root.anyOther
+    icon: "󰍹"
+    label: "Screen"
+    status: root.externalOn ? "on" : "off"
+    note: root.externalOn ? "on" : "off"
+    onClicked: Quickshell.execDetached(["hyprctl", "eval", "display_screen_toggle('external')"])
   }
 }
