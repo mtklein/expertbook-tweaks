@@ -199,6 +199,11 @@ static int luaShow(lua_State* L) {
 static void onStage(const Event::SRenderStageEvent& e) {
     if (e.stage != RENDER_PRE && e.stage != RENDER_LAST_MOMENT)
         return;
+    if (e.stage == RENDER_PRE && e.monitor && e.monitor->m_solitaryClient) {
+        const auto f = flightOf(e.monitor->m_solitaryClient.lock());
+        if (f && f->m_on)
+            e.monitor->m_solitaryClient.reset();
+    }
     std::vector<std::pair<CFlight*, PHLWINDOW>> late;
     for (auto const& w : Desktop::windowState()->windows()) {
         const auto f = flightOf(w);
