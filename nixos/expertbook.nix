@@ -15,7 +15,7 @@ in
   boot.initrd.availableKernelModules = [ "nvme" "xhci_pci" "thunderbolt" "usbhid" "usb_storage" "sd_mod" ];
   boot.initrd.kernelModules = [ "xe" ];
   boot.kernelModules = [ "kvm-intel" "b9406_mute_led" ];
-  boot.extraModulePackages = [ kernelExtras.xe-patched kernelExtras.asus-wmi kernelExtras.mute-led ];
+  boot.extraModulePackages = [ kernelExtras.xe-patched kernelExtras.soundwire-patched kernelExtras.asus-wmi kernelExtras.mute-led ];
   boot.kernelParams = [
     "fred=on"
     "rtc_cmos.use_acpi_alarm=1"

@@ -1,0 +1,77 @@
+--- a/drivers/soundwire/bus.c
++++ b/drivers/soundwire/bus.c
+@@ -1844,7 +1844,9 @@
+ 	} while (stat != 0 && count < SDW_READ_INTR_CLEAR_RETRY);
+ 
+ 	if (count == SDW_READ_INTR_CLEAR_RETRY)
+-		dev_warn(&slave->dev, "Reached MAX_RETRY on alert read\n");
++		dev_warn_ratelimited(&slave->dev,
++				     "Reached MAX_RETRY on alert read: int1 %#x int2 %#x int3 %#x sdca %#x\n",
++				     buf, buf2[0], buf2[1], sdca_cascade);
+ 
+ io_err:
+ 	pm_runtime_mark_last_busy(&slave->dev);
+--- a/drivers/soundwire/cadence_master.c
++++ b/drivers/soundwire/cadence_master.c
+@@ -1003,6 +1003,32 @@
+ }
+ EXPORT_SYMBOL(sdw_cdns_irq);
+ 
++#define CDNS_ALERT_RECHECK_MS 100
++
++/*
++ * A Peripheral in ALERT only raises a Manager interrupt when its PING status
++ * changes. If its interrupts were not all cleared, it stays in ALERT and
++ * nothing would ever service it again, so look at it again shortly.
++ */
++static void cdns_recheck_alerts(struct sdw_cdns *cdns)
++{
++	u32 val;
++	int i;
++
++	if (!cdns->interrupt_enabled)
++		return;
++
++	val = cdns_readl(cdns, CDNS_MCP_SLAVE_STAT);
++
++	for (i = 1; i <= SDW_MAX_DEVICES; i++) {
++		if (((val >> (2 * i)) & 0x3) == SDW_SLAVE_ALERT) {
++			schedule_delayed_work(&cdns->attach_dwork,
++					      msecs_to_jiffies(CDNS_ALERT_RECHECK_MS));
++			return;
++		}
++	}
++}
++
+ static void cdns_check_attached_status_dwork(struct work_struct *work)
+ {
+ 	struct sdw_cdns *cdns =
+@@ -1026,6 +1052,8 @@
+ 	mutex_unlock(&cdns->status_update_lock);
+ 	if (ret < 0)
+ 		dev_err(cdns->dev, "%s: sdw_handle_slave_status failed: %d\n", __func__, ret);
++
++	cdns_recheck_alerts(cdns);
+ }
+ 
+ /**
+@@ -1110,6 +1138,7 @@
+ 	cdns_updatel(cdns, CDNS_MCP_INTMASK,
+ 		     CDNS_MCP_INT_SLAVE_MASK, CDNS_MCP_INT_SLAVE_MASK);
+ 
++	cdns_recheck_alerts(cdns);
+ }
+ 
+ /* paranoia check to make sure self-cleared bits are indeed cleared */
+@@ -1262,8 +1291,10 @@
+ 	 * we use the 'interrupt_enabled' status to prevent new work
+ 	 * from being queued.
+ 	 */
+-	if (!state)
++	if (!state) {
+ 		cancel_work_sync(&cdns->work);
++		cancel_delayed_work_sync(&cdns->attach_dwork);
++	}
+ 
+ 	cdns_writel(cdns, CDNS_MCP_SLAVE_INTMASK0, slave_intmask0);
+ 	cdns_writel(cdns, CDNS_MCP_SLAVE_INTMASK1, slave_intmask1);

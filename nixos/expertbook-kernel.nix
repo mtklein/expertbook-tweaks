@@ -22,6 +22,24 @@ in
     installPhase = "make $makeFlags M=drivers/gpu/drm/xe modules_install ${install}";
   };
 
+  soundwire-patched = stdenv.mkDerivation {
+    pname = "soundwire-patched";
+    version = kernel.version;
+    src = kernel.src;
+    patches = [ ./soundwire-alert-recheck.patch ];
+    nativeBuildInputs = kernel.nativeBuildInputs ++ kernel.moduleBuildDependencies ++ [ flex bison bc python3 elfutils zlib openssl pahole ];
+    postPatch = "patchShebangs scripts tools";
+    makeFlags = lib.filter (f: !(lib.hasPrefix "KBUILD_OUTPUT=" f || lib.hasPrefix "KRUSTFLAGS=" f)) kernelModuleMakeFlags;
+    buildPhase = ''
+      cp ${kernel.configfile} .config
+      make $makeFlags olddefconfig
+      make $makeFlags -j$NIX_BUILD_CORES modules_prepare
+      cp ${kernel.dev}/lib/modules/${kernel.modDirVersion}/build/Module.symvers .
+      make $makeFlags -j$NIX_BUILD_CORES M=drivers/soundwire modules
+    '';
+    installPhase = "make $makeFlags M=drivers/soundwire modules_install ${install}";
+  };
+
   asus-wmi = stdenv.mkDerivation {
     pname = "asus-wmi-patched";
     version = kernel.version;
