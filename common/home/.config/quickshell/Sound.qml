@@ -49,11 +49,13 @@ Singleton {
 
   function title(node) {
     var name = String(node.nickname || node.description || node.name)
+    if (/^(Headphones|Headset Microphone)$/.test(name)) return "Headphones"
     return /^(Speaker|Microphones)$/.test(name) ? "Laptop" : name
   }
 
   function glyph(title) {
     if (title === "Laptop") return "󰌢"
+    if (title === "Headphones") return "󰋎"
     var have = String(title).toLowerCase().split(/[^a-z0-9]+/)
     var all = Hyprland.monitors.values
     for (var i = 0; i < all.length; i++) {
