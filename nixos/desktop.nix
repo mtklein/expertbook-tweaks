@@ -101,6 +101,7 @@
       startLimitIntervalSec = 6 * 60 * 60;
       serviceConfig = {
         Type = "oneshot";
+        ExecStartPre = "${pkgs.networkmanager}/bin/nm-online -q -t 120";
         ExecStart = "${pkgs.flatpak}/bin/flatpak update --user --noninteractive --assumeyes";
         Restart = "on-failure";
         RestartSec = "10min";

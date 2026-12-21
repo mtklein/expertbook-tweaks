@@ -4,6 +4,7 @@
 #include <limits.h>
 #include <math.h>
 #include <poll.h>
+#include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -108,6 +109,38 @@ static int room_light(float *lux, float *x, float *y) {
         return *x > 0.2f && *x < 0.6f && *y > 0.2f && *y < 0.6f;
     }
     return 0;
+}
+
+static pthread_mutex_t room_lock = PTHREAD_MUTEX_INITIALIZER;
+static float room[3];
+static int room_known;
+
+static void *room_watch(void *unused) {
+    for (;;) {
+        float lux, x, y;
+        int ok = room_light(&lux, &x, &y);
+        pthread_mutex_lock(&room_lock);
+        room_known = ok;
+        if (ok) { room[0] = lux; room[1] = x; room[2] = y; }
+        pthread_mutex_unlock(&room_lock);
+        sleep(2);
+    }
+    return unused;
+}
+
+static int room_now(float *lux, float *x, float *y) {
+    static int started;
+    if (!started) {
+        pthread_t thread;
+        started = !pthread_create(&thread, NULL, room_watch, NULL);
+    }
+    pthread_mutex_lock(&room_lock);
+    int ok = room_known;
+    *lux = room[0];
+    *x = room[1];
+    *y = room[2];
+    pthread_mutex_unlock(&room_lock);
+    return ok;
 }
 
 static void clouds(float sun) {
@@ -263,7 +296,7 @@ static int look_up(void) {
         }
     static float lux = 50, rx = 0.437f, ry = 0.404f;
     float now_lux, now_x, now_y;
-    if (room_light(&now_lux, &now_x, &now_y) &&
+    if (room_now(&now_lux, &now_x, &now_y) &&
         (fabsf(logf(fmaxf(now_lux, 0.1f) / fmaxf(lux, 0.1f))) > 0.15f || fabsf(now_x - rx) > 0.004f || fabsf(now_y - ry) > 0.004f)) {
         lux = now_lux;
         rx = now_x;

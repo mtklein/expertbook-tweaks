@@ -185,7 +185,7 @@ Measured here: about 4.8 W for the whole machine idle, about 10.4 W streaming Ge
 - Hyprland draws window borders at a fixed 80 nits whatever the SDR white level, hence no borders.
 - Subpixel antialiasing on transparent layers overshoots white in HDR, hence greyscale (fontconfig, and `QSG_DISTANCEFIELD_ANTIALIASING` for Qt Quick).
 - HDR is relative here: a game's white is its declared reference white (203 nits when it declares none), drawn at the desktop's white. Set a game's paper white to 203. Chromium declares the advertised white as its reference, so it is scaled by 1.
-- Each read of the light sensor blocks about a second.
+- Each read of the light sensor blocks about half a second, and 5 s when the sensor hub does not answer; `deep-wallpaper` reads it on a thread of its own so drawing never waits for it.
 - Stock Hyprland rewrites the keyboard LEDs on every key event, which flickers the attention light; `03-leds-only-on-change` stops that, and `attention` still re-asserts the light in case the Caps Lock state changes.
 - Hyprland's Lua key event carries xkb keycodes (evdev + 8).
 - `deep-wallpaper` (source in `wallpaper/`, a user service) draws into a 16-bit floating-point surface with one output step of noise added in its shader (two and a half steps on a screen where the Claude app is pulled down, read from Hyprland's `activespecial` events, because its 0.6 dim scales the picture and its noise down together and the result is rounded again). There is no fallback: behind it the shell draws plain black, which is what shows if `deep-wallpaper` is not running, and the lock screen is black. A right-click on the desktop opens the menu at the pointer.
