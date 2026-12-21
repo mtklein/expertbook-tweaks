@@ -151,6 +151,48 @@ def windows_of(stream, clients):
     return [c for c in clients if c.get("class", "").lower() in names]
 
 
+def playing_titles():
+    try:
+        names = subprocess.run(["busctl", "--user", "list", "--no-legend"], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    titles = {}
+    for line in names.splitlines():
+        name = line.split()[0] if line.split() else ""
+        if not name.startswith("org.mpris.MediaPlayer2."):
+            continue
+        owner = run_json("busctl", "--user", "--json=short", "call", "org.freedesktop.DBus", "/org/freedesktop/DBus",
+                         "org.freedesktop.DBus", "GetConnectionUnixProcessID", "s", name)
+        player = run_json("busctl", "--user", "--json=short", "call", name, "/org/mpris/MediaPlayer2",
+                          "org.freedesktop.DBus.Properties", "GetAll", "s", "org.mpris.MediaPlayer2.Player")
+        try:
+            pid = owner["data"][0]
+            fields = player["data"][0]
+            if fields["PlaybackStatus"]["data"] == "Playing":
+                titles[pid] = fields["Metadata"]["data"]["xesam:title"]["data"]
+        except (KeyError, IndexError, TypeError):
+            continue
+    return titles
+
+
+HELD = {}
+
+
+def window_of(stream, found):
+    recent = min(found, key=lambda c: c.get("focusHistoryID", 1 << 30))
+    if len(found) == 1:
+        return recent
+    index = stream.get("index")
+    title = playing_titles().get(found[0].get("pid"), "")
+    showing = [c for c in found if title and title in c.get("title", "")]
+    if showing:
+        window = min(showing, key=lambda c: c.get("focusHistoryID", 1 << 30))
+    else:
+        window = next((c for c in found if c.get("address") == HELD.get(index)), recent)
+    HELD[index] = window.get("address")
+    return window
+
+
 def reconcile():
     monitors = hypr_json("monitors")
     switch_cards(hypr_json("monitors all"))
@@ -200,7 +242,10 @@ def reconcile():
         log(f"microphone -> {microphone.get('description')}")
     clients = [c for c in hypr_json("clients") if c.get("mapped", True)]
     ours = screen_sinks | {s["index"] for s in built_in} | ({default["index"]} if default else set()) | {0xFFFFFFFF}
-    for stream in run_json("pactl", "-f", "json", "list", "sink-inputs"):
+    streams = run_json("pactl", "-f", "json", "list", "sink-inputs")
+    for gone in set(HELD) - {s.get("index") for s in streams}:
+        del HELD[gone]
+    for stream in streams:
         if stream.get("properties", {}).get("node.name", "").startswith("bridge."):
             continue
         if phones is None and stream.get("sink") not in ours:
@@ -212,7 +257,7 @@ def reconcile():
             found = [c for c in found if c.get("workspace", {}).get("name") != "special:shelf"]
             if not found:
                 continue
-            window = min(found, key=lambda c: c.get("focusHistoryID", 1 << 30))
+            window = window_of(stream, found)
             target = own.get(window.get("monitor"), default)
         elif not lid_open:
             target = default
