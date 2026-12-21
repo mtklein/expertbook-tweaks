@@ -16,6 +16,8 @@
 #include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
 #include <hyprland/src/managers/eventLoop/EventLoopTimer.hpp>
 #include <hyprland/src/config/lua/bindings/LuaBindingsInternal.hpp>
+#include <hyprland/src/desktop/view/LayerSurface.hpp>
+#include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
 
 extern "C" {
 #include <lua.h>
@@ -28,6 +30,7 @@ HANDLE              g_handle = nullptr;
 CHyprSignalListener g_stage;
 SP<CEventLoopTimer>  g_watch;
 Vector2D            g_screen;
+std::vector<PHLLSREF> g_uncovered;
 
 constexpr auto      OWNER_SILENCE = std::chrono::seconds(3);
 
@@ -196,9 +199,35 @@ static int luaShow(lua_State* L) {
     return 0;
 }
 
+static void uncover(const PHLMONITOR& monitor) {
+    using namespace Desktop::View;
+    const auto full = Fullscreen::controller()->getFullscreenWindow(monitor, true);
+    const auto f    = full ? flightOf(full) : nullptr;
+    const bool away = f && f->m_on;
+    for (auto const& ref : monitor->m_layerSurfaceLayers[2]) {
+        const auto ls = ref.lock();
+        if (!ls)
+            continue;
+        const auto ours = std::ranges::find(g_uncovered, ref);
+        if (away && !(ls->m_flags & LAYER_FLAG_ABOVE_FULLSCREEN)) {
+            ls->m_flags |= LAYER_FLAG_ABOVE_FULLSCREEN;
+            ls->alpha().get(LS_ALPHA_FADE)->setValueAndWarp(1.F);
+            if (ours == g_uncovered.end())
+                g_uncovered.push_back(ref);
+        } else if (!away && ours != g_uncovered.end()) {
+            g_uncovered.erase(ours);
+            ls->m_flags &= ~LAYER_FLAG_ABOVE_FULLSCREEN;
+            ls->alpha().get(LS_ALPHA_FADE)->setValueAndWarp(ls->isHiddenByFullscreen(monitor) ? 0.F : 1.F);
+        }
+    }
+    std::erase_if(g_uncovered, [](const auto& ref) { return ref.expired(); });
+}
+
 static void onStage(const Event::SRenderStageEvent& e) {
     if (e.stage != RENDER_PRE && e.stage != RENDER_LAST_MOMENT)
         return;
+    if (e.stage == RENDER_PRE && e.monitor)
+        uncover(e.monitor);
     if (e.stage == RENDER_PRE && e.monitor && e.monitor->m_solitaryClient) {
         const auto f = flightOf(e.monitor->m_solitaryClient.lock());
         if (f && f->m_on)

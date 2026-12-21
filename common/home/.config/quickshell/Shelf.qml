@@ -933,19 +933,13 @@ Scope {
       moves[w.address] = left ? m.x - out - w.w - w.x : m.x + m.width + out - w.x
     }
     aside = moves
-    var under = {}
-    for (var f = 0; f < cards.length; f++) if (cards[f].full) under[String(screenOf(cards[f].monitor).name)] = true
-    Panels.covered = under
     here = screen()
     desktopT = 0
     desktopOpen = true
     return true
   }
 
-  onDesktopOpenChanged: {
-    if (!desktopOpen) desktopT = 0
-    Panels.desktopOpen = desktopOpen
-  }
+  onDesktopOpenChanged: if (!desktopOpen) desktopT = 0
 
   Connections {
     target: Quickshell
@@ -967,11 +961,26 @@ Scope {
         right: true
       }
       exclusionMode: ExclusionMode.Ignore
-      WlrLayershell.layer: Panels.covered[String(modelData.name)] ? WlrLayer.Overlay : WlrLayer.Top
+      WlrLayershell.layer: WlrLayer.Top
+      mask: Region {
+        item: bareArea
+        Region {
+          item: barHole
+          intersection: Intersection.Subtract
+        }
+      }
+
+      Item {
+        id: barHole
+        anchors.right: parent.right
+        width: String(bare.modelData.name) === Panels.mainScreen ? Panels.reach : 0
+        height: Theme.barHeight
+      }
       WlrLayershell.namespace: "shell-desktop"
       WlrLayershell.keyboardFocus: root.here === modelData ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
       MouseArea {
+        id: bareArea
         anchors.fill: parent
         onClicked: root.start("undesktop", false)
       }
