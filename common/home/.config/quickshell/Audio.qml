@@ -34,7 +34,7 @@ Scope {
   readonly property var screenSink: sinkFor(Hyprland.focusedMonitor)
   readonly property var phones: {
     var nodes = Pipewire.nodes.values
-    for (var i = 0; i < nodes.length; i++) if (nodes[i].isSink && !nodes[i].isStream && nodes[i].audio && /^bluez_/.test(String(nodes[i].name))) return nodes[i]
+    for (var i = 0; i < nodes.length; i++) if (nodes[i].isSink && !nodes[i].isStream && nodes[i].audio && Sound.isHeadphones(nodes[i])) return nodes[i]
     return null
   }
   readonly property var sink: phones || screenSink || Pipewire.defaultAudioSink
@@ -44,7 +44,15 @@ Scope {
     Quickshell.execDetached(["brightnessctl", "-q", "-d", "platform::micmute", "set", microphoneMuted ? "1" : "0"])
   }
   onMicrophoneMutedChanged: showMicrophoneLight()
-  Component.onCompleted: showMicrophoneLight()
+  readonly property bool muted: Sound.muted
+  function showMuteLight() {
+    Quickshell.execDetached(["brightnessctl", "-q", "-d", "platform::mute", "set", muted ? "1" : "0"])
+  }
+  onMutedChanged: showMuteLight()
+  Component.onCompleted: {
+    showMicrophoneLight()
+    showMuteLight()
+  }
 
   property var playing: null
   property string playingOn: ""

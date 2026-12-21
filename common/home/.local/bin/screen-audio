@@ -212,7 +212,8 @@ def reconcile():
     default_name = subprocess.run(["pactl", "get-default-sink"], capture_output=True, text=True).stdout.strip()
     default = next((s for s in sinks if s.get("name") == default_name), None)
     wanted = default
-    phones = next((s for s in sinks if s.get("properties", {}).get("device.api") == "bluez5"), None)
+    phones = next((s for s in sinks if s.get("properties", {}).get("device.api") == "bluez5"
+                   or s.get("name", "").endswith("__Headphones__sink")), None)
     if phones is not None:
         wanted = phones
     elif not lid_open and own:

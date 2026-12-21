@@ -113,7 +113,7 @@ Item {
     BarIcon {
       height: Theme.barHeight
       visible: Sound.muted
-      text: "󰝟"
+      text: Sound.headphones ? "󰟎" : "󰝟"
     }
     BarIcon {
       height: Theme.barHeight

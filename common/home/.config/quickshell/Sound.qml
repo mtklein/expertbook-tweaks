@@ -123,4 +123,44 @@ Singleton {
   PwObjectTracker {
     objects: root.outputs.concat(root.inputs).concat(root.streams)
   }
+
+  property var seen: ({})
+  property bool known: false
+  property bool lastMuted: false
+  property bool lastMicrophoneMuted: false
+
+  function settled() {
+    return outputs.concat(inputs).every(function(n) { return seen[String(n.name)] })
+  }
+
+  onMutedChanged: if (known && settled()) lastMuted = muted
+  onMicrophoneMutedChanged: if (known && settled()) lastMicrophoneMuted = microphoneMuted
+  onOutputsChanged: adopt.restart()
+  onInputsChanged: adopt.restart()
+
+  Timer {
+    id: adopt
+    interval: 400
+    running: true
+    onTriggered: {
+      var all = root.outputs.concat(root.inputs)
+      if (!all.every(function(n) { return n.ready })) {
+        restart()
+        return
+      }
+      var now = {}
+      for (var i = 0; i < all.length; i++) {
+        var n = all[i]
+        var name = String(n.name)
+        now[name] = true
+        if (root.known && !root.seen[name]) n.audio.muted = n.isSink ? root.lastMuted : root.lastMicrophoneMuted
+      }
+      root.seen = now
+      if (!root.known) {
+        root.lastMuted = root.muted
+        root.lastMicrophoneMuted = root.microphoneMuted
+        root.known = true
+      }
+    }
+  }
 }
