@@ -14,6 +14,9 @@ Scope {
   property bool shelfOpen: false
   property real shelfT: 0
   property bool overviewOpen: false
+  property bool desktopOpen: false
+  property real desktopT: 0
+  property var aside: ({})
   property var here: null
   readonly property var shelfItems: !shelfOpen ? [] : frozen ? frozen : shelved().filter(function(w) { return !incoming || w.address !== incoming.address }).concat(incoming ? [incoming] : [])
   readonly property var cards: windows.filter(function(w) { return !w.shelved })
@@ -151,6 +154,10 @@ Scope {
 
   function start(what, byHand, fast) {
     if (busy()) return
+    if (desktopOpen && what !== "undesktop") {
+      if (!byHand) start("undesktop", false)
+      return
+    }
     quick = fast === true || (!byHand && (what === "minimize" || what === "restore"))
     ready = false
     mode = what
@@ -159,7 +166,7 @@ Scope {
     released = false
     total = 0
     samples = []
-    if (what === "unshelf" || what === "unoverview") {
+    if (what === "unshelf" || what === "unoverview" || what === "undesktop") {
       ready = true
       apply()
       if (!byHand) settleTo(1)
@@ -194,12 +201,13 @@ Scope {
     }
     else if (what === "shelf") ok = prepareShelf()
     else if (what === "overview") ok = prepareOverview()
+    else if (what === "desktop") ok = prepareDesktop()
     if (!ok) {
       mode = ""
       return
     }
     ready = true
-    if (fingers && (what === "minimize" || what === "overview")) catchUp()
+    if (fingers && (what === "minimize" || what === "overview" || what === "desktop")) catchUp()
     apply()
     if (!fingers || released) settle()
   }
@@ -221,7 +229,8 @@ Scope {
     } else if (mode === "unoverview") {
       overview.t = 1 - p
       if (shelfAlong) shelfT = overview.t
-    }
+    } else if (mode === "desktop") desktopT = p * (1 - lag)
+    else if (mode === "undesktop") desktopT = 1 - p
   }
 
   onPChanged: apply()
@@ -308,6 +317,10 @@ Scope {
       else {
         chosen = null
       }
+    } else if (was === "desktop") {
+      if (!done) desktopOpen = false
+    } else if (was === "undesktop") {
+      if (done) desktopOpen = false
     }
   }
 
@@ -317,6 +330,7 @@ Scope {
       if (!event) return
       var kind = String(event.name)
       if (root.closing && (kind === "workspacev2" || kind === "focusedmonv2")) root.closed()
+      if (kind === "openwindow" && root.desktopOpen) root.start("undesktop", false)
       if (kind !== "custom") return
       var data = String(event.data)
       if (data.indexOf("shelf ") !== 0) return
@@ -333,7 +347,7 @@ Scope {
         root.mode = ""
         root.shelfOpen = false
       }
-      else if (what === "changed" && (root.shelfOpen || root.overviewOpen) && !root.busy()) refresh.restart()
+      else if (what === "changed" && (root.shelfOpen || root.overviewOpen || root.desktopOpen) && !root.busy()) refresh.restart()
     }
   }
 
@@ -372,7 +386,7 @@ Scope {
     var horizontal = direction === "left" || direction === "right"
     var what = ""
     if (horizontal) {
-      if (overviewOpen) return
+      if (overviewOpen || desktopOpen) return
       var grabbed = shelfOpen && direction === "left" && !incoming ? hovered || nearest(x, y) : ""
       if (grabbed !== "") {
         aim = grabbed
@@ -381,8 +395,9 @@ Scope {
       else what = direction === "right" ? "minimize" : "shelf"
     } else {
       if (overviewOpen) what = direction === "down" ? "unoverview" : ""
-      else if (shelfOpen || direction !== "up") return
-      else what = "overview"
+      else if (desktopOpen) what = direction === "up" ? "undesktop" : ""
+      else if (shelfOpen) return
+      else what = direction === "up" ? "overview" : "desktop"
     }
     if (what === "") return
     axis = horizontal ? "x" : "y"
@@ -432,6 +447,7 @@ Scope {
       }
     }
     if (shelfOpen && !overviewOpen && !incoming && emptied && !busy()) start("unshelf", false)
+    if (desktopOpen && cards.length === 0 && !busy()) desktopOpen = false
     if (overviewOpen && cards.length === 0 && !busy()) closeOverview(null)
     else if (overviewOpen && !busy()) placeOverview()
   }
@@ -599,6 +615,7 @@ Scope {
       root.start("overview", false)
     }
     function minimize(): void { root.start("minimize", false) }
+    function desktop(): void { root.start(root.desktopOpen ? "undesktop" : "desktop", false) }
   }
 
   component Title: Rectangle {
@@ -894,6 +911,83 @@ Scope {
     }
     cells = placed
     groups = []
+  }
+
+  function prepareDesktop() {
+    if (cards.length === 0) return false
+    var screens = Quickshell.screens
+    var out = 48, moves = {}
+    for (var i = 0; i < cards.length; i++) {
+      var w = cards[i], m = screenOf(w.monitor)
+      if (!m) continue
+      var beside = { left: false, right: false }
+      for (var k = 0; k < screens.length; k++) {
+        var o = screens[k]
+        if (o === m || o.y >= m.y + m.height || o.y + o.height <= m.y) continue
+        if (Math.abs(o.x + o.width - m.x) < 2) beside.left = true
+        if (Math.abs(m.x + m.width - o.x) < 2) beside.right = true
+      }
+      var left = w.x + w.w / 2 < m.x + m.width / 2
+      if (left && beside.left && !beside.right) left = false
+      else if (!left && beside.right && !beside.left) left = true
+      moves[w.address] = left ? m.x - out - w.w - w.x : m.x + m.width + out - w.x
+    }
+    aside = moves
+    here = screen()
+    desktopT = 0
+    desktopOpen = true
+    return true
+  }
+
+  onDesktopOpenChanged: if (!desktopOpen) desktopT = 0
+
+  Connections {
+    target: Quickshell
+    function onScreensChanged() { root.desktopOpen = false }
+  }
+
+  Variants {
+    model: Quickshell.screens
+    PanelWindow {
+      id: bare
+      required property var modelData
+      screen: modelData
+      visible: root.desktopOpen
+      color: "transparent"
+      anchors {
+        top: true
+        bottom: true
+        left: true
+        right: true
+      }
+      exclusionMode: ExclusionMode.Ignore
+      WlrLayershell.layer: WlrLayer.Top
+      WlrLayershell.namespace: "shell-desktop"
+      WlrLayershell.keyboardFocus: root.here === modelData ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+
+      MouseArea {
+        anchors.fill: parent
+        onClicked: root.start("undesktop", false)
+      }
+
+      FocusScope {
+        anchors.fill: parent
+        focus: true
+        Keys.onEscapePressed: root.start("undesktop", false)
+
+        Repeater {
+          model: root.desktopOpen ? root.cards.filter(function(w) { return root.screenOf(w.monitor) === bare.modelData }) : []
+          WindowView {
+            required property var modelData
+            x: modelData.x - bare.modelData.x + (root.aside[modelData.address] || 0) * root.desktopT
+            y: modelData.y - bare.modelData.y
+            width: modelData.w
+            height: modelData.h
+            address: modelData.address
+          }
+        }
+      }
+    }
   }
 
   function closeOverview(win) {
