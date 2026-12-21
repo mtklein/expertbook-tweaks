@@ -27,6 +27,7 @@ namespace {
 HANDLE              g_handle = nullptr;
 CHyprSignalListener g_stage;
 SP<CEventLoopTimer>  g_watch;
+Vector2D            g_screen;
 
 constexpr auto      OWNER_SILENCE = std::chrono::seconds(3);
 
@@ -61,7 +62,6 @@ class CFlight : public Render::IWindowTransformer {
     struct SFrame {
         Vector2D extent;
         Vector2D scale;
-        Vector2D monitor;
     };
 
     std::optional<SFrame> frame() const {
@@ -71,11 +71,9 @@ class CFlight : public Render::IWindowTransformer {
         const auto size = w->size(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
         if (size.x < 1 || size.y < 1)
             return std::nullopt;
-        const auto mon = w->m_monitor.lock();
         return SFrame{
-            .extent  = w->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT) - w->getFullWindowBoundingBox().pos(),
-            .scale   = m_target.size() / size,
-            .monitor = mon ? mon->m_position : Vector2D{},
+            .extent = w->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT) - w->getFullWindowBoundingBox().pos(),
+            .scale  = m_target.size() / size,
         };
     }
 
@@ -99,7 +97,7 @@ class CFlight : public Render::IWindowTransformer {
         if (!m_late)
             return {};
         const auto f = frame();
-        return f ? place(currentBox, *f, m_target.pos() - f->monitor) : currentBox;
+        return f ? place(currentBox, *f, m_target.pos() - g_screen) : currentBox;
     }
 
     CBox transformBoxForDamage(const CBox& currentBox) const override {
@@ -113,7 +111,7 @@ class CFlight : public Render::IWindowTransformer {
         if (!f || !mon || !in.framebuffer)
             return in;
         const double   S      = mon->m_scale;
-        const Vector2D origin = (m_target.pos() - f->monitor) * S;
+        const Vector2D origin = (m_target.pos() - mon->m_position) * S;
         const Vector2D window = (context.currentBox.pos() + f->extent) * S;
         return {
             .framebuffer = in.framebuffer,
@@ -210,11 +208,15 @@ static void onStage(const Event::SRenderStageEvent& e) {
             f->m_late = false;
             continue;
         }
-        if (!e.context || w->m_monitor != e.monitor || !w->mapped() || g_pSessionLockManager->isSessionLocked())
+        if (!e.context || !e.monitor || !w->mapped() || g_pSessionLockManager->isSessionLocked())
+            continue;
+        if (f->m_target.copy().expand(64).intersection(CBox{e.monitor->m_position, e.monitor->m_size}).empty())
             continue;
         late.emplace_back(f, w);
     }
     std::ranges::sort(late, {}, [](const auto& p) { return p.first->m_order; });
+    if (!late.empty())
+        g_screen = e.monitor->m_position;
     for (auto const& [f, w] : late) {
         f->m_late = true;
         Render::SWindowRenderPresentation presentation;

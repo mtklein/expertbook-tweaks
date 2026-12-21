@@ -899,6 +899,8 @@ Scope {
     var dw = W * best, dh = H * best
     var rowCount = Math.ceil(n / bestCols)
     var total = rowCount * (dh + label) + (rowCount - 1) * gap
+    var on = {}
+    for (var m = 0; m < cards.length; m++) if (!on[cards[m].workspace]) on[cards[m].workspace] = screenOf(cards[m].monitor)
     var at = {}
     var panels = []
     for (var k = 0; k < n; k++) {
@@ -906,13 +908,16 @@ Scope {
       var inRow = Math.min(bestCols, n - r * bestCols)
       var x = (room - inRow * dw - (inRow - 1) * gap) / 2 + c * (dw + gap)
       var y = (H - total) / 2 + label + r * (dh + label + gap)
-      at[ids[k]] = { x: x, y: y }
-      panels.push({ x: x, y: y, w: dw, h: dh, label: String(ids[k]), id: ids[k] })
+      var its = ids[k] === destination ? here : (on[ids[k]] || here)
+      var fit = Math.min(dw / its.width, dh / its.height)
+      var mw = its.width * fit, mh = its.height * fit
+      at[ids[k]] = { x: x + (dw - mw) / 2, y: y + dh - mh, fit: fit, screen: its }
+      panels.push({ x: x + (dw - mw) / 2, y: y + dh - mh, w: mw, h: mh, label: String(ids[k]), id: ids[k] })
     }
     var placed = {}
     for (var j = 0; j < cards.length; j++) {
       var w = cards[j], d = at[w.workspace]
-      placed[w.address] = { x: d.x + (w.x - here.x) * best, y: d.y + (w.y - here.y) * best, w: w.w * best, h: w.h * best }
+      placed[w.address] = { x: d.x + (w.x - d.screen.x) * d.fit, y: d.y + (w.y - d.screen.y) * d.fit, w: w.w * d.fit, h: w.h * d.fit }
     }
     cells = placed
     groups = panels
@@ -938,7 +943,7 @@ Scope {
 
   function finishOverview() {
     if (chosen) hypr("shelf_bring('" + chosen.address + "')")
-    else if (desks && destination !== desk) hypr("hl.dispatch(hl.dsp.focus({ workspace = '" + destination + "', on_current_monitor = true }))")
+    else if (desks && destination !== desk) hypr("hl.dispatch(hl.dsp.focus({ workspace = '" + destination + "' }))")
     if (desk === destination) closed()
     else {
       closing = true
