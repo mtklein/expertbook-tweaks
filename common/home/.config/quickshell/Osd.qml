@@ -51,8 +51,8 @@ Scope {
             "keyboard": "󰌌",
             "stay-awake": "󰅶",
             "scale": "󰍹",
-            "volume": amount > 66 ? "󰕾" : (amount > 33 ? "󰖀" : "󰕿"),
-            "muted": "󰝟",
+            "volume": Sound.headphones ? "󰋋" : (amount > 66 ? "󰕾" : (amount > 33 ? "󰖀" : "󰕿")),
+            "muted": Sound.headphones ? "󰟎" : "󰝟",
             "microphone": "󰍬",
             "microphone-muted": "󰍭"
           }

@@ -69,7 +69,8 @@ Column {
           id: speaker
           x: root.nameWidth
           height: parent.height
-          text: group.output && group.output.audio.muted ? "󰝟" : "󰕾"
+          readonly property bool worn: Sound.isHeadphones(group.output)
+          text: group.output && group.output.audio.muted ? (worn ? "󰟎" : "󰝟") : (worn ? "󰋋" : "󰕾")
           color: group.output && group.output.audio.muted ? Theme.dimText : Theme.selected
           Tap { onClicked: Sound.toggleMuted() }
         }

@@ -66,6 +66,12 @@ Singleton {
     return ""
   }
 
+  function isHeadphones(node) {
+    return !!node && (/^bluez_/.test(String(node.name)) || title(node) === "Headphones")
+  }
+
+  readonly property bool headphones: isHeadphones(Pipewire.defaultAudioSink)
+
   function setMuted(on) {
     for (var i = 0; i < outputs.length; i++) if (outputs[i].audio) outputs[i].audio.muted = on
   }
