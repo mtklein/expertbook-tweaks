@@ -12,7 +12,7 @@ Column {
   readonly property bool named: groups.length > 1
   readonly property bool oneMic: Sound.inputs.length <= 1
   readonly property bool glyphs: groups.every(function(g) { return g.glyph !== "" })
-  readonly property int nameWidth: !named ? 4 : (glyphs ? Theme.slot + 4 : 150)
+  readonly property int nameWidth: !named ? 0 : (glyphs ? Theme.slot + 4 : 150)
   readonly property var groups: {
     var order = []
     var found = {}
@@ -87,7 +87,7 @@ Column {
           id: level
           anchors.right: chevron.left
           anchors.verticalCenter: parent.verticalCenter
-          width: 34
+          width: 58
           horizontalAlignment: Text.AlignRight
           color: Theme.dimText
           text: group.output ? Math.round(group.output.audio.volume * 100) + "%" : ""
@@ -96,7 +96,7 @@ Column {
           id: chevron
           anchors.right: parent.right
           height: parent.height
-          width: root.hasApps && group.index === 0 ? 26 : 8
+          width: 26
           color: Theme.dimText
           text: !root.hasApps || group.index !== 0 ? "" : (root.appsOpen ? "󰅃" : "󰅀")
           Tap {
@@ -155,9 +155,9 @@ Column {
               BarText {
                 id: appLevel
                 anchors.right: parent.right
-                anchors.rightMargin: 34
+                anchors.rightMargin: 26
                 anchors.verticalCenter: parent.verticalCenter
-                width: 34
+                width: 58
                 horizontalAlignment: Text.AlignRight
                 color: Theme.dimText
                 text: app.muted ? "off" : Math.round(app.volume * 100) + "%"
@@ -197,7 +197,7 @@ Column {
           x: root.oneMic ? 0 : root.nameWidth
           height: parent.height
           text: group.input && group.input.audio.muted ? "󰍭" : "󰍬"
-          color: group.input && group.input.audio.muted ? Theme.dimText : (group.chosen ? Theme.selected : Theme.barText)
+          color: group.input && group.input.audio.muted ? Theme.dimText : (group.chosen || root.oneMic ? Theme.selected : Theme.barText)
           Tap {
             enabled: !root.oneMic
             onClicked: group.input.audio.muted = !group.input.audio.muted
@@ -219,7 +219,7 @@ Column {
           visible: !root.oneMic
           anchors.left: mic.right
           anchors.right: test.left
-          anchors.rightMargin: 8
+          anchors.rightMargin: 50
           height: parent.height
           Rectangle {
             anchors.verticalCenter: parent.verticalCenter
