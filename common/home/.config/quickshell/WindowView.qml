@@ -4,7 +4,7 @@ import Quickshell
 Item {
   id: root
   property string address: ""
-  property int level: 0
+  property real level: 0
   readonly property var panel: QsWindow.window
 
   function box() {

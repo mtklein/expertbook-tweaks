@@ -87,7 +87,7 @@ Scope {
           if (!c.mapped || (!onShelf && !(ws.id > 0))) continue
           list.push({ address: c.address, title: String(c.title || c.class || ""), shelved: onShelf,
                       workspace: ws.id, w: Math.max(1, c.size[0]), h: Math.max(1, c.size[1]), seen: c.focusHistoryID,
-                      x: c.at[0], y: c.at[1], monitor: c.monitor })
+                      x: c.at[0], y: c.at[1], monitor: c.monitor, full: c.fullscreen > 0, floating: c.floating === true })
         }
         list.sort(function(a, b) { return a.workspace - b.workspace || a.seen - b.seen })
         root.windows = list
@@ -933,13 +933,19 @@ Scope {
       moves[w.address] = left ? m.x - out - w.w - w.x : m.x + m.width + out - w.x
     }
     aside = moves
+    var under = {}
+    for (var f = 0; f < cards.length; f++) if (cards[f].full) under[String(screenOf(cards[f].monitor).name)] = true
+    Panels.covered = under
     here = screen()
     desktopT = 0
     desktopOpen = true
     return true
   }
 
-  onDesktopOpenChanged: if (!desktopOpen) desktopT = 0
+  onDesktopOpenChanged: {
+    if (!desktopOpen) desktopT = 0
+    Panels.desktopOpen = desktopOpen
+  }
 
   Connections {
     target: Quickshell
@@ -961,7 +967,7 @@ Scope {
         right: true
       }
       exclusionMode: ExclusionMode.Ignore
-      WlrLayershell.layer: WlrLayer.Top
+      WlrLayershell.layer: Panels.covered[String(modelData.name)] ? WlrLayer.Overlay : WlrLayer.Top
       WlrLayershell.namespace: "shell-desktop"
       WlrLayershell.keyboardFocus: root.here === modelData ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
@@ -984,6 +990,7 @@ Scope {
             width: modelData.w
             height: modelData.h
             address: modelData.address
+            level: (modelData.full ? 2 : modelData.floating ? 1 : 0) + 1 / (2 + modelData.seen)
           }
         }
       }

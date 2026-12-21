@@ -22,7 +22,8 @@ Variants {
     implicitHeight: Theme.barHeight
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: "shell-bar"
-    WlrLayershell.layer: WlrLayer.Top
+    readonly property bool raised: Panels.desktopOpen && Panels.covered[String(modelData.name)] === true
+    WlrLayershell.layer: raised ? WlrLayer.Overlay : WlrLayer.Top
     color: "transparent"
     readonly property int corner: 10
     readonly property int rightWidth: status.active && status.item ? Math.ceil(status.item.width + 12 + 12) : 0

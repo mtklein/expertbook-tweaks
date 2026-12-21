@@ -7,6 +7,8 @@ Singleton {
   property var owner: null
   property int reach: 0
   property real root: 0
+  property bool desktopOpen: false
+  property var covered: ({})
 
   function close() { open = "" }
 
