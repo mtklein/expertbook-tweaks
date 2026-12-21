@@ -233,7 +233,7 @@ Column {
             radius: 2
             color: Theme.hover
             Rectangle {
-              width: Math.max(0, Math.min(1, Math.sqrt(meter.peak || 0))) * parent.width
+              width: Math.max(0, Math.min(1, Math.pow(meter.peak || 0, 0.602))) * parent.width
               height: parent.height
               radius: 2
               color: group.chosen ? Theme.selected : Theme.dimText
