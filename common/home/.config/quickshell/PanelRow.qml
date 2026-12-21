@@ -69,10 +69,7 @@ Rectangle {
     z: 1
     color: Theme.dimText
     text: root.fold === "open" ? "󰅃" : "󰅀"
-    MouseArea {
-      anchors.fill: parent
-      onClicked: root.folded()
-    }
+    Tap { onClicked: root.folded() }
   }
 
   MouseArea {

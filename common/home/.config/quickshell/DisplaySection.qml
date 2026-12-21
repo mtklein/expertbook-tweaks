@@ -208,8 +208,7 @@ Column {
       width: 26
       color: Theme.dimText
       text: line.fold === "open" ? "󰅃" : (line.fold === "closed" ? "󰅀" : "")
-      MouseArea {
-        anchors.fill: parent
+      Tap {
         enabled: line.fold !== ""
         onClicked: line.folded()
       }
@@ -308,18 +307,13 @@ Column {
           width: Theme.slot
           height: parent.height
           radius: 4
-          color: over.containsMouse ? Theme.hover : "transparent"
+          color: "transparent"
           BarIcon {
             anchors.centerIn: parent
             text: parent.modelData.icon
             color: parent.modelData.on ? Theme.selected : Theme.dimText
           }
-          MouseArea {
-            id: over
-            anchors.fill: parent
-            hoverEnabled: true
-            onClicked: Quickshell.execDetached(["hyprctl", "eval", "display_screen_toggle('" + parent.modelData.which + "')"])
-          }
+          Tap { onClicked: Quickshell.execDetached(["hyprctl", "eval", "display_screen_toggle('" + parent.modelData.which + "')"]) }
         }
       }
     }

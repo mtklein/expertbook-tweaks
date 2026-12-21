@@ -71,10 +71,7 @@ Column {
           height: parent.height
           text: group.output && group.output.audio.muted ? "󰝟" : "󰕾"
           color: group.output && group.output.audio.muted ? Theme.dimText : Theme.selected
-          MouseArea {
-            anchors.fill: parent
-            onClicked: Sound.toggleMuted()
-          }
+          Tap { onClicked: Sound.toggleMuted() }
         }
         Slider {
           anchors.left: speaker.right
@@ -102,8 +99,7 @@ Column {
           width: root.hasApps && group.index === 0 ? 26 : 8
           color: Theme.dimText
           text: !root.hasApps || group.index !== 0 ? "" : (root.appsOpen ? "󰅃" : "󰅀")
-          MouseArea {
-            anchors.fill: parent
+          Tap {
             enabled: root.hasApps && group.index === 0
             onClicked: root.appsOpen = !root.appsOpen
           }
@@ -136,8 +132,8 @@ Column {
                 elide: Text.ElideRight
                 color: app.muted ? Theme.dimText : Theme.barText
                 text: app.modelData.name
-                MouseArea {
-                  anchors.fill: parent
+                Tap {
+                  grow: 4
                   onClicked: {
                     var to = !app.muted
                     for (var i = 0; i < app.modelData.nodes.length; i++) app.modelData.nodes[i].audio.muted = to
@@ -202,8 +198,8 @@ Column {
           height: parent.height
           text: group.input && group.input.audio.muted ? "󰍭" : "󰍬"
           color: group.input && group.input.audio.muted ? Theme.dimText : (group.chosen ? Theme.selected : Theme.barText)
-          MouseArea {
-            anchors.fill: parent
+          Tap {
+            enabled: !root.oneMic
             onClicked: group.input.audio.muted = !group.input.audio.muted
           }
         }
@@ -215,9 +211,8 @@ Column {
           color: Theme.dimText
           text: group.input && group.input.audio.muted ? "muted" : "on"
         }
-        MouseArea {
+        Tap {
           visible: root.oneMic
-          anchors.fill: parent
           onClicked: group.input.audio.muted = !group.input.audio.muted
         }
         Item {
@@ -254,8 +249,8 @@ Column {
           horizontalAlignment: Text.AlignRight
           color: group.busy ? Theme.selected : Theme.dimText
           text: group.busy ? "…" : "test"
-          MouseArea {
-            anchors.fill: parent
+          Tap {
+            grow: 4
             onClicked: {
               if (root.testing !== "") return
               root.testing = group.input.name
