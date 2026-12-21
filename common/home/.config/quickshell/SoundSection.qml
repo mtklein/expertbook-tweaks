@@ -10,7 +10,6 @@ Column {
   property bool appsOpen: false
   readonly property bool hasApps: Sound.apps.length > 0
   readonly property bool named: groups.length > 1
-  readonly property bool oneMic: Sound.inputs.length <= 1
   readonly property bool glyphs: groups.every(function(g) { return g.glyph !== "" })
   readonly property int nameWidth: !named ? 0 : (glyphs ? Theme.slot + 4 : 150)
   readonly property var groups: {
@@ -176,7 +175,7 @@ Column {
         PwNodePeakMonitor {
           id: meter
           node: group.input
-          enabled: root.active && group.input !== null && !root.oneMic
+          enabled: root.active && group.input !== null
         }
 
         BarText {
@@ -195,29 +194,13 @@ Column {
         }
         BarIcon {
           id: mic
-          x: root.oneMic ? 0 : root.nameWidth
+          x: root.nameWidth
           height: parent.height
           text: group.input && group.input.audio.muted ? "󰍭" : "󰍬"
-          color: group.input && group.input.audio.muted ? Theme.dimText : (group.chosen || root.oneMic ? Theme.selected : Theme.barText)
-          Tap {
-            enabled: !root.oneMic
-            onClicked: group.input.audio.muted = !group.input.audio.muted
-          }
-        }
-        BarText {
-          visible: root.oneMic
-          anchors.right: parent.right
-          anchors.rightMargin: 8
-          anchors.verticalCenter: parent.verticalCenter
-          color: Theme.dimText
-          text: group.input && group.input.audio.muted ? "muted" : "on"
-        }
-        Tap {
-          visible: root.oneMic
-          onClicked: group.input.audio.muted = !group.input.audio.muted
+          color: group.input && group.input.audio.muted ? Theme.dimText : (group.chosen ? Theme.selected : Theme.barText)
+          Tap { onClicked: group.input.audio.muted = !group.input.audio.muted }
         }
         Item {
-          visible: !root.oneMic
           anchors.left: mic.right
           anchors.right: test.left
           anchors.rightMargin: 50
@@ -242,7 +225,6 @@ Column {
         }
         BarText {
           id: test
-          visible: !root.oneMic
           anchors.right: parent.right
           anchors.rightMargin: 8
           anchors.verticalCenter: parent.verticalCenter
