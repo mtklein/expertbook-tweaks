@@ -67,53 +67,8 @@ local function bring(address, flown)
   if flown then tell("brought " .. address) end
 end
 
-local function repack()
-  local full, empty = {}, {}
-  for _, ws in ipairs(hl.get_workspaces()) do
-    if ws.id and ws.id > 0 then table.insert(ws.windows > 0 and full or empty, ws.id) end
-  end
-  table.sort(full)
-  table.sort(empty)
-  local order = full
-  for _, id in ipairs(empty) do table.insert(order, id) end
-  local moves = {}
-  for rank, id in ipairs(order) do
-    if id ~= rank then table.insert(moves, { from = id, to = rank }) end
-  end
-  if #moves == 0 then return end
-  local spare = 100000
-  for _, ws in ipairs(hl.get_workspaces()) do
-    if ws.id and ws.id >= spare then spare = ws.id + 1 end
-  end
-  for k, m in ipairs(moves) do
-    hl.dispatch(hl.dsp.workspace.change_id({ workspace = tostring(m.from), id = spare + k }))
-  end
-  for k, m in ipairs(moves) do
-    hl.dispatch(hl.dsp.workspace.change_id({ workspace = tostring(spare + k), id = m.to }))
-  end
-end
-
-local pending = false
-local function repack_soon()
-  if pending then return end
-  pending = true
-  hl.timer(function()
-    pending = false
-    repack()
-  end, { timeout = 50, type = "oneshot" })
-end
-
-hl.on("workspace.removed", repack_soon)
-hl.on("workspace.created", repack_soon)
-hl.on("window.move_to_workspace", function()
-  repack_soon()
-  tell("changed")
-end)
-hl.on("window.close", function()
-  repack_soon()
-  tell("changed")
-end)
-hl.on("window.open", repack_soon)
+hl.on("window.move_to_workspace", function() tell("changed") end)
+hl.on("window.close", function() tell("changed") end)
 o.window({ workspace = SHELF }, { focus_on_activate = false })
 hl.on("window.urgent", function(window)
   if shelved(window) then tell("return " .. window.address) end

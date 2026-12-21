@@ -30,13 +30,8 @@ for _, button in ipairs({ "mouse:272", "mouse:273", "mouse:274" }) do
 end
 o.bind("SUPER + F", "Full screen", hl.dsp.window.fullscreen({ mode = "fullscreen" }))
 o.bind("SUPER + T", "Float or tile window", function() toggle_tiling(false) end)
-o.bind("SUPER + O", "Pop window out, on every workspace", function() toggle_tiling(true) end)
+o.bind("SUPER + O", "Pop window out", function() toggle_tiling(true) end)
 
-for workspace = 1, 9 do
-  local key = "code:" .. (workspace + 9)
-  o.bind("SUPER + " .. key, "Workspace " .. workspace, hl.dsp.focus({ workspace = tostring(workspace), on_current_monitor = true }))
-  o.bind("SUPER + SHIFT + " .. key, "Send window to workspace " .. workspace, hl.dsp.window.move({ workspace = tostring(workspace) }))
-end
 
 local function cut(boxes, low, high)
   for _, edge in ipairs(boxes) do

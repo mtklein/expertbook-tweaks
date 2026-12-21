@@ -40,49 +40,6 @@ o.window({ title = "^Arrange Displays$" }, { float = true, center = true, size =
 hl.layer_rule({ match = { namespace = "^shell-.*$" }, no_anim = true, animation = "none" })
 hl.layer_rule({ match = { namespace = "^shell-bar$" }, tile_around = true })
 
-local function empty_workspace(from)
-  local order = {}
-  for id = from + 1, 9 do order[#order + 1] = id end
-  for id = 1, math.min(from - 1, 9) do order[#order + 1] = id end
-  for _, id in ipairs(order) do
-    local ws = hl.get_workspace(tostring(id))
-    if not ws or ws.is_empty then return id end
-  end
-end
-
-local function shares_workspace(window, ws)
-  for _, other in ipairs(hl.get_workspace_windows(ws)) do
-    if other.address ~= window.address and other.mapped and not other.hidden and not other.pinned then return true end
-  end
-  return false
-end
-
-local came_from = {}
-
-hl.on("window.fullscreen", function(window)
-  hl.timer(function()
-    if not window or not window.mapped or window.pinned then return end
-    local ws = window.workspace
-    if not ws or ws.special or ws.id < 1 then return end
-    if window.fullscreen < 2 then
-      local home = came_from[window.address]
-      came_from[window.address] = nil
-      if home and home ~= ws.id then hl.dispatch(hl.dsp.window.move({ window = window, workspace = tostring(home) })) end
-      return
-    end
-    if not shares_workspace(window, ws) then return end
-    local target = empty_workspace(ws.id)
-    if target then
-      came_from[window.address] = ws.id
-      hl.dispatch(hl.dsp.window.move({ window = window, workspace = tostring(target) }))
-    end
-  end, { timeout = 1, type = "oneshot" })
-end)
-
-hl.on("window.close", function(window)
-  if window then came_from[window.address] = nil end
-end)
-
 local function comfortable(window)
   local monitor = window.monitor or hl.get_active_monitor()
   if not monitor then return end

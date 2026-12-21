@@ -16,8 +16,6 @@ Scope {
   property bool overviewOpen: false
   property var here: null
   readonly property var shelfItems: !shelfOpen ? [] : frozen ? frozen : shelved().filter(function(w) { return !incoming || w.address !== incoming.address }).concat(incoming ? [incoming] : [])
-  property bool desks: false
-  property bool wantDesks: false
   readonly property var cards: windows.filter(function(w) { return !w.shelved })
   property bool shelfAlong: false
   readonly property real shelfRoom: shelfAlong ? shelfWidth + shelfMargin + 12 : 0
@@ -121,6 +119,12 @@ Scope {
     if (!win || win.shelved) return false
     if (win.monitor === front) return win.workspace === destination
     return showing[win.monitor] === win.workspace
+  }
+
+  function screenGlyph(monitorId) {
+    var monitors = Hyprland.monitors.values
+    for (var i = 0; i < monitors.length; i++) if (monitors[i].id === monitorId) return /^eDP/.test(String(monitors[i].name)) ? "󰌢" : "󰍹"
+    return ""
   }
 
   function currentWorkspace() {
@@ -376,12 +380,9 @@ Scope {
       } else if (shelfOpen) what = direction === "right" ? "unshelf" : ""
       else what = direction === "right" ? "minimize" : "shelf"
     } else {
-      if (overviewOpen) what = direction === (desks ? "up" : "down") ? "unoverview" : ""
-      else if (shelfOpen) return
-      else {
-        what = "overview"
-        wantDesks = direction === "down"
-      }
+      if (overviewOpen) what = direction === "down" ? "unoverview" : ""
+      else if (shelfOpen || direction !== "up") return
+      else what = "overview"
     }
     if (what === "") return
     axis = horizontal ? "x" : "y"
@@ -432,7 +433,7 @@ Scope {
     }
     if (shelfOpen && !overviewOpen && !incoming && emptied && !busy()) start("unshelf", false)
     if (overviewOpen && cards.length === 0 && !busy()) closeOverview(null)
-    else if (overviewOpen && !busy()) desks ? placeDesks() : placeOverview()
+    else if (overviewOpen && !busy()) placeOverview()
   }
 
   readonly property int shelfWidth: 216
@@ -595,12 +596,6 @@ Scope {
     function shelf(): void { root.start(root.shelfOpen ? "unshelf" : "shelf", false) }
     function overview(): void {
       if (root.overviewOpen) return root.closeOverview(null)
-      root.wantDesks = false
-      root.start("overview", false)
-    }
-    function desks(): void {
-      if (root.overviewOpen) return root.closeOverview(null)
-      root.wantDesks = true
       root.start("overview", false)
     }
     function minimize(): void { root.start("minimize", false) }
@@ -731,7 +726,6 @@ Scope {
   property var chosen: null
 
   function prepareOverview() {
-    desks = wantDesks
     if (cards.length === 0) return false
     here = screen()
     destination = currentWorkspace()
@@ -742,8 +736,7 @@ Scope {
       shelfT = 0
       shelfOpen = true
     }
-    if (desks) placeDesks()
-    else placeOverview()
+    placeOverview()
     overview.t = 0
     overviewOpen = true
     return true
@@ -759,9 +752,9 @@ Scope {
     var byKey = {}, order = []
     for (var i = 0; i < cards.length; i++) {
       var w = cards[i]
-      var key = String(w.workspace)
+      var key = String(w.monitor)
       if (!byKey[key]) {
-        byKey[key] = { label: key, members: [], id: w.workspace }
+        byKey[key] = { label: screenGlyph(w.monitor), members: [], id: w.monitor }
         order.push(byKey[key])
       }
       byKey[key].members.push(w)
@@ -903,51 +896,6 @@ Scope {
     groups = []
   }
 
-  function placeDesks() {
-    var W = here.width, H = here.height, margin = overview.margin, gap = 36, label = 22, room = W - shelfRoom
-    var ids = [destination]
-    for (var i = 0; i < cards.length; i++) if (ids.indexOf(cards[i].workspace) < 0) ids.push(cards[i].workspace)
-    ids.sort(function(a, b) { return a - b })
-    var n = ids.length, best = 0, bestCols = 1
-    for (var cols = 1; cols <= n; cols++) {
-      var rows = Math.ceil(n / cols)
-      var sc = Math.min((room - 2 * margin - gap * (cols - 1)) / cols / W, (H - 2 * margin - (gap + label) * (rows - 1) - label) / rows / H, 1)
-      if (sc > best) { best = sc; bestCols = cols }
-    }
-    var dw = W * best, dh = H * best
-    var rowCount = Math.ceil(n / bestCols)
-    var total = rowCount * (dh + label) + (rowCount - 1) * gap
-    var on = {}
-    for (var m = 0; m < cards.length; m++) if (!on[cards[m].workspace]) on[cards[m].workspace] = screenOf(cards[m].monitor)
-    var at = {}
-    var panels = []
-    for (var k = 0; k < n; k++) {
-      var r = Math.floor(k / bestCols), c = k % bestCols
-      var inRow = Math.min(bestCols, n - r * bestCols)
-      var x = (room - inRow * dw - (inRow - 1) * gap) / 2 + c * (dw + gap)
-      var y = (H - total) / 2 + label + r * (dh + label + gap)
-      var its = ids[k] === destination ? here : (on[ids[k]] || here)
-      var fit = Math.min(dw / its.width, dh / its.height)
-      var mw = its.width * fit, mh = its.height * fit
-      at[ids[k]] = { x: x + (dw - mw) / 2, y: y + dh - mh, fit: fit, screen: its }
-      panels.push({ x: x + (dw - mw) / 2, y: y + dh - mh, w: mw, h: mh, label: String(ids[k]), id: ids[k] })
-    }
-    var placed = {}
-    for (var j = 0; j < cards.length; j++) {
-      var w = cards[j], d = at[w.workspace]
-      placed[w.address] = { x: d.x + (w.x - d.screen.x) * d.fit, y: d.y + (w.y - d.screen.y) * d.fit, w: w.w * d.fit, h: w.h * d.fit }
-    }
-    cells = placed
-    groups = panels
-  }
-
-  function closeDesk(id) {
-    if (!overviewOpen || busy()) return
-    chosen = null
-    destination = id
-    start("unoverview", false)
-  }
-
   function closeOverview(win) {
     if (!overviewOpen || busy()) return
     chosen = win
@@ -960,7 +908,6 @@ Scope {
 
   function finishOverview() {
     if (chosen) hypr("shelf_bring('" + chosen.address + "')")
-    else if (desks && destination !== desk) hypr("hl.dispatch(hl.dsp.focus({ workspace = '" + destination + "' }))")
     if (desk === destination) closed()
     else {
       closing = true
@@ -1022,31 +969,20 @@ Scope {
         Rectangle {
           id: panel
           required property var modelData
-          readonly property bool home: root.desks && modelData.id === root.destination && root.here !== null
-          readonly property real t: overview.t
-          x: home ? modelData.x * t : modelData.x
-          y: home ? modelData.y * t : modelData.y
-          width: home ? root.here.width + (modelData.w - root.here.width) * t : modelData.w
-          height: home ? root.here.height + (modelData.h - root.here.height) * t : modelData.h
-          radius: root.desks ? 10 : 14
-          color: Qt.rgba(1, 1, 1, root.desks ? 0.1 * t : 0.07)
-          border.width: root.desks ? 1 : 0
-          border.color: Qt.rgba(1, 1, 1, (home ? 0.45 : 0.22) * t)
-          opacity: root.desks ? 1 : t
+          x: modelData.x
+          y: modelData.y
+          width: modelData.w
+          height: modelData.h
+          radius: 14
+          color: Qt.rgba(1, 1, 1, 0.07)
+          opacity: overview.t
 
           BarText {
-            x: root.desks ? 2 : 14
-            y: root.desks ? -20 : 6
+            x: 14
+            y: 6
             text: panel.modelData.label
             color: Qt.rgba(1, 1, 1, 0.55)
-            font.pixelSize: 11
-            opacity: root.desks ? panel.t : 1
-          }
-
-          MouseArea {
-            anchors.fill: parent
-            enabled: root.desks
-            onClicked: root.closeDesk(panel.modelData.id)
+            font.pixelSize: 13
           }
         }
       }
@@ -1059,10 +995,10 @@ Scope {
           readonly property var win: modelData
           readonly property var cell: root.cells[win.address] || { x: 0, y: 0, w: 1, h: 1 }
           readonly property real fit: Math.max(0.01, Math.min((cell.w - 32) / win.w, (cell.h - 48) / win.h, 1))
-          readonly property real gridW: root.desks ? cell.w : win.w * fit
-          readonly property real gridH: root.desks ? cell.h : win.h * fit
-          readonly property real gridX: root.desks ? cell.x : cell.x + (cell.w - gridW) / 2
-          readonly property real gridY: root.desks ? cell.y : cell.y + (cell.h - 24 - gridH) / 2
+          readonly property real gridW: win.w * fit
+          readonly property real gridH: win.h * fit
+          readonly property real gridX: cell.x + (cell.w - gridW) / 2
+          readonly property real gridY: cell.y + (cell.h - 24 - gridH) / 2
           readonly property bool home: root.here !== null && root.sits(win)
           readonly property real homeX: home ? win.x - root.here.x : gridX
           readonly property real homeY: home ? win.y - root.here.y : gridY
