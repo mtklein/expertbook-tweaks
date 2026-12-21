@@ -196,9 +196,9 @@ Column {
           id: mic
           x: root.nameWidth
           height: parent.height
-          text: group.input && group.input.audio.muted ? "󰍭" : "󰍬"
-          color: group.input && group.input.audio.muted ? Theme.dimText : (group.chosen ? Theme.selected : Theme.barText)
-          Tap { onClicked: group.input.audio.muted = !group.input.audio.muted }
+          text: Sound.microphoneMuted ? "󰍭" : "󰍬"
+          color: Sound.microphoneMuted ? Theme.dimText : (group.chosen ? Theme.selected : Theme.barText)
+          Tap { onClicked: Sound.toggleMicrophoneMuted() }
         }
         Item {
           anchors.left: mic.right

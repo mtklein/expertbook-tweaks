@@ -66,6 +66,20 @@ Singleton {
     return ""
   }
 
+  readonly property bool microphoneMuted: {
+    var source = Pipewire.defaultAudioSource
+    if (source && source.audio && source.audio.muted) return true
+    return inputs.some(function(n) { return isChosen(n) && n.audio.muted })
+  }
+
+  function setMicrophoneMuted(on) {
+    var source = Pipewire.defaultAudioSource
+    if (source && source.audio) source.audio.muted = on
+    for (var i = 0; i < inputs.length; i++) inputs[i].audio.muted = on
+  }
+
+  function toggleMicrophoneMuted() { setMicrophoneMuted(!microphoneMuted) }
+
   function isHeadphones(node) {
     return !!node && (/^bluez_/.test(String(node.name)) || title(node) === "Headphones")
   }

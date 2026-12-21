@@ -39,7 +39,7 @@ Scope {
   }
   readonly property var sink: phones || screenSink || Pipewire.defaultAudioSink
   readonly property var source: Pipewire.defaultAudioSource
-  readonly property bool microphoneMuted: !!(source && source.audio && source.audio.muted)
+  readonly property bool microphoneMuted: Sound.microphoneMuted
   function showMicrophoneLight() {
     Quickshell.execDetached(["brightnessctl", "-q", "-d", "platform::micmute", "set", microphoneMuted ? "1" : "0"])
   }
@@ -142,9 +142,9 @@ Scope {
   }
 
   function toggleMicrophone() {
-    if (!root.source || !root.source.audio) return
-    root.source.audio.muted = !root.source.audio.muted
-    root.osd.show(root.source.audio.muted ? "microphone-muted" : "microphone", -1, root.source.audio.muted ? "Microphone off" : "Microphone on")
+    var muted = !Sound.microphoneMuted
+    Sound.setMicrophoneMuted(muted)
+    root.osd.show(muted ? "microphone-muted" : "microphone", -1, muted ? "Microphone off" : "Microphone on")
   }
 
   IpcHandler {
