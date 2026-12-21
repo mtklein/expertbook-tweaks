@@ -7,6 +7,8 @@ import Quickshell.Wayland
 Scope {
   id: root
   property var windows: []
+  property var showing: ({})
+  property int front: -1
   readonly property string shelf: "special:shelf"
 
   property bool shelfOpen: false
@@ -62,11 +64,20 @@ Scope {
 
   Process {
     id: clients
-    command: ["hyprctl", "-j", "clients"]
+    command: ["sh", "-c", "hyprctl -j clients; echo @@; hyprctl -j monitors"]
     stdout: StdioCollector {
       onStreamFinished: {
-        var data
-        try { data = JSON.parse(String(text)) } catch (e) { data = [] }
+        var parts = String(text).split("\n@@\n")
+        var data, screens
+        try { data = JSON.parse(parts[0]) } catch (e) { data = [] }
+        try { screens = JSON.parse(parts[1]) } catch (e) { screens = [] }
+        var showing = {}, front = -1
+        for (var m = 0; m < screens.length; m++) {
+          showing[screens[m].id] = screens[m].activeWorkspace ? screens[m].activeWorkspace.id : 0
+          if (screens[m].focused) front = screens[m].id
+        }
+        root.showing = showing
+        root.front = front
         var list = []
         for (var j = 0; j < data.length; j++) {
           var c = data[j]
@@ -106,9 +117,14 @@ Scope {
     return null
   }
 
+  function sits(win) {
+    if (!win || win.shelved) return false
+    if (win.monitor === front) return win.workspace === destination
+    return showing[win.monitor] === win.workspace
+  }
+
   function currentWorkspace() {
-    var monitor = Hyprland.focusedMonitor
-    return monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : 0
+    return showing[front] || 0
   }
 
   function busy() { return mode !== "" || clients.running }
@@ -294,7 +310,10 @@ Scope {
   Connections {
     target: Hyprland
     function onRawEvent(event) {
-      if (!event || String(event.name) !== "custom") return
+      if (!event) return
+      var kind = String(event.name)
+      if (root.closing && (kind === "workspacev2" || kind === "focusedmonv2")) root.closed()
+      if (kind !== "custom") return
       var data = String(event.data)
       if (data.indexOf("shelf ") !== 0) return
       var words = data.slice(6).split(" ")
@@ -790,7 +809,6 @@ Scope {
     if (!fitted) fitted = layout(lo)
     if (!fitted) return
 
-    var monitor = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.id : -1
     var placed = {}, panels = []
     var y = margin + (areaHeight - fitted.total) / 2
     for (var li = 0; li < fitted.lines.length; li++) {
@@ -811,7 +829,7 @@ Scope {
         var pairs = [], done = {}, taken = {}
         for (var m = 0; m < n; m++) {
           var win = bl.group.members[m]
-          if (win.workspace !== destination || win.monitor !== monitor) continue
+          if (!sits(win)) continue
           var hx = win.x - here.x + win.w / 2, hy = win.y - here.y + win.h / 2
           for (var j = 0; j < n; j++)
             pairs.push({ win: m, cell: j, d: Math.pow(slotsHere[j].x + fitted.cw / 2 - hx, 2) + Math.pow(slotsHere[j].y + fitted.ch / 2 - hy, 2) })
@@ -939,7 +957,6 @@ Scope {
 
   readonly property int desk: currentWorkspace()
   property bool closing: false
-  onDeskChanged: if (closing && desk === destination) closed()
 
   function finishOverview() {
     if (chosen) hypr("shelf_bring('" + chosen.address + "')")
@@ -988,7 +1005,6 @@ Scope {
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
     readonly property real margin: 60
-    readonly property int monitorId: Hyprland.focusedMonitor ? Hyprland.focusedMonitor.id : -1
 
     MouseArea {
       id: overviewArea
@@ -1047,7 +1063,7 @@ Scope {
           readonly property real gridH: root.desks ? cell.h : win.h * fit
           readonly property real gridX: root.desks ? cell.x : cell.x + (cell.w - gridW) / 2
           readonly property real gridY: root.desks ? cell.y : cell.y + (cell.h - 24 - gridH) / 2
-          readonly property bool home: win.workspace === root.destination && win.monitor === overview.monitorId && root.here
+          readonly property bool home: root.here !== null && root.sits(win)
           readonly property real homeX: home ? win.x - root.here.x : gridX
           readonly property real homeY: home ? win.y - root.here.y : gridY
           readonly property real homeW: home ? win.w : gridW
