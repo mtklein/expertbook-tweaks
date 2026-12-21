@@ -294,21 +294,34 @@ Column {
     onMoved: function(v) { root.setWhite(v, true) }
   }
 
-  PanelRow {
+  Item {
     visible: !root.externalOn || root.anyOther
-    icon: "󰌢"
-    label: "Screen"
-    status: root.laptopOn ? "on" : "off"
-    note: root.laptopOn ? "on" : "off"
-    onClicked: Quickshell.execDetached(["hyprctl", "eval", "display_screen_toggle('laptop')"])
-  }
+    width: parent ? parent.width : 0
+    height: Theme.rowHeight
 
-  PanelRow {
-    visible: !root.externalOn || root.anyOther
-    icon: "󰍹"
-    label: "Screen"
-    status: root.externalOn ? "on" : "off"
-    note: root.externalOn ? "on" : "off"
-    onClicked: Quickshell.execDetached(["hyprctl", "eval", "display_screen_toggle('external')"])
+    Row {
+      height: parent.height
+      Repeater {
+        model: [{ icon: "󰌢", which: "laptop", on: root.laptopOn }, { icon: "󰍹", which: "external", on: root.externalOn }]
+        Rectangle {
+          required property var modelData
+          width: Theme.slot
+          height: parent.height
+          radius: 4
+          color: over.containsMouse ? Theme.hover : "transparent"
+          BarIcon {
+            anchors.centerIn: parent
+            text: parent.modelData.icon
+            color: parent.modelData.on ? Theme.selected : Theme.dimText
+          }
+          MouseArea {
+            id: over
+            anchors.fill: parent
+            hoverEnabled: true
+            onClicked: Quickshell.execDetached(["hyprctl", "eval", "display_screen_toggle('" + parent.modelData.which + "')"])
+          }
+        }
+      }
+    }
   }
 }
