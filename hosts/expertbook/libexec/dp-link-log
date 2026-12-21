@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+import glob
+import os
+import sys
+import time
+
+EVERY = 2.0
+
+
+def read(device, offset, count):
+    try:
+        fd = os.open(device, os.O_RDONLY)
+    except OSError:
+        return None
+    try:
+        os.lseek(fd, offset, os.SEEK_SET)
+        data = os.read(fd, count)
+        return data if len(data) == count else None
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
+
+
+def say(text):
+    print(text, flush=True)
+
+
+def main():
+    last = {}
+    while True:
+        for device in sorted(glob.glob("/dev/drm_dp_aux*")):
+            name = os.path.basename(device)
+            try:
+                with open(f"/sys/class/drm_dp_aux_dev/{name}/name") as f:
+                    port = f.read().split("/")[0].strip()
+            except OSError:
+                port = name
+            if not port.startswith("AUX USBC"):
+                continue
+            link = read(device, 0x100, 2)
+            lanes = link[1] & 0x1F if link else 0
+            status = read(device, 0x202, 3) if lanes else None
+            state = (link.hex(), status.hex()) if link and status else None
+            if state != last.get(device):
+                last[device] = state
+                if state is None:
+                    say(f"{port}: no link")
+                else:
+                    say(f"{port}: rate {link[0] * 0.27:.2f} Gb/s x{lanes}, lane status {status.hex()}")
+            if state is None:
+                continue
+            counts = read(device, 0x210, 8)
+            if counts is None:
+                continue
+            errors = [int.from_bytes(counts[2 * i:2 * i + 2], "little") & 0x7FFF for i in range(lanes)]
+            if any(errors):
+                say(f"{port}: symbol errors {' '.join(map(str, errors))}")
+        time.sleep(EVERY)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

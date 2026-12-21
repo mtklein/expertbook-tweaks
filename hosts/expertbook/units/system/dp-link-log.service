@@ -1,0 +1,10 @@
+[Unit]
+Description=Log DisplayPort symbol errors reported by an external display
+
+[Service]
+ExecStart=/etc/expertbook/libexec/dp-link-log
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target
