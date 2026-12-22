@@ -34,7 +34,9 @@ Scope {
   property var settled: null
   property string landed: ""
   property var order: []
-  readonly property real unpushed: pushing ? (1 - flight.t) * pushRoom : 0
+  property string leaving: ""
+  property bool parting: false
+  readonly property real unpushed: pushing ? (1 - flight.t) * pushRoom : leaving !== "" ? flight.t * pushRoom : 0
 
   property string mode: ""
   property real p: 0
@@ -239,6 +241,7 @@ Scope {
     }
     if (what === "minimize") ok = prepareFlight()
     else if (what === "tuck") ok = prepareTuck()
+    else if (what === "untuck") ok = prepareUntuck()
     else if (what === "restore") {
       ok = prepareRestore()
       if (ok && !passing) {
@@ -254,7 +257,7 @@ Scope {
       return
     }
     ready = true
-    if (fingers && (what === "minimize" || what === "tuck" || what === "overview" || what === "desktop")) catchUp()
+    if (fingers && (what === "minimize" || what === "tuck" || what === "untuck" || what === "overview" || what === "desktop")) catchUp()
     apply()
     if (!fingers || released) settle()
   }
@@ -268,6 +271,10 @@ Scope {
       flight.t = p * (1 - lag)
       tuckT = flight.t
       if (joining) shelfT = flight.t
+    } else if (mode === "untuck") {
+      flight.t = p * (1 - lag)
+      tuckT = flight.t
+      if (parting) shelfT = 1 - flight.t
     } else if (mode === "restore") shelfT = p
     else if (mode === "swap") {
       flight.t = p
@@ -364,6 +371,26 @@ Scope {
         shelfOpen = false
       }
       joining = false
+    } else if (was === "untuck") {
+      var out = flight.win.address
+      landing = true
+      if (done) {
+        hypr("shelf_untuck('" + out + "')")
+        cells = cellsNext
+        groups = groupsNext
+        windows = windows.map(function(w) { return w.address === out ? onDesk(w) : w })
+      }
+      leaving = ""
+      tuckT = 0
+      cellsNext = ({})
+      groupsNext = []
+      landing = false
+      flight.visible = false
+      if (parting && done) {
+        shelfAlong = false
+        shelfOpen = false
+      }
+      parting = false
     } else if (was === "restore") {
       if (done) {
         mode = "depart"
@@ -453,9 +480,9 @@ Scope {
   property string returning: ""
 
   property point pointer: Qt.point(-1, -1)
-  readonly property string selected: shelfOpen && mode === "" && !incoming && landed === "" ? hovered || nearest(pointer.x, pointer.y) : ""
+  readonly property string selected: shelfOpen && mode === "" && !incoming && landed === "" ? hovered || nearest(pointer.x, pointer.y, overviewOpen) : ""
 
-  function nearest(x, y) {
+  function nearest(x, y, always) {
     if (!here || !(x >= 0)) return ""
     var list = shelfItems
     var best = "", least = Infinity
@@ -469,7 +496,7 @@ Scope {
         best = list[i].address
       }
     }
-    if (least <= shelfWidth) return best
+    if (always || least <= shelfWidth) return best
     var desk = currentWorkspace()
     var covered = windows.some(function(w) {
       return !w.shelved && w.workspace === desk && x >= w.x && x < w.x + w.w && y >= w.y && y < w.y + w.h
@@ -483,10 +510,9 @@ Scope {
     var horizontal = direction === "left" || direction === "right"
     var what = ""
     if (horizontal && overviewOpen) {
-      if (direction !== "right") return
-      aim = cardAt(x, y)
+      aim = direction === "right" ? cardAt(x, y) : shelfOpen && !incoming ? nearest(x, y, true) : ""
       if (aim === "") return
-      what = "tuck"
+      what = direction === "right" ? "tuck" : "untuck"
     } else if (horizontal) {
       if (desktopOpen) return
       var grabbed = shelfOpen && direction === "left" && !incoming ? hovered || nearest(x, y) : ""
@@ -569,6 +595,7 @@ Scope {
     for (var i = 0; i < shelfItems.length; i++) {
       if (shelfItems[i].address === address) break
       y += slotHeight(shelfItems[i]) + shelfGap
+      if (shelfItems[i].address === leaving) y -= unpushed
     }
     return y
   }
@@ -614,6 +641,38 @@ Scope {
     if (joining) shelfT = 0
     shelfAlong = true
     shelfOpen = true
+    flight.visible = true
+    return true
+  }
+
+  function onDesk(w) {
+    return Object.assign({}, w, { shelved: false, monitor: front, workspace: currentWorkspace() })
+  }
+
+  function prepareUntuck() {
+    var list = shelved()
+    var w = null
+    for (var i = 0; i < list.length; i++) if (list[i].address === aim) w = list[i]
+    aim = ""
+    if (!w || !here) return false
+    var last = list.length === 1
+    var next = arrange(cards.concat([onDesk(w)]), last ? 0 : shelfReach)
+    if (!next) return false
+    linger.stop()
+    passing = false
+    pushing = false
+    joining = false
+    parting = last
+    pushRoom = slotHeight(w) + shelfGap
+    cellsNext = next.cells
+    groupsNext = next.groups
+    tuckT = 0
+    flight.from = slotOf(list, w, here)
+    flight.to = gridOf(next.cells[w.address], w)
+    flight.t = 0
+    flight.win = w
+    flight.screen = here
+    leaving = last ? "" : w.address
     flight.visible = true
     return true
   }
@@ -1434,12 +1493,13 @@ Scope {
 
       Repeater {
         model: ScriptModel {
-          values: root.overviewOpen ? root.groups.map(function(g) { return g.id }) : []
+          values: root.overviewOpen ? root.groups.concat(root.groupsNext.filter(function(g) { return !root.groupOf(root.groups, g.id) })).map(function(g) { return g.id }) : []
         }
         Rectangle {
           id: panel
           required property var modelData
-          readonly property var now: root.groupOf(root.groups, modelData) || { x: 0, y: 0, w: 0, h: 0, label: "" }
+          readonly property bool fresh: !root.groupOf(root.groups, modelData)
+          readonly property var now: root.groupOf(fresh ? root.groupsNext : root.groups, modelData) || { x: 0, y: 0, w: 0, h: 0, label: "" }
           readonly property var next: root.tuckT > 0 ? root.groupOf(root.groupsNext, modelData) : null
           readonly property real mix: next ? root.tuckT : 0
           property rect base: Qt.rect(now.x, now.y, now.w, now.h)
@@ -1453,7 +1513,7 @@ Scope {
           height: base.height + ((next ? next.h : 0) - base.height) * mix
           radius: 14
           color: Qt.rgba(1, 1, 1, 0.07)
-          opacity: overview.t * (next ? 1 : 1 - root.tuckT)
+          opacity: overview.t * (fresh ? root.tuckT : next ? 1 : 1 - root.tuckT)
 
           BarText {
             x: 14

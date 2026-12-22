@@ -207,10 +207,20 @@ function full_again(window)
   end
 end
 
+local function hides_the_focus(window)
+  local ws, monitor = window.workspace, hl.get_active_monitor()
+  local active = hl.get_active_window()
+  return ws and not ws.special and monitor and monitor.active_workspace and monitor.active_workspace.id == ws.id
+    and not (active and active.address == window.address)
+end
+
 hl.on("window.fullscreen", function(window)
   if not window then return end
   covered[window.address] = nil
-  if full(window) then return end
+  if full(window) then
+    if hides_the_focus(window) then hl.dispatch(hl.dsp.focus({ window = "address:" .. window.address })) end
+    return
+  end
   dropped = window.address
   hl.timer(function() dropped = nil end, { timeout = 1, type = "oneshot" })
 end)
@@ -224,12 +234,27 @@ hl.on("window.active", function(window, reason)
   if reason ~= FOCUS_FOLLOWS_MOUSE then full_again(window) end
 end)
 
-for _, event in ipairs({ "window.open", "window.move_to_workspace", "window.close" }) do
+for _, event in ipairs({ "window.open_early", "window.move_to_workspace", "window.close" }) do
   hl.on(event, function(window)
     if not window then return end
     covered[window.address] = nil
     if dropped == window.address then dropped = nil end
   end)
+end
+
+function cover(address) covered[address] = true end
+
+local function tile(window)
+  if window.pinned then hl.dispatch(hl.dsp.window.pin({ action = "unset" })) end
+  covered[window.address] = nil
+  hl.dispatch(hl.dsp.window.float({ action = "unset" }))
+  for _, other in ipairs(window.workspace and hl.get_workspace_windows(window.workspace) or {}) do
+    if other.address ~= window.address and full(other) then
+      hl.dispatch(hl.dsp.window.fullscreen({ window = "address:" .. other.address, action = "unset" }))
+      dropped = nil
+      cover(other.address)
+    end
+  end
 end
 
 function cycle_window()
@@ -243,11 +268,7 @@ function cycle_window()
     end
     return
   end
-  if window.floating then
-    if window.pinned then hl.dispatch(hl.dsp.window.pin({ action = "unset" })) end
-    hl.dispatch(hl.dsp.window.float({ action = "unset" }))
-    return
-  end
+  if window.floating then return tile(window) end
   hl.dispatch(hl.dsp.window.fullscreen({ mode = "fullscreen", action = "set" }))
 end
 
@@ -255,11 +276,7 @@ function toggle_tiling(pinned)
   local window = hl.get_active_window()
   if not window then return end
   if window.fullscreen and window.fullscreen > 0 then hl.dispatch(hl.dsp.window.fullscreen({ action = "unset" })) end
-  if window.floating then
-    if window.pinned then hl.dispatch(hl.dsp.window.pin({ action = "unset" })) end
-    hl.dispatch(hl.dsp.window.float({ action = "unset" }))
-    return
-  end
+  if window.floating then return tile(window) end
   hl.dispatch(hl.dsp.window.float({ action = "set" }))
   comfortable(window)
   if pinned then hl.dispatch(hl.dsp.window.pin({ action = "set" })) end

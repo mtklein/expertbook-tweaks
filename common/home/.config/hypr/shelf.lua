@@ -126,6 +126,23 @@ function shelf_pick(address)
   tell("picked " .. address)
 end
 
+local function settle_soon(target)
+  hl.timer(function() if hl.get_window(target) then prop(target, "no_anim", "0") end end, { timeout = 200, type = "oneshot" })
+end
+
+function shelf_untuck(address)
+  local target = "address:" .. address
+  local window, ws = hl.get_window(target), current()
+  if not shelved(window) or not ws then return end
+  local full = tagged(window, FULL)
+  place(window, ws, true)
+  if full then
+    hl.dispatch(hl.dsp.window.tag({ window = target, tag = "-" .. FULL }))
+    cover(address)
+  end
+  settle_soon(target)
+end
+
 function shelf_undo(address, swapped)
   local ws = current()
   minimize(hl.get_window("address:" .. address))
@@ -136,7 +153,7 @@ function shelf_undo(address, swapped)
       if shelved(window) then place(window, ws, true) end
       hl.dispatch(hl.dsp.focus({ window = target }))
       fill(target)
-      hl.timer(function() if hl.get_window(target) then prop(target, "no_anim", "0") end end, { timeout = 200, type = "oneshot" })
+      settle_soon(target)
     end
   end
   tell("undone " .. address)

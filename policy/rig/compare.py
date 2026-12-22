@@ -32,7 +32,7 @@ def do(n,i,d,sc,done,fl):
     elif n=='cycle': ev('cycle_window()')
     elif n=='shelve_key': ipc('minimize')
     elif n=='swipe':
-        ge('begin %s 5 5'%d); time.sleep(.25); sg=1 if d in('right','down') else -1
+        ge('begin %s %s'%(d,ipc('middle',ad()) if i!='-' else '5 5')); time.sleep(.25); sg=1 if d in('right','down') else -1
         for x in(60,160,280): ge('move %d'%(x*sg)); time.sleep(.02)
         do.sg=sg
     elif n=='release':

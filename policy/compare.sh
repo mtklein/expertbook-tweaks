@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 policy=$(cd "$(dirname "$0")" && pwd)
-config=$policy/../common/home/.config
+config=${CONFIG:-$policy/../common/home/.config}
 screens=$1 seconds=$2
 shift 2
 LUA=$(nix build --no-link --print-out-paths --inputs-from "$policy/../nixos" nixpkgs#lua5_4)/bin/lua
@@ -13,7 +13,7 @@ for f in "$config"/quickshell/*; do ln -s "$(realpath "$f")" "$S/qs/"; done
 rm "$S/qs/shell.qml" "$S/qs/Shelf.qml"
 echo 'import Quickshell
 ShellRoot { Shelf {} }' > "$S/qs/shell.qml"
-sed 's|^    function overview(): void {|    function state(): string { return root.overviewOpen ? "overview" : root.desktopOpen ? "desktop" : root.shelfOpen ? "shelf" : "plain" }\n    function dump(): string { return [root.mode, root.ready, root.fingers, clients.running, root.outgoing, root.returning, root.p].join(",") }\n    function pick(a: string): void { root.bring(root.windowOf(a)) }\n&|' "$config/quickshell/Shelf.qml" > "$S/qs/Shelf.qml"
+sed 's|^    function overview(): void {|    function state(): string { return root.overviewOpen ? "overview" : root.desktopOpen ? "desktop" : root.shelfOpen ? "shelf" : "plain" }\n    function dump(): string { return [root.mode, root.ready, root.fingers, clients.running, root.outgoing, root.returning, root.p].join(",") }\n    function middle(a: string): string {\n      var w = root.windowOf(a), o = root.here, b = w.shelved ? root.slotOf(root.shelfItems, w, o) : root.gridOf(root.cells[a], w)\n      return Math.round(o.x + b.x + b.width / 2) + " " + Math.round(o.y + b.y + b.height / 2)\n    }\n    function pick(a: string): void { root.bring(root.windowOf(a)) }\n&|' "$config/quickshell/Shelf.qml" > "$S/qs/Shelf.qml"
 for f in steam-quit-when-closed uwsm-app x-focus-heal; do printf '#!/bin/sh\nexit 0\n' > "$S/bin/$f"; chmod +x "$S/bin/$f"; done
 hyprctl eval "hl.window_rule({ match = { class = '^(aquamarine|Hyprland)$' }, workspace = 'special:rig silent', float = true, no_focus = true })" > /dev/null
 
@@ -43,4 +43,5 @@ qs -p "$S/qs" > "$S/qs.log" 2>&1 &
 shell=$!
 for _ in $(seq 30); do sleep 0.2; grep -q "Configuration Loaded" "$S/qs.log" && break; done
 sleep 1
+if [ "$seconds" = run ]; then bash "$@"; exit; fi
 for seed in "$@"; do python3 "$policy/rig/compare.py" "$seed" 60 "$screens" "$seconds"; done

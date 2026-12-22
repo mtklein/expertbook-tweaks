@@ -151,6 +151,8 @@ core.on_event = {
   end,
   ask_full = function(s, e)
     if s.win[e.id].at == "shelf" then return window(s, e.id, { full = "kept" }) end
+    local focused = s.focus and s.win[s.focus]
+    if focused and focused.at ~= s.win[e.id].at then return fill(s, e.id) end
     return raise(fill(s, e.id), e.id)
   end,
   leave_full = function(s, e) return window(s, e.id, { full = "no" }) end,
