@@ -21,12 +21,16 @@ Scope {
   readonly property var shelfItems: !shelfOpen ? [] : frozen ? frozen : shelved().filter(function(w) { return !incoming || w.address !== incoming.address }).concat(incoming ? [incoming] : [])
   readonly property var cards: windows.filter(function(w) { return !w.shelved })
   property bool shelfAlong: false
-  readonly property real shelfRoom: shelfAlong ? shelfWidth + shelfMargin + 12 : 0
+  readonly property real shelfReach: shelfWidth + shelfMargin + 12
 
   property var incoming: null
   property var frozen: null
   property string outgoing: ""
   property bool passing: false
+  property bool pushing: false
+  property bool joining: false
+  property var order: []
+  readonly property real unpushed: pushing && incoming ? (1 - flight.t) * (slotHeight(incoming) + shelfGap) : 0
 
   property string mode: ""
   property real p: 0
@@ -90,6 +94,7 @@ Scope {
                       x: c.at[0], y: c.at[1], monitor: c.monitor, full: c.fullscreen > 0, floating: c.floating === true })
         }
         list.sort(function(a, b) { return a.workspace - b.workspace || a.seen - b.seen })
+        if (root.shelfOpen) root.order = root.shelfItems.map(function(w) { return w.address })
         root.windows = list
         var then = root.after
         root.after = ""
@@ -99,7 +104,20 @@ Scope {
     }
   }
 
-  function shelved() { return windows.filter(function(w) { return w.shelved }) }
+  function shelved() {
+    var list = windows.filter(function(w) { return w.shelved })
+    if (order.length === 0) return list
+    var kept = [], added = []
+    for (var i = 0; i < list.length; i++) if (order.indexOf(list[i].address) < 0) added.push(list[i])
+    for (var j = 0; j < order.length; j++)
+      for (var k = 0; k < list.length; k++) if (list[k].address === order[j]) kept.push(list[k])
+    return kept.concat(added)
+  }
+
+  function windowOf(address) {
+    for (var i = 0; i < windows.length; i++) if (windows[i].address === address) return windows[i]
+    return { address: address, title: "", shelved: false, workspace: 0, w: 1, h: 1, x: 0, y: 0, seen: 99, monitor: -1, full: false, floating: false }
+  }
 
   function screen() {
     var monitor = Hyprland.focusedMonitor
@@ -208,6 +226,7 @@ Scope {
       return
     }
     if (what === "minimize") ok = prepareFlight()
+    else if (what === "tuck") ok = prepareTuck()
     else if (what === "restore") {
       ok = prepareRestore()
       if (ok && !passing) {
@@ -223,7 +242,7 @@ Scope {
       return
     }
     ready = true
-    if (fingers && (what === "minimize" || what === "overview" || what === "desktop")) catchUp()
+    if (fingers && (what === "minimize" || what === "tuck" || what === "overview" || what === "desktop")) catchUp()
     apply()
     if (!fingers || released) settle()
   }
@@ -233,10 +252,15 @@ Scope {
     if (mode === "minimize") {
       flight.t = p * (1 - lag)
       if (passing) shelfT = flight.t
+    } else if (mode === "tuck") {
+      flight.t = p * (1 - lag)
+      tuckT = flight.t
+      if (joining) shelfT = flight.t
     } else if (mode === "restore") shelfT = p
     else if (mode === "depart") {
       flight.t = p
       shelfT = 1 - p
+      if (overviewOpen) overview.t = 1 - p
     } else if (mode === "shelf") shelfT = p
     else if (mode === "unshelf") shelfT = 1 - p
     else if (mode === "overview") {
@@ -305,6 +329,25 @@ Scope {
         incoming = null
         if (passing) shelfOpen = false
       }
+      pushing = false
+    } else if (was === "tuck") {
+      if (done) hypr("shelf_send('" + flight.win.address + "')")
+      flight.visible = false
+      landing = true
+      if (done) {
+        cells = cellsNext
+        groups = groupsNext
+      } else incoming = null
+      tuckT = 0
+      cellsNext = ({})
+      groupsNext = []
+      landing = false
+      pushing = false
+      if (joining && !done) {
+        shelfAlong = false
+        shelfOpen = false
+      }
+      joining = false
     } else if (was === "restore") {
       if (done) {
         hypr("shelf_bring('" + outgoing + "', true)")
@@ -317,6 +360,7 @@ Scope {
       flight.visible = false
       if (done) {
         hypr("shelf_landed('" + outgoing + "')")
+        if (overviewOpen) closed()
         shelfOpen = false
       } else {
         returning = outgoing
@@ -401,8 +445,13 @@ Scope {
     if (busy()) return
     var horizontal = direction === "left" || direction === "right"
     var what = ""
-    if (horizontal) {
-      if (overviewOpen || desktopOpen) return
+    if (horizontal && overviewOpen) {
+      if (direction !== "right") return
+      aim = cardAt(x, y)
+      if (aim === "") return
+      what = "tuck"
+    } else if (horizontal) {
+      if (desktopOpen) return
       var grabbed = shelfOpen && direction === "left" && !incoming ? hovered || nearest(x, y) : ""
       if (grabbed !== "") {
         aim = grabbed
@@ -464,7 +513,7 @@ Scope {
     }
     if (shelfOpen && !overviewOpen && !incoming && emptied && !busy()) start("unshelf", false)
     if (desktopOpen && cards.length === 0 && !busy()) desktopOpen = false
-    if (overviewOpen && cards.length === 0 && !busy()) closeOverview(null)
+    if (overviewOpen && cards.length === 0 && count === 0 && !busy()) closeOverview(null)
     else if (overviewOpen && !busy()) placeOverview()
   }
 
@@ -474,32 +523,61 @@ Scope {
 
   function slotHeight(w) { return Math.min(180, (shelfWidth - 24) * w.h / w.w + 24) }
 
-  function prepareFlight() {
+  function grabbedWindow() {
     var w = null
     for (var i = 0; i < windows.length; i++) if (!windows[i].shelved && (aim ? windows[i].address === aim : windows[i].seen === 0)) w = windows[i]
     aim = ""
+    return w
+  }
+
+  function prepareFlight() {
+    var w = grabbedWindow()
     if (!w) return false
     var where = screenOf(w.monitor)
     if (!where) return false
+    launch(w, where, Qt.rect(w.x - where.x, w.y - where.y, w.w, w.h))
+    here = where
+    passing = !shelfOpen
+    pushing = shelfOpen && shelved().length > 0
+    if (passing) shelfT = 0
+    shelfOpen = true
+    flight.visible = true
+    return true
+  }
+
+  function prepareTuck() {
+    var w = grabbedWindow()
+    if (!w || !here || !cells[w.address]) return false
+    var next = arrange(cards.filter(function(c) { return c.address !== w.address }), shelfReach)
+    if (!next) return false
+    launch(w, here, gridOf(cells[w.address], w))
+    passing = false
+    joining = !shelfAlong
+    pushing = !joining && shelved().length > 0
+    cellsNext = next.cells
+    groupsNext = next.groups
+    tuckT = 0
+    if (joining) shelfT = 0
+    shelfAlong = true
+    shelfOpen = true
+    flight.visible = true
+    return true
+  }
+
+  function launch(w, where, from) {
     var stack = shelved().concat([w])
     var sum = shelfGap * (stack.length - 1)
     for (var k = 0; k < stack.length; k++) sum += slotHeight(stack[k])
     var box = slotHeight(w)
     var top = (where.height - sum) / 2 + sum - box
     var fit = Math.min((shelfWidth - 24) / w.w, (box - 24) / w.h)
-    flight.from = Qt.rect(w.x - where.x, w.y - where.y, w.w, w.h)
+    flight.from = from
     flight.to = Qt.rect(where.width - shelfMargin - shelfWidth + (shelfWidth - w.w * fit) / 2, top + (box - w.h * fit) / 2, w.w * fit, w.h * fit)
     flight.t = 0
     flight.win = w
     flight.screen = where
     linger.stop()
     incoming = { address: w.address, title: w.title, shelved: true, w: w.w, h: w.h }
-    here = where
-    passing = !shelfOpen
-    if (passing) shelfT = 0
-    shelfOpen = true
-    flight.visible = true
-    return true
   }
 
   function slotOf(list, w, where) {
@@ -567,6 +645,8 @@ Scope {
   onShelfOpenChanged: {
     hypr("shelf_watch(" + shelfOpen + ")")
     if (shelfOpen) return
+    order = []
+    pushing = false
     pointer = Qt.point(-1, -1)
     passing = false
     incoming = null
@@ -578,7 +658,7 @@ Scope {
   }
 
   function bring(w) {
-    if (overviewOpen) {
+    if (overviewOpen && !w.shelved) {
       closeOverview(w)
       return
     }
@@ -719,11 +799,16 @@ Scope {
       x: (1 - root.shelfT) * side.width
       opacity: Math.min(1, root.shelfT * 2)
       focus: true
-      Keys.onEscapePressed: if (!root.busy()) root.start("unshelf", false)
+      Keys.onEscapePressed: {
+        if (root.overviewOpen) root.closeOverview(null)
+        else if (!root.busy()) root.start("unshelf", false)
+      }
 
       Rectangle {
-        anchors.fill: column
-        anchors.margins: -12
+        x: column.x - 12
+        y: column.y - 12
+        width: column.width + 24
+        height: column.height - root.unpushed + 24
         radius: Theme.radius
         color: Qt.rgba(0, 0, 0, 0.55)
       }
@@ -731,6 +816,7 @@ Scope {
       Column {
         id: column
         anchors.verticalCenter: parent.verticalCenter
+        anchors.verticalCenterOffset: root.unpushed / 2
         anchors.right: parent.right
         anchors.rightMargin: 22
         spacing: 12
@@ -759,7 +845,7 @@ Scope {
   property var chosen: null
 
   function prepareOverview() {
-    if (cards.length === 0) return false
+    if (cards.length === 0 && shelved().length === 0) return false
     here = screen()
     destination = currentWorkspace()
     shelfAlong = shelved().length > 0
@@ -777,10 +863,45 @@ Scope {
 
   property var cells: ({})
   property var groups: []
+  property var cellsNext: ({})
+  property var groupsNext: []
+  property real tuckT: 0
+  property bool landing: false
 
   function placeOverview() {
+    var placed = arrange(cards, shelfAlong ? shelfReach : 0)
+    if (!placed) return
+    cells = placed.cells
+    groups = placed.groups
+  }
+
+  function gridOf(cell, win) {
+    var fit = Math.max(0.01, Math.min((cell.w - 32) / win.w, (cell.h - 48) / win.h, 1))
+    var w = win.w * fit, h = win.h * fit
+    return Qt.rect(cell.x + (cell.w - w) / 2, cell.y + (cell.h - 24 - h) / 2, w, h)
+  }
+
+  function groupOf(list, id) {
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i]
+    return null
+  }
+
+  function cardAt(x, y) {
+    if (!here) return ""
+    for (var i = 0; i < cards.length; i++) {
+      var cell = cells[cards[i].address]
+      if (!cell) continue
+      var box = gridOf(cell, cards[i])
+      var dx = x - here.x - box.x, dy = y - here.y - box.y
+      if (dx >= 0 && dx < box.width && dy >= 0 && dy < box.height) return cards[i].address
+    }
+    return ""
+  }
+
+  function arrange(cards, room) {
+    if (cards.length === 0) return { cells: {}, groups: [] }
     var margin = overview.margin, pad = 14, top = 26, gap = 20, aspect = 1.6
-    var areaWidth = here.width - 2 * margin - shelfRoom
+    var areaWidth = here.width - 2 * margin - room
     var areaHeight = here.height - 2 * margin
     var byKey = {}, order = []
     for (var i = 0; i < cards.length; i++) {
@@ -793,10 +914,7 @@ Scope {
       byKey[key].members.push(w)
     }
     order.sort(function(a, b) { return a.id - b.id })
-    if (order.length === 1) {
-      placeAlone(order[0].members, areaWidth, areaHeight, margin)
-      return
-    }
+    if (order.length === 1) return { cells: placeAlone(order[0].members, areaWidth, areaHeight, margin), groups: [] }
 
     function shape(n) {
       var cols = Math.ceil(Math.sqrt(n))
@@ -833,7 +951,7 @@ Scope {
       if (tried) { fitted = tried; lo = mid } else hi = mid
     }
     if (!fitted) fitted = layout(lo)
-    if (!fitted) return
+    if (!fitted) return null
 
     var placed = {}, panels = []
     var y = margin + (areaHeight - fitted.total) / 2
@@ -843,7 +961,7 @@ Scope {
       for (var bi = 0; bi < ln.blocks.length; bi++) {
         var bl = ln.blocks[bi]
         var by = y + (ln.height - bl.h) / 2
-        panels.push({ x: x, y: by, w: bl.w, h: bl.h, label: bl.group.label })
+        panels.push({ x: x, y: by, w: bl.w, h: bl.h, label: bl.group.label, id: bl.group.id })
         var ox = x + pad, oy = by + top
         var n = bl.group.members.length, cols = bl.shape.cols
         var slotsHere = []
@@ -879,8 +997,7 @@ Scope {
       }
       y += ln.height + gap
     }
-    cells = placed
-    groups = panels
+    return { cells: placed, groups: panels }
   }
 
   function placeAlone(members, areaWidth, areaHeight, margin) {
@@ -925,8 +1042,7 @@ Scope {
       }
       y += heights[c]
     }
-    cells = placed
-    groups = []
+    return placed
   }
 
   function prepareDesktop() {
@@ -1075,7 +1191,7 @@ Scope {
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.namespace: "shell-overview"
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+    WlrLayershell.keyboardFocus: root.mode === "restore" || root.outgoing !== "" ? WlrKeyboardFocus.None : WlrKeyboardFocus.Exclusive
 
     readonly property real margin: 60
 
@@ -1091,22 +1207,32 @@ Scope {
       Keys.onEscapePressed: root.closeOverview(null)
 
       Repeater {
-        model: root.overviewOpen ? root.groups : []
+        model: ScriptModel {
+          values: root.overviewOpen ? root.groups.map(function(g) { return g.id }) : []
+        }
         Rectangle {
           id: panel
           required property var modelData
-          x: modelData.x
-          y: modelData.y
-          width: modelData.w
-          height: modelData.h
+          readonly property var now: root.groupOf(root.groups, modelData) || { x: 0, y: 0, w: 0, h: 0, label: "" }
+          readonly property var next: root.tuckT > 0 ? root.groupOf(root.groupsNext, modelData) : null
+          readonly property real mix: next ? root.tuckT : 0
+          property rect base: Qt.rect(now.x, now.y, now.w, now.h)
+          Behavior on base {
+            enabled: !root.landing
+            PropertyAnimation { duration: 200; easing.type: Easing.OutCubic }
+          }
+          x: base.x + ((next ? next.x : 0) - base.x) * mix
+          y: base.y + ((next ? next.y : 0) - base.y) * mix
+          width: base.width + ((next ? next.w : 0) - base.width) * mix
+          height: base.height + ((next ? next.h : 0) - base.height) * mix
           radius: 14
           color: Qt.rgba(1, 1, 1, 0.07)
-          opacity: overview.t
+          opacity: overview.t * (next ? 1 : 1 - root.tuckT)
 
           BarText {
             x: 14
             y: 6
-            text: panel.modelData.label
+            text: panel.now.label
             color: Qt.rgba(1, 1, 1, 0.55)
             font.pixelSize: 13
           }
@@ -1114,17 +1240,25 @@ Scope {
       }
 
       Repeater {
-        model: root.overviewOpen ? root.cards : []
+        model: ScriptModel {
+          values: root.overviewOpen ? root.cards.map(function(w) { return w.address }) : []
+        }
         Item {
           id: card
           required property var modelData
-          readonly property var win: modelData
-          readonly property var cell: root.cells[win.address] || { x: 0, y: 0, w: 1, h: 1 }
-          readonly property real fit: Math.max(0.01, Math.min((cell.w - 32) / win.w, (cell.h - 48) / win.h, 1))
-          readonly property real gridW: win.w * fit
-          readonly property real gridH: win.h * fit
-          readonly property real gridX: cell.x + (cell.w - gridW) / 2
-          readonly property real gridY: cell.y + (cell.h - 24 - gridH) / 2
+          readonly property var win: root.windowOf(modelData)
+          readonly property var cell: root.cells[modelData] || { x: 0, y: 0, w: 1, h: 1 }
+          readonly property var next: root.tuckT > 0 && root.cellsNext[modelData] ? root.gridOf(root.cellsNext[modelData], win) : null
+          readonly property real mix: next ? root.tuckT : 0
+          property rect base: root.gridOf(cell, win)
+          Behavior on base {
+            enabled: !root.landing && overview.t === 1
+            PropertyAnimation { duration: 200; easing.type: Easing.OutCubic }
+          }
+          readonly property real gridW: base.width + ((next ? next.width : 0) - base.width) * mix
+          readonly property real gridH: base.height + ((next ? next.height : 0) - base.height) * mix
+          readonly property real gridX: base.x + ((next ? next.x : 0) - base.x) * mix
+          readonly property real gridY: base.y + ((next ? next.y : 0) - base.y) * mix
           readonly property bool home: root.here !== null && root.sits(win)
           readonly property real homeX: home ? win.x - root.here.x : gridX
           readonly property real homeY: home ? win.y - root.here.y : gridY
