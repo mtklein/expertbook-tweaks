@@ -12,6 +12,20 @@ in
 {
   networking.hostName = "ultra";
 
+  systemd.services.nixos-upgrade.script =
+    let
+      asMe = "${pkgs.util-linux}/bin/runuser -u mtklein -- ${pkgs.coreutils}/bin/env HOME=/home/mtklein PATH=${lib.makeBinPath (with pkgs; [ bash coreutils diffutils gh git jq config.nix.package ])}:/run/current-system/sw/bin";
+      lock = "${asMe} ${ours.libexec}/system-lock";
+    in
+    lib.mkForce ''
+      rev=$(${lock} next)
+      status=0
+      ${config.system.build.nixos-rebuild}/bin/nixos-rebuild switch --refresh --no-write-lock-file \
+        --override-input nixpkgs "github:NixOS/nixpkgs/$rev" --flake ${config.system.autoUpgrade.flake} || status=$?
+      ${lock} keep || true
+      exit $status
+    '';
+
   boot.initrd.availableKernelModules = [ "nvme" "xhci_pci" "thunderbolt" "usbhid" "usb_storage" "sd_mod" ];
   boot.initrd.kernelModules = [ "xe" ];
   boot.kernelModules = [ "kvm-intel" "b9406_mute_led" ];

@@ -1,0 +1,40 @@
+#!/bin/sh
+set -eu
+repo=${SYSTEM_LOCK_REPO:-$HOME/expertbook-tweaks}
+state=${SYSTEM_LOCK_STATE:-$HOME/.local/state}
+lock=nixos/flake.lock
+next=$state/nixpkgs-next.lock
+base=$state/nixpkgs-base.lock
+
+node() { jq -er ".nodes.nixpkgs.locked.$2" "$1"; }
+label() { echo "$(date -u -d "@$(node "$1" lastModified)" +%F) $(node "$1" rev | cut -c1-10)"; }
+
+case ${1:-} in
+  next)
+    mkdir -p "$state"
+    git -C "$repo" show "master:$lock" >"$base"
+    nix flake update nixpkgs --refresh --quiet --flake "git+file://$repo?ref=master&dir=nixos" --output-lock-file "$next" >&2
+    node "$next" rev
+    ;;
+  keep)
+    running=${SYSTEM_LOCK_RUNNING:-$(nixos-version --json | jq -er .nixpkgsRevision)}
+    if [ "$running" != "$(node "$next" rev)" ]; then
+      echo "system-lock: the running system is not built from $(label "$next"); lock left alone"
+      exit 0
+    fi
+    if cmp -s "$next" "$base"; then
+      echo "system-lock: nixpkgs $(label "$next") is already locked"
+      exit 0
+    fi
+    if [ "$(git -C "$repo" branch --show-current)" != master ] || ! cmp -s "$repo/$lock" "$base" ||
+      ! git -C "$repo" diff --quiet HEAD -- "$lock"; then
+      echo "system-lock: $lock changed during the update, or master is not checked out; not touching it" >&2
+      exit 1
+    fi
+    cp "$next" "$repo/$lock"
+    git -C "$repo" commit --quiet -m "nixpkgs $(label "$base") -> $(label "$next")" -- "$lock"
+    echo "system-lock: nixpkgs $(label "$base") -> $(label "$next"), committed"
+    git -C "$repo" push --quiet || echo "system-lock: committed, but the push failed" >&2
+    ;;
+  *) echo "usage: system-lock next|keep" >&2; exit 2 ;;
+esac

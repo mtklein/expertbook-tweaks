@@ -1,5 +1,5 @@
 #!/bin/sh
-exec sudo nixos-rebuild "${1:-switch}" \
-  --flake "$HOME/expertbook-tweaks/nixos#$(hostname)" \
-  --override-input nixpkgs github:NixOS/nixpkgs/nixos-26.11 \
-  --no-write-lock-file
+action=${1:-switch}
+set --
+[ "$(hostname)" = ultra ] || set -- --override-input nixpkgs github:NixOS/nixpkgs/nixos-26.11
+exec sudo nixos-rebuild "$action" --flake "$HOME/expertbook-tweaks/nixos#$(hostname)" --no-write-lock-file "$@"
