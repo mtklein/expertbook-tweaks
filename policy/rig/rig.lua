@@ -1,0 +1,12 @@
+local S = os.getenv("S")
+package.path = S .. "/?.lua;" .. package.path
+require("hypr.helpers")
+hl.monitor({ output = "WAYLAND-1", mode = "1280x720@60", position = "4000x0", scale = 1 })
+hl.monitor({ output = "HEADLESS-2", mode = "1440x900@60", position = "0x0", scale = 1 })
+hl.monitor({ output = "HEADLESS-3", mode = "1440x900@60", position = "1440x0", scale = 1 })
+require("hypr.inputs")
+require("hypr.look")
+require("hypr.windows")
+require("hypr.shelf")
+o.window({ title = "^W.f$" }, { float = true })
+hl.config({ ecosystem = { no_update_news = true, no_donation_nag = true }, misc = { background_color = "rgb(4477aa)" } })
