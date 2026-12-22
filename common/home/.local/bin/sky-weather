@@ -2,6 +2,7 @@
 out=$HOME/.local/state/sky-weather
 place=$HOME/.local/state/sky-place
 sky=$(curl -fsS --max-time 15 "https://wttr.in/?format=j1") || exit 1
+printf '%s' "$sky" | jq -er '.nearest_area[0].areaName[0].value' >"$place-name.new" && mv "$place-name.new" "$place-name"
 printf '%s' "$sky" | jq -er '.nearest_area[0] | "\(.latitude | tonumber) \(.longitude | tonumber)"' >"$place.new" && mv "$place.new" "$place"
 now=$(printf '%s' "$sky" | jq -er --arg today "$(date +%F)" --argjson clock "$(date +'[%-H, %-M]')" '
     def within($low; $high): [[., $low] | max, $high] | min;

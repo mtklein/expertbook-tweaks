@@ -10,6 +10,7 @@ Panel {
   property var hours: []
   property double fetched: 0
   property string place: ""
+  property string city: ""
   readonly property int span: 24
 
   function hourLabel(stamp) {
@@ -42,6 +43,13 @@ Panel {
     }
   }
 
+  FileView {
+    path: Quickshell.env("HOME") + "/.local/state/sky-place-name"
+    watchChanges: true
+    onFileChanged: reload()
+    onLoaded: root.city = text().trim()
+  }
+
   Process {
     id: fetch
     stdout: StdioCollector {
@@ -68,6 +76,15 @@ Panel {
         root.fetched = Date.now()
       }
     }
+  }
+
+  BarText {
+    visible: root.city !== "" && root.hours.length >= 2
+    width: parent.width
+    horizontalAlignment: Text.AlignLeft
+    text: root.city
+    color: Theme.dimText
+    font.pixelSize: 11
   }
 
   Canvas {
