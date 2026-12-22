@@ -64,6 +64,7 @@ local function bring(address, flown)
     end
   end
   hl.dispatch(hl.dsp.focus({ window = target }))
+  full_again(hl.get_window(target))
   if flown then tell("brought " .. address) end
 end
 

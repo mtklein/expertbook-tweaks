@@ -191,6 +191,45 @@ end
 hl.on("monitor.removed", screens_moved)
 hl.on("monitor.added", screens_moved)
 
+local FOCUS_FOLLOWS_MOUSE = 1
+local covered = {}
+local dropped = nil
+
+local function full(window) return window.fullscreen and window.fullscreen > 0 end
+
+function full_again(window)
+  if not window or not covered[window.address] then return end
+  covered[window.address] = nil
+  if not full(window) then
+    hl.dispatch(hl.dsp.window.fullscreen({ window = "address:" .. window.address, mode = "fullscreen", action = "set" }))
+  end
+end
+
+hl.on("window.fullscreen", function(window)
+  if not window then return end
+  covered[window.address] = nil
+  if full(window) then return end
+  dropped = window.address
+  hl.timer(function() dropped = nil end, { timeout = 1, type = "oneshot" })
+end)
+
+hl.on("window.active", function(window, reason)
+  if not window then return end
+  if dropped and dropped ~= window.address then
+    covered[dropped] = true
+    dropped = nil
+  end
+  if reason ~= FOCUS_FOLLOWS_MOUSE then full_again(window) end
+end)
+
+for _, event in ipairs({ "window.move_to_workspace", "window.close" }) do
+  hl.on(event, function(window)
+    if not window then return end
+    covered[window.address] = nil
+    if dropped == window.address then dropped = nil end
+  end)
+end
+
 function cycle_window()
   local window = hl.get_active_window()
   if not window then return end
