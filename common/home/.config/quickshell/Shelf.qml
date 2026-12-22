@@ -152,8 +152,24 @@ Scope {
 
   property bool quick: false
 
+  function recall() {
+    if (mode === "") {
+      if (desktopOpen) start("undesktop", false)
+      return
+    }
+    if (mode !== "desktop" && mode !== "undesktop") return
+    axis = ""
+    if (!ready) {
+      mode = ""
+      fingers = false
+      return
+    }
+    released = true
+    settleTo(mode === "undesktop" ? 1 : 0)
+  }
+
   function start(what, byHand, fast) {
-    if (busy()) return
+    if (mode !== "" || (clients.running && what !== "undesktop")) return
     if (desktopOpen && what !== "undesktop") {
       if (!byHand) start("undesktop", false)
       return
@@ -330,7 +346,7 @@ Scope {
       if (!event) return
       var kind = String(event.name)
       if (root.closing && (kind === "workspacev2" || kind === "focusedmonv2")) root.closed()
-      if (kind === "openwindow" && root.desktopOpen) root.start("undesktop", false)
+      if (kind === "openwindow") root.recall()
       if (kind !== "custom") return
       var data = String(event.data)
       if (data.indexOf("shelf ") !== 0) return
@@ -982,13 +998,13 @@ Scope {
       MouseArea {
         id: bareArea
         anchors.fill: parent
-        onClicked: root.start("undesktop", false)
+        onClicked: root.recall()
       }
 
       FocusScope {
         anchors.fill: parent
         focus: true
-        Keys.onEscapePressed: root.start("undesktop", false)
+        Keys.onEscapePressed: root.recall()
 
         Repeater {
           model: root.desktopOpen ? root.cards.filter(function(w) { return root.screenOf(w.monitor) === bare.modelData }) : []
