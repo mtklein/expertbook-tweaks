@@ -29,8 +29,12 @@ Scope {
   property bool passing: false
   property bool pushing: false
   property bool joining: false
+  property real pushRoom: 0
+  property var before: []
+  property var settled: null
+  property string landed: ""
   property var order: []
-  readonly property real unpushed: pushing && incoming ? (1 - flight.t) * (slotHeight(incoming) + shelfGap) : 0
+  readonly property real unpushed: pushing ? (1 - flight.t) * pushRoom : 0
 
   property string mode: ""
   property real p: 0
@@ -225,6 +229,14 @@ Scope {
       else if (released) settle()
       return
     }
+    if (what === "swap") {
+      if (prepareSwap()) mode = "swap"
+      else mode = "unoverview"
+      ready = true
+      apply()
+      settleTo(1)
+      return
+    }
     if (what === "minimize") ok = prepareFlight()
     else if (what === "tuck") ok = prepareTuck()
     else if (what === "restore") {
@@ -257,9 +269,13 @@ Scope {
       tuckT = flight.t
       if (joining) shelfT = flight.t
     } else if (mode === "restore") shelfT = p
-    else if (mode === "depart") {
+    else if (mode === "swap") {
       flight.t = p
-      shelfT = 1 - p
+      overview.t = 1 - p
+      if (joining) shelfT = p
+    } else if (mode === "depart") {
+      flight.t = p
+      shelfT = settled ? 1 : 1 - p
       if (overviewOpen) overview.t = 1 - p
     } else if (mode === "shelf") shelfT = p
     else if (mode === "unshelf") shelfT = 1 - p
@@ -350,12 +366,29 @@ Scope {
       joining = false
     } else if (was === "restore") {
       if (done) {
-        hypr("shelf_bring('" + outgoing + "', true)")
         mode = "depart"
         ready = false
+        if (covering(outgoing)) hypr("shelf_ask('" + outgoing + "')")
+        else proceed()
         fingers = hand
         p = hand ? Math.max(0, Math.min(1, sign * total / reach)) : 0
       } else shelfOpen = false
+    } else if (was === "swap") {
+      shelfAlong = false
+      finishOverview()
+      swapDone()
+    } else if (was === "depart" && settled) {
+      if (done) {
+        hypr("shelf_landed('" + outgoing + "')")
+        shelfAlong = false
+        if (overviewOpen) closed()
+        landed = outgoing
+        swapDone()
+      } else {
+        mode = "undo"
+        glass = 0
+        hypr("shelf_undo('" + outgoing + "', {" + lift.others.map(function(o) { return "'" + o.address + "'" }).join(",") + "})")
+      }
     } else if (was === "depart") {
       flight.visible = false
       if (done) {
@@ -403,7 +436,11 @@ Scope {
       else if (what === "send") root.send(words[1])
       else if (what === "return") root.giveBack(words[1])
       else if (what === "brought" && root.mode === "depart" && !root.ready) root.load("depart")
+      else if (what === "asked" && (root.mode === "swap" || root.mode === "depart") && !root.ready) root.raise(words[1] ? words[1].split(",") : [])
+      else if (what === "picked" && root.mode === "swap" && !root.ready) root.load("swap")
+      else if (what === "undone" && root.mode === "undo") root.undone()
       else if (what === "lost" && root.mode === "depart" && !root.ready) {
+        lift.drop()
         root.mode = ""
         root.shelfOpen = false
       }
@@ -416,7 +453,7 @@ Scope {
   property string returning: ""
 
   property point pointer: Qt.point(-1, -1)
-  readonly property string selected: shelfOpen && mode === "" && !incoming ? hovered || nearest(pointer.x, pointer.y) : ""
+  readonly property string selected: shelfOpen && mode === "" && !incoming && landed === "" ? hovered || nearest(pointer.x, pointer.y) : ""
 
   function nearest(x, y) {
     if (!here || !(x >= 0)) return ""
@@ -521,6 +558,23 @@ Scope {
   readonly property int shelfMargin: 22
   readonly property int shelfGap: 12
 
+  function heightOf(list) {
+    var sum = 0
+    for (var i = 0; i < list.length; i++) sum += slotHeight(list[i]) + (i > 0 ? shelfGap : 0)
+    return sum
+  }
+
+  function topOf(address) {
+    var y = 0
+    for (var i = 0; i < shelfItems.length; i++) {
+      if (shelfItems[i].address === address) break
+      y += slotHeight(shelfItems[i]) + shelfGap
+    }
+    return y
+  }
+
+  readonly property real stackHeight: shelfItems.length === 0 ? 135 : heightOf(shelfItems)
+
   function slotHeight(w) { return Math.min(180, (shelfWidth - 24) * w.h / w.w + 24) }
 
   function grabbedWindow() {
@@ -576,6 +630,7 @@ Scope {
     flight.t = 0
     flight.win = w
     flight.screen = where
+    pushRoom = box + shelfGap
     linger.stop()
     incoming = { address: w.address, title: w.title, shelved: true, w: w.w, h: w.h }
   }
@@ -603,6 +658,7 @@ Scope {
     here = screen()
     if (!here) return false
     frozen = list
+    before = windows
     outgoing = w.address
     passing = !shelfOpen
     if (passing) shelfT = 0
@@ -622,8 +678,125 @@ Scope {
     flight.t = 0
     flight.screen = here
     flight.win = w
+    var list = arrivals()
+    if (list.length > 0) {
+      settled = frozen
+      frozen = frozen.concat(list)
+      pushing = true
+      carry(list, frozen)
+    }
     flight.visible = true
     return true
+  }
+
+  function arrivals() {
+    return windows.filter(function(w) {
+      return w.shelved && before.some(function(b) { return b.address === w.address && !b.shelved })
+    })
+  }
+
+  function carry(list, stack) {
+    pushRoom = 0
+    var goals = {}
+    for (var i = 0; i < list.length; i++) {
+      pushRoom += slotHeight(list[i]) + shelfGap
+      goals[list[i].address] = slotOf(stack, list[i], here)
+    }
+    lift.goals = goals
+  }
+
+  function covering(address) {
+    var w = windowOf(address)
+    var on = w.shelved ? currentWorkspace() : w.workspace
+    return !w.full && windows.some(function(c) { return c.full && !c.shelved && c.workspace === on && c.address !== address })
+  }
+
+  function raise(list) {
+    if (list.length === 0) return proceed()
+    var others = []
+    for (var i = 0; i < before.length; i++) {
+      var w = before[i]
+      if (list.indexOf(w.address) < 0) continue
+      others.push({ address: w.address, from: overviewOpen && cells[w.address] ? gridOf(cells[w.address], w) : Qt.rect(w.x - here.x, w.y - here.y, w.w, w.h) })
+    }
+    held = others
+    if (overviewOpen || !shelfOpen) hold()
+    else shade(0)
+  }
+
+  property var held: []
+  property real glass: 1
+
+  function shade(to) {
+    shading.stop()
+    shading.from = glass
+    shading.to = to
+    shading.start()
+  }
+
+  NumberAnimation {
+    id: shading
+    target: root
+    property: "glass"
+    duration: 100
+    onFinished: if (root.glass === 0) root.hold()
+  }
+
+  function hold() {
+    flight.t = 0
+    lift.goals = ({})
+    lift.others = held
+    lifted.restart()
+  }
+
+  Timer {
+    id: lifted
+    interval: 50
+    onTriggered: {
+      root.glass = 1
+      root.proceed()
+    }
+  }
+
+  function proceed() {
+    if (ready) return
+    if (mode === "swap") hypr("shelf_pick('" + chosen.address + "')")
+    else if (mode === "depart") hypr("shelf_bring('" + outgoing + "', true)")
+  }
+
+  function prepareSwap() {
+    var list = arrivals()
+    if (list.length === 0) return false
+    linger.stop()
+    passing = false
+    joining = !shelfAlong
+    pushing = shelfAlong
+    if (joining) shelfT = 0
+    shelfOpen = true
+    carry(list, shelfItems)
+    return true
+  }
+
+  function swapDone() {
+    flight.visible = false
+    lift.drop()
+    pushing = false
+    joining = false
+    settled = null
+    passing = true
+    linger.restart()
+  }
+
+  function undone() {
+    flight.visible = false
+    lift.drop()
+    shade(1)
+    pushing = false
+    frozen = settled
+    settled = null
+    returning = outgoing
+    mode = ""
+    refresh.restart()
   }
 
   function prepareShelf() {
@@ -646,7 +819,11 @@ Scope {
     hypr("shelf_watch(" + shelfOpen + ")")
     if (shelfOpen) return
     order = []
+    glass = 1
     pushing = false
+    settled = null
+    lift.drop()
+    landed = ""
     pointer = Qt.point(-1, -1)
     passing = false
     incoming = null
@@ -663,6 +840,46 @@ Scope {
       return
     }
     giveBack(w.address)
+  }
+
+  PanelWindow {
+    id: lift
+    property var others: []
+    property var goals: ({})
+    visible: others.length > 0 && root.here !== null
+    screen: root.here
+    color: "transparent"
+    anchors {
+      top: true
+      bottom: true
+      left: true
+      right: true
+    }
+    exclusionMode: ExclusionMode.Ignore
+    WlrLayershell.layer: WlrLayer.Top
+    WlrLayershell.namespace: "shell-lift"
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    mask: Region {}
+
+    function drop() {
+      others = []
+      goals = ({})
+    }
+
+    Repeater {
+      model: lift.others
+      WindowView {
+        required property var modelData
+        readonly property rect from: modelData.from
+        readonly property rect to: lift.goals[modelData.address] || from
+        x: from.x + (to.x - from.x) * flight.t
+        y: from.y + (to.y - from.y) * flight.t
+        width: from.width + (to.width - from.width) * flight.t
+        height: from.height + (to.height - from.height) * flight.t
+        address: modelData.address
+        level: 0.9
+      }
+    }
   }
 
   PanelWindow {
@@ -685,6 +902,7 @@ Scope {
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     mask: Region {}
     onVisibleChanged: if (!visible) win = null
+
 
     WindowView {
       x: flight.from.x + (flight.to.x - flight.from.x) * flight.t
@@ -753,7 +971,7 @@ Scope {
       anchors.centerIn: parent
       width: thumb.win.w * thumb.fit
       height: thumb.win.h * thumb.fit
-      address: thumb.win.address
+      address: root.landed === thumb.win.address || lift.others.some(function(o) { return o.address === thumb.win.address }) ? "" : thumb.win.address
       level: 1
     }
 
@@ -779,6 +997,7 @@ Scope {
 
   PanelWindow {
     id: side
+    readonly property real stackY: ((root.here ? root.here.height : 0) - root.stackHeight + root.unpushed) / 2
     visible: root.shelfOpen && root.here !== null
     screen: root.here
     color: "transparent"
@@ -808,18 +1027,18 @@ Scope {
         x: column.x - 12
         y: column.y - 12
         width: column.width + 24
-        height: column.height - root.unpushed + 24
+        height: root.stackHeight - root.unpushed + 24
         radius: Theme.radius
+        opacity: root.glass
         color: Qt.rgba(0, 0, 0, 0.55)
       }
 
-      Column {
+      Item {
         id: column
-        anchors.verticalCenter: parent.verticalCenter
-        anchors.verticalCenterOffset: root.unpushed / 2
-        anchors.right: parent.right
-        anchors.rightMargin: 22
-        spacing: 12
+        x: parent.width - root.shelfMargin - root.shelfWidth
+        y: side.stackY
+        width: root.shelfWidth
+        height: root.stackHeight
         Repeater {
           model: ScriptModel {
             objectProp: "address"
@@ -827,15 +1046,11 @@ Scope {
           }
           Thumb {
             required property var modelData
+            y: root.topOf(modelData.address)
             win: modelData
-            boxWidth: 216
+            boxWidth: root.shelfWidth
             boxHeight: root.slotHeight(modelData)
           }
-        }
-        Item {
-          visible: root.shelfItems.length === 0
-          width: 216
-          height: 135
         }
       }
     }
@@ -1142,6 +1357,17 @@ Scope {
     if (!overviewOpen || busy()) return
     chosen = win
     destination = win && !win.shelved ? win.workspace : currentWorkspace()
+    if (win && covering(win.address)) {
+      before = windows
+      quick = false
+      ready = false
+      fingers = false
+      released = false
+      p = 0
+      mode = "swap"
+      hypr("shelf_ask('" + win.address + "')")
+      return
+    }
     start("unoverview", false)
   }
 
@@ -1191,7 +1417,7 @@ Scope {
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.namespace: "shell-overview"
-    WlrLayershell.keyboardFocus: root.mode === "restore" || root.outgoing !== "" ? WlrKeyboardFocus.None : WlrKeyboardFocus.Exclusive
+    WlrLayershell.keyboardFocus: root.chosen !== null || root.mode === "restore" || root.outgoing !== "" ? WlrKeyboardFocus.None : WlrKeyboardFocus.Exclusive
 
     readonly property real margin: 60
 

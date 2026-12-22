@@ -197,6 +197,8 @@ local dropped = nil
 
 local function full(window) return window.fullscreen and window.fullscreen > 0 end
 
+function keeps_full(window) return full(window) or covered[window.address] == true end
+
 function full_again(window)
   if not window or not covered[window.address] then return end
   covered[window.address] = nil
@@ -222,7 +224,7 @@ hl.on("window.active", function(window, reason)
   if reason ~= FOCUS_FOLLOWS_MOUSE then full_again(window) end
 end)
 
-for _, event in ipairs({ "window.move_to_workspace", "window.close" }) do
+for _, event in ipairs({ "window.open", "window.move_to_workspace", "window.close" }) do
   hl.on(event, function(window)
     if not window then return end
     covered[window.address] = nil

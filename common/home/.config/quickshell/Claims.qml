@@ -14,7 +14,7 @@ Singleton {
 
   function remove(view) {
     views = views.filter(function(v) { return v !== view })
-    flush()
+    Qt.callLater(flush)
   }
 
   function entries() {
