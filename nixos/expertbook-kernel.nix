@@ -1,4 +1,4 @@
-{ lib, kernel, kernelModuleMakeFlags, stdenv, flex, bison, bc, python3, elfutils, zlib, openssl, pahole, repo, asus }:
+{ lib, kernel, kernelModuleMakeFlags, stdenv, flex, bison, bc, python3, elfutils, zlib, openssl, pahole }:
 
 let
   install = "INSTALL_MOD_PATH=$out INSTALL_MOD_DIR=updates DEPMOD=true";
@@ -54,15 +54,5 @@ in
       make $makeFlags -C ${kernel.dev}/lib/modules/${kernel.modDirVersion}/build M=$PWD/module modules
     '';
     installPhase = "make $makeFlags -C ${kernel.dev}/lib/modules/${kernel.modDirVersion}/build M=$PWD/module modules_install ${install}";
-  };
-
-  mute-led = stdenv.mkDerivation {
-    pname = "b9406-mute-led";
-    version = "0.3";
-    src = asus + "/mute-led-fix/dkms/b9406-mute-led-0.3";
-    nativeBuildInputs = kernel.moduleBuildDependencies;
-    makeFlags = kernelModuleMakeFlags;
-    buildPhase = "make $makeFlags -C ${kernel.dev}/lib/modules/${kernel.modDirVersion}/build M=$PWD modules";
-    installPhase = "make $makeFlags -C ${kernel.dev}/lib/modules/${kernel.modDirVersion}/build M=$PWD modules_install ${install}";
   };
 }

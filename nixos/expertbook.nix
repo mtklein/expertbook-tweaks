@@ -7,7 +7,7 @@ let
     fsType = "btrfs";
     options = [ "subvol=${name}" "compress=zstd:3" "ssd" "space_cache=v2" ];
   };
-  kernelExtras = config.boot.kernelPackages.callPackage ./expertbook-kernel.nix { inherit repo asus; };
+  kernelExtras = config.boot.kernelPackages.callPackage ./expertbook-kernel.nix { };
 in
 {
   networking.hostName = "ultra";
@@ -28,8 +28,8 @@ in
 
   boot.initrd.availableKernelModules = [ "nvme" "xhci_pci" "thunderbolt" "usbhid" "usb_storage" "sd_mod" ];
   boot.initrd.kernelModules = [ "xe" ];
-  boot.kernelModules = [ "kvm-intel" "b9406_mute_led" ];
-  boot.extraModulePackages = [ kernelExtras.xe-patched kernelExtras.soundwire-patched kernelExtras.asus-wmi kernelExtras.mute-led ];
+  boot.kernelModules = [ "kvm-intel" ];
+  boot.extraModulePackages = [ kernelExtras.xe-patched kernelExtras.soundwire-patched kernelExtras.asus-wmi ];
   boot.kernelParams = [
     "fred=on"
     "rtc_cmos.use_acpi_alarm=1"
