@@ -3,6 +3,9 @@ alarm=/sys/class/rtc/rtc0/wakealarm
 armed=/run/update-wake
 override=/run/update-wake-at
 user=mtklein
+system_done=/var/lib/update-wake/nixos-upgrade
+flatpak_done=/home/$user/.local/state/flatpak-updated
+low_battery=20
 
 on_mains() {
   for supply in /sys/class/power_supply/*; do
@@ -10,6 +13,32 @@ on_mains() {
     [ "$(cat "$supply/online" 2>/dev/null)" = 1 ] && return 0
   done
   return 1
+}
+
+last_check_time() {
+  at=$(date -d 04:39 +%s)
+  [ "$at" -le "$(date +%s)" ] || at=$(date -d 'yesterday 04:39' +%s)
+  echo "$at"
+}
+
+done_today() {
+  [ "$(stat -c %Y "$1" 2>/dev/null || echo 0)" -ge "$(last_check_time)" ]
+}
+
+next_check() {
+  if ! { done_today "$system_done" && done_today "$flatpak_done"; }; then
+    for t in 04:39 10:39 16:39 22:39; do
+      at=$(date -d "$t" +%s)
+      [ "$at" -le "$(($(date +%s) + 60))" ] || { echo "$at"; return; }
+    done
+  fi
+  at=$(date -d 04:39 +%s)
+  [ "$at" -gt "$(($(date +%s) + 60))" ] || at=$(date -d 'tomorrow 04:39' +%s)
+  echo "$at"
+}
+
+battery_low() {
+  [ "$(cat /sys/class/power_supply/BAT0/capacity)" -lt "$low_battery" ]
 }
 
 held_awake() {
@@ -59,12 +88,12 @@ arm)
     at=$(date -d "$(cat "$override")" +%s)
     rm -f "$override"
   else
-    on_mains || exit 0
-    at=$(date -d 04:39 +%s)
-    [ "$at" -gt "$(($(date +%s) + 60))" ] || at=$(date -d 'tomorrow 04:39' +%s)
+    on_mains || ! battery_low || exit 0
+    at=$(next_check)
   fi
   now=$(date +%s)
-  echo "$((now + (at - now) * 1000 / 1008))" >"$alarm" && echo "$at" >"$armed"
+  echo "$((now + (at - now) * 1000 / 1008))" >"$alarm" && echo "$at" >"$armed" &&
+    echo "update-wake: next check $(date -d "@$at" '+%F %R')" >&2
   ;;
 woke)
   now=$(date +%s)
@@ -104,8 +133,13 @@ run)
   done
   wait=$(($2 + 70 - $(date +%s)))
   [ "$wait" -le 0 ] || sleep "$wait"
-  settle nixos-upgrade.service systemctl
-  settle flatpak-update.service systemctl --user -M "$user@"
+  done_today "$system_done" || settle nixos-upgrade.service systemctl
+  done_today "$flatpak_done" || settle flatpak-update.service systemctl --user -M "$user@"
   rest "updates finished"
+  ;;
+retry)
+  on_mains || ! /etc/expertbook/libexec/lid-closed || exit 0
+  done_today "$system_done" || systemctl start --no-block nixos-upgrade.service
+  done_today "$flatpak_done" || systemctl --user -M "$user@" start --no-block flatpak-update.service
   ;;
 esac

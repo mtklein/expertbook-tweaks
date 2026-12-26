@@ -26,6 +26,24 @@ in
       exit $status
     '';
 
+  systemd.services.nixos-upgrade.serviceConfig = {
+    StateDirectory = "update-wake";
+    ExecStartPost = "${pkgs.coreutils}/bin/touch /var/lib/update-wake/nixos-upgrade";
+  };
+  systemd.user.services.flatpak-update.serviceConfig.ExecStartPost = "${pkgs.coreutils}/bin/touch %S/flatpak-updated";
+  systemd.services.update-retry = {
+    description = "Run today's updates again if they have not succeeded";
+    serviceConfig = {
+      Type = "oneshot";
+      Environment = "PATH=/run/current-system/sw/bin";
+      ExecStart = "/etc/expertbook/libexec/update-wake retry";
+    };
+  };
+  systemd.timers.update-retry = {
+    wantedBy = [ "timers.target" ];
+    timerConfig.OnCalendar = "*-*-* 10,16,22:40";
+  };
+
   boot.initrd.availableKernelModules = [ "nvme" "xhci_pci" "thunderbolt" "usbhid" "usb_storage" "sd_mod" ];
   boot.initrd.kernelModules = [ "xe" ];
   boot.kernelModules = [ "kvm-intel" ];
