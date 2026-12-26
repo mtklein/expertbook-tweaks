@@ -21,9 +21,14 @@ MONITOR = "eDP-1"
 
 TICK = 1.0
 TICK_MOVING = 0.05
+TICK_WAKING = 0.02
 SETTLE = 4.0
 COLOR_EVERY = 3
 SAMPLE = 1.0
+WAKE_SETTLE = 1.5
+WAKE_WINDOW = 4.0
+WAKE_LOOK = 1.0
+FIRST_TAU = 0.3
 SCREEN_RECHECK = 60.0
 
 STATUS = Path(os.environ["XDG_RUNTIME_DIR"]) / "ambient-display-status.json"
@@ -83,6 +88,10 @@ DEFAULT_COLORTEMP_RAW = 4500000
 
 def L(lux):
     return math.log10(lux + 1.0)
+
+
+def memory(tau, age):
+    return min(tau, max(FIRST_TAU, age / 2))
 
 
 def mired(k):
@@ -177,25 +186,42 @@ class Sensor(threading.Thread):
         self.offset = sensor_attr(path, "in_illuminance_offset", 0.0)
         self.lock = threading.Lock()
         self.samples = []
+        self.waking = threading.Event()
+        self.waking_until = 0.0
+
+    def woke(self):
+        with self.lock:
+            self.samples = []
+            self.waking_until = time.monotonic() + WAKE_WINDOW
+        self.waking.set()
+
+    def read(self, path):
+        slept = suspended_seconds()
+        try:
+            value = float(path.read_text())
+        except (OSError, ValueError):
+            return None
+        return value if suspended_seconds() - slept < 1 else None
+
+    def add(self, lux, raw):
+        with self.lock:
+            self.samples.append((time.monotonic(), lux, raw))
 
     def run(self):
         n = 0
         while True:
-            raw = None
-            if n % COLOR_EVERY == 0:
-                try:
-                    raw = int(self.color_path.read_text())
-                except (OSError, ValueError):
-                    pass
+            self.waking.clear()
+            value = self.read(self.lux_path)
+            if value is not None:
+                self.add(max(0.0, (value + self.offset) * self.scale), None)
+            waking = time.monotonic() < self.waking_until
+            if waking or n % COLOR_EVERY == 0:
+                raw = self.read(self.color_path)
+                if raw is not None:
+                    self.add(None, int(raw))
             n += 1
-            try:
-                lux = max(0.0, (float(self.lux_path.read_text()) + self.offset) * self.scale)
-            except (OSError, ValueError):
-                time.sleep(1)
-                continue
-            with self.lock:
-                self.samples.append((time.monotonic(), lux, raw))
-            time.sleep(SAMPLE)
+            if not waking:
+                self.waking.wait(SAMPLE)
 
     def take(self):
         with self.lock:
@@ -275,8 +301,12 @@ def hypr_eval(lua):
 class Follower:
 
     def __init__(self, settle):
-        self.w = 5.83 / settle
+        self.settle = settle
+        self.quick(False)
         self.y, self.v = None, 0.0
+
+    def quick(self, on):
+        self.w = 5.83 / (WAKE_SETTLE if on else self.settle)
 
     def reset(self, y):
         self.y, self.v = y, 0.0
@@ -434,6 +464,9 @@ class Brightness:
         self.events = store.d.setdefault("brightness_events", [])
         self.smooth = None
         self.last_t = None
+        self.born = None
+        self.quick_until = 0.0
+        self.readings = []
         self.white = None
         self.gamma = 1.0
         self.last_set = None
@@ -446,8 +479,8 @@ class Brightness:
         self.screen_on = False
         self.owner = "auto"
         self.hold_x = None
-        self.hold_since = 0.0
         self.open = None
+        self.open_since = 0.0
         self.offset = 0.0
         self.offset_x = None
         self.offset_t = 0.0
@@ -525,7 +558,7 @@ class Brightness:
         if not self.open:
             return
         e, self.open = self.open, None
-        e["d"] = round(min(time.time() - e["t"], DWELL_CAP), 1)
+        e["d"] = round(min(time.monotonic() - self.open_since, DWELL_CAP), 1)
         if e["d"] < MIN_DWELL:
             return
         self.add_event(e)
@@ -536,9 +569,8 @@ class Brightness:
     def resume_user_hold(self):
         try:
             _, kind, when = LEVEL.read_text().split()[:3]
-            held = time.time() - float(when)
-            if kind == "user" and held < HOLD_MAX:
-                self.owner, self.hold_since, self.hold_wall = "user", time.monotonic() - held, float(when)
+            if kind == "user" and time.time() - float(when) < HOLD_MAX:
+                self.owner, self.hold_wall = "user", float(when)
         except (OSError, ValueError):
             pass
 
@@ -561,16 +593,22 @@ class Brightness:
         self.set_level(pct)
         return f"ok {pct}"
 
+    def slept(self):
+        self.woke = True
+        self.smooth = self.calm = self.last_t = self.born = self.stable_since = None
+
     def feed(self, t, lux):
         x = L(lux)
         if self.smooth is None:
-            self.smooth = x
+            self.smooth = self.calm = x
+            self.born = t
+            self.readings = []
         else:
-            tau = TAU_UP if x > self.smooth else TAU_DOWN
+            tau = memory(TAU_UP if x > self.smooth else TAU_DOWN, t - self.born)
             self.smooth += (x - self.smooth) * (1 - math.exp(-(t - self.last_t) / tau))
-            self.calm += (x - self.calm) * (1 - math.exp(-(t - self.last_t) / TAU_CALM))
-        if self.calm is None:
-            self.calm = x
+            self.calm += (x - self.calm) * (1 - math.exp(-(t - self.last_t) / memory(TAU_CALM, t - self.born)))
+        if t - self.born < WAKE_WINDOW:
+            self.readings.append(lux)
         self.last_t = t
 
     def edp_state(self):
@@ -595,9 +633,10 @@ class Brightness:
 
     def user_changed(self, pct, now):
         self.close_open()
-        self.owner, self.hold_x, self.hold_since, self.hold_wall = "user", self.smooth, now, time.time()
+        self.owner, self.hold_x, self.hold_wall = "user", self.smooth, time.time()
         self.last_set, self.fading, self.stable_since, self.offset = pct, False, None, 0.0
         if pct >= MIN_PCT and self.white and self.smooth is not None:
+            self.open_since = now
             self.open = {"t": time.time(), "x": round(self.smooth, 3), "h": round(hour_now(), 2),
                          "nits": round(self.nits_at(pct), 1), "k": "user", "d": 0}
 
@@ -605,7 +644,7 @@ class Brightness:
         self.close_open()
         if self.last_set is not None and self.white and self.hold_x is not None:
             self.offset = self.nits_at(self.last_set) - self.model(self.hold_x)
-            self.offset_x, self.offset_t = self.hold_x, now
+            self.offset_x, self.offset_t = self.hold_x, min(time.time(), self.hold_wall + HOLD_MAX)
         self.owner, self.stable_since = "auto", None
         self.save_level()
         log(f"brightness: {why}; automatic again (carrying {self.offset:+.0f} nits)")
@@ -615,7 +654,7 @@ class Brightness:
         nits = self.model(x)
         if self.offset and self.offset_x is not None:
             fade = math.exp(-abs(x - self.offset_x) / OFFSET_REACH) \
-                * 0.5 ** ((now - self.offset_t) / OFFSET_HALF_LIFE)
+                * 0.5 ** ((time.time() - self.offset_t) / OFFSET_HALF_LIFE)
             nits += self.offset * fade
         return min(MAX_PCT, max(MIN_PCT, self.pct_for(nits)))
 
@@ -652,8 +691,6 @@ class Brightness:
     def tick(self, now):
         dt = 0.0 if self.last_tick is None else now - self.last_tick
         self.last_tick = now
-        if self.smooth is None:
-            return
 
         if screen_changed.is_set() or now - self.last_check >= SCREEN_RECHECK:
             screen_changed.clear()
@@ -690,14 +727,26 @@ class Brightness:
                 log(f"brightness: woke at {was:.0f}%; raised to {WAKE_FLOOR_PCT}%, automatic again")
             self.woke = False
 
+        if self.smooth is None:
+            return
+        if self.asleep:
+            self.quick_until = now + WAKE_WINDOW
+        quick = now < self.quick_until
+        self.follow.quick(quick)
+        if self.quick_until and not quick:
+            self.quick_until = 0.0
+            if self.readings:
+                log("brightness: light after waking " + " ".join(f"{v:.0f}" for v in self.readings) + " lux")
+                self.readings = []
+
         if self.owner == "user":
             self.asleep = False
             if self.hold_x is None:
                 self.hold_x = self.smooth
             if self.last_set is not None and self.last_set >= MIN_PCT and self.hold_x is not None:
-                if abs(self.smooth - self.hold_x) >= HOLD_DECADES:
+                if now - self.born >= WAKE_LOOK and abs(self.smooth - self.hold_x) >= HOLD_DECADES:
                     self.release(now, f"room light changed ({10 ** self.smooth - 1:.0f} lux)")
-                elif now - self.hold_since > HOLD_MAX:
+                elif time.time() - self.hold_wall > HOLD_MAX:
                     self.release(now, "held for 3 h")
             if self.owner == "user":
                 if now - self.last_status > 2:
@@ -707,28 +756,23 @@ class Brightness:
 
         if self.last_set is None or not self.white:
             return
+        if quick:
+            self.calm = self.smooth
         target = self.target_pct(now)
         if now - self.last_status > 2:
             self.last_status = now
             self.write_status(now, round(target, 1))
 
-        if self.asleep:
-            self.asleep = False
-            self.calm = self.smooth
-            target = self.target_pct(now)
-            if abs(target - self.last_set) > 0.05:
-                log(f"brightness: screen woke; {self.last_set:.0f}% -> {target:.0f}% at once")
-                self.set_level(target)
-            self.fading, self.stable_since = False, None
-            return
-
         ln = lambda pct: math.log(max(self.nits_at(pct), 0.05))
         goal = ln(target)
-        if not self.fading and abs(goal - ln(self.last_set)) >= START:
-            self.fading, self.stable_since = True, None
+        waking, self.asleep = self.asleep, False
+        if not self.fading and abs(goal - ln(self.last_set)) >= (SEND_LN if quick else START):
             self.follow.reset(ln(self.last_set))
             self.sent_y = self.follow.y
-            log(f"brightness: moving {self.last_set:.0f}% -> {target:.0f}% ({10 ** self.calm - 1:.0f} lux)")
+            if waking or not quick:
+                log(f"brightness: {'screen woke; ' if waking else ''}moving {self.last_set:.0f}% -> {target:.0f}%"
+                    f" ({10 ** self.calm - 1:.0f} lux)")
+            self.fading, self.stable_since = True, None
         if self.fading:
             y = self.follow.step(goal, dt)
             done = self.follow.arrived(goal, SEND_LN)
@@ -767,6 +811,9 @@ class WhitePoint:
         self.loglux = None
         self.last_t = None
         self.last_color_t = None
+        self.born = None
+        self.color_born = None
+        self.quick_until = 0.0
         self.dark = None
         self.default_since = None
         self.real_since = None
@@ -786,7 +833,7 @@ class WhitePoint:
         self.last_step = 0.0
         saved = store.d.get("white_hold")
         if saved and time.time() - saved["t"] < HOLD_MAX:
-            self.hold = {"value": mired(saved["k"]), "since": time.monotonic() - (time.time() - saved["t"]),
+            self.hold = {"value": mired(saved["k"]), "since": time.monotonic() - (time.time() - saved["t"]), "wall": saved["t"],
                          "x": saved.get("x"), "event": None}
             if "m" in saved:
                 self.hold["event"] = {"t": saved["t"], "x": saved["x"], "n": saved["n"], "m": saved["m"], "k": "manual"}
@@ -833,7 +880,7 @@ class WhitePoint:
         if arg != "":
             if self.hold:
                 self.release(now, "changed again")
-            self.hold = {"value": mired(k), "since": now, "x": self.loglux, "event": None}
+            self.hold = {"value": mired(k), "since": now, "wall": time.time(), "x": self.loglux, "event": None}
             self.store.d["white_hold"] = {"k": k, "t": round(time.time(), 1),
                                           "x": None if self.loglux is None else round(self.loglux, 3)}
             self.current, self.gliding = mired(k), False
@@ -842,11 +889,20 @@ class WhitePoint:
         apart = ",".join(self.store.d.get("screen_white", {}))
         return f"ok {k} {meter:.0f} {apart}"
 
+    def slept(self):
+        self.ambient = self.loglux = self.last_t = self.last_color_t = self.born = self.color_born = None
+        self.default_since = self.real_since = self.dark = self.stable_since = None
+        self.asleep = True
+
     def feed(self, t, lux, raw):
-        x = L(lux)
-        a = None if self.last_t is None else 1 - math.exp(-(t - self.last_t) / TAU_LUX)
-        self.loglux = x if a is None else self.loglux + (x - self.loglux) * a
-        if raw is not None:
+        if lux is not None:
+            x = L(lux)
+            if self.loglux is None:
+                self.loglux, self.born = x, t
+            else:
+                self.loglux += (x - self.loglux) * (1 - math.exp(-(t - self.last_t) / memory(TAU_LUX, t - self.born)))
+            self.last_t = t
+        if raw is not None and self.loglux is not None:
             if raw == DEFAULT_COLORTEMP_RAW:
                 self.default_since = self.default_since or t
                 self.real_since = None
@@ -855,12 +911,12 @@ class WhitePoint:
                 self.default_since = None
                 amb = mired(max(raw, 1000000) / 1000.0)
                 if self.ambient is None or self.last_color_t is None:
-                    self.ambient = amb
+                    self.ambient, self.color_born = amb, t
                 else:
-                    self.ambient += (amb - self.ambient) * (1 - math.exp(-(t - self.last_color_t) / TAU))
+                    tau = memory(TAU, t - self.color_born)
+                    self.ambient += (amb - self.ambient) * (1 - math.exp(-(t - self.last_color_t) / tau))
                 self.fade_hi = self.loglux
-            self.last_color_t = t
-        self.last_t = t
+                self.last_color_t = t
 
     def model(self):
         if self.dark:
@@ -943,10 +999,12 @@ class WhitePoint:
             self.sent_mired = None
         if not screen_on:
             self.asleep = True
+        quick = now < self.quick_until
+        self.follow.quick(quick)
         was_dark = self.dark
-        if self.default_since is not None and (self.dark is None or now - self.default_since >= DARK_AFTER):
+        if self.default_since is not None and (self.dark is None or quick or now - self.default_since >= DARK_AFTER):
             self.dark = True
-        elif self.real_since is not None and (self.dark is None or now - self.real_since >= LIT_AFTER):
+        elif self.real_since is not None and (self.dark is None or quick or now - self.real_since >= LIT_AFTER):
             self.dark = False
         if was_dark is not None and self.dark != was_dark:
             log(f"white: room is now {'dark' if self.dark else 'lit'}")
@@ -984,9 +1042,9 @@ class WhitePoint:
             why = None
             if was_dark is not None and self.dark != was_dark:
                 why = "room turned " + ("dark" if self.dark else "lit")
-            elif h["x"] is not None and self.loglux is not None and abs(self.loglux - h["x"]) >= HOLD_DECADES:
+            elif h["x"] is not None and self.loglux is not None and now - self.born >= WAKE_LOOK and abs(self.loglux - h["x"]) >= HOLD_DECADES:
                 why = "room light changed"
-            elif now - h["since"] >= HOLD_MAX:
+            elif time.time() - h["wall"] >= HOLD_MAX:
                 why = "held long enough"
             if why:
                 self.release(now, why)
@@ -1011,20 +1069,24 @@ class WhitePoint:
 
         jump = False
         if target is not None:
-            if self.current is None or (self.asleep and screen_on):
+            waking = self.asleep and screen_on
+            if waking:
+                self.asleep, self.quick_until, quick = False, now + WAKE_WINDOW, True
+                self.follow.quick(True)
+            if self.current is None:
                 self.current, jump, self.gliding = target, True, False
-            elif not self.gliding and abs(target - self.current) >= HOLD_MIRED:
+            elif not self.gliding and abs(target - self.current) >= (SEND_MIRED if quick else HOLD_MIRED):
                 self.gliding = True
                 self.follow.reset(self.current)
-                lux = f", {10 ** self.loglux - 1:.0f} lux" if self.loglux is not None else ""
-                why = ("dark" if self.dark else "lit") + lux
-                log(f"white: moving {round(1e6 / self.current)}K -> {round(1e6 / target)}K ({why})")
+                if waking or not quick:
+                    lux = f", {10 ** self.loglux - 1:.0f} lux" if self.loglux is not None else ""
+                    why = ("dark" if self.dark else "lit") + lux
+                    log(f"white: {'screen woke; ' if waking else ''}moving {round(1e6 / self.current)}K -> "
+                        f"{round(1e6 / target)}K ({why})")
             if self.gliding:
                 self.current = self.follow.step(target, dt)
                 if self.follow.arrived(target, SEND_MIRED):
                     self.current, self.gliding = target, False
-        if screen_on:
-            self.asleep = False
         if self.current is None:
             return
 
@@ -1090,14 +1152,21 @@ def main():
         now = time.monotonic()
         dt, prev = now - prev, now
         if suspended_seconds() - slept > 5:
-            slept, brightness.woke = suspended_seconds(), True
+            slept = suspended_seconds()
+            sensor.woke()
+            brightness.slept()
+            white.slept()
             screen_changed.set()
         for t, lux, raw in sensor.take():
-            brightness.feed(t, lux)
+            if lux is not None:
+                brightness.feed(t, lux)
             white.feed(t, lux, raw)
         brightness.tick(now)
         white.tick(now, dt, brightness.screen_on)
-        if select.select([listener], [], [], TICK_MOVING if brightness.fading or white.gliding else TICK)[0]:
+        waking = now < max(brightness.quick_until, white.quick_until, sensor.waking_until)
+        moving = brightness.fading or white.gliding
+        tick = TICK if not (moving or waking) else TICK_WAKING if waking and moving else TICK_MOVING
+        if select.select([listener], [], [], tick)[0]:
             serve(listener, brightness, white, time.monotonic())
 
 
