@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+import glob
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+STATE = os.path.expanduser("~/.local/state/health.json")
+UPDATES = {"nixos-upgrade.service", "flatpak-update.service"}
+OURS = re.compile(r"Hyprland|quickshell|pipewire|wireplumber|ambient-display|deep-wallpaper", re.I)
+DAY = 86400
+problems, fine = [], []
+
+
+def run(*command, timeout=60):
+    return subprocess.run(command, capture_output=True, text=True, timeout=timeout)
+
+
+def read(path):
+    with open(path) as f:
+        return f.read().strip()
+
+
+def problem(what, detail="", command=""):
+    problems.append({"what": what, "detail": detail, "command": command})
+
+
+def journal(*options):
+    reply = run("journalctl", "--no-pager", "-q", "-o", "cat", *options)
+    if reply.returncode:
+        raise RuntimeError(reply.stderr.strip() or "journalctl failed")
+    return reply.stdout
+
+
+def last_result(what, unit, *scope):
+    out = run("systemctl", *scope, "show", "-p", "Result,ActiveState,SubState", unit).stdout
+    found = dict(line.split("=", 1) for line in out.splitlines())
+    if found["ActiveState"] == "activating" and found["SubState"] != "auto-restart":
+        try:
+            problems.extend(p for p in json.loads(read(STATE))["problems"] if p["what"] == what)
+        except (OSError, ValueError):
+            pass
+        return None
+    return found["Result"]
+
+
+def system_update():
+    unit = "nixos-upgrade.service"
+    result = last_result("System update failed", unit)
+    if result is None:
+        return "running now"
+    if result == "success":
+        return f"last run succeeded, on nixpkgs {json.loads(run('nixos-version', '--json').stdout)['nixpkgsRevision'][:10]}"
+    log = journal("-u", unit, "--since", "-2 days")
+    log = log[log.rfind("building the system configuration"):]
+    broken = re.search(r"Cannot build '/nix/store/[a-z0-9]{32}-(.+?)\.drv'", log)
+    error = re.search(r"^\s*error: (.+)", log, re.M)
+    detail = f"{broken[1]} did not build" if broken else error[1] if error else result
+    problem("System update failed", detail, f"journalctl -e -u {unit}")
+
+
+def flatpak_update():
+    unit = "flatpak-update.service"
+    result = last_result("Flatpak update failed", unit, "--user")
+    if result is None:
+        return "running now"
+    if result == "success":
+        return "last run succeeded"
+    log = journal("--user", "-u", unit, "--since", "-2 days")
+    errors = re.findall(r"^\s*error: (.+)", log, re.M | re.I)
+    problem("Flatpak update failed", errors[-1] if errors else result, f"journalctl --user -e -u {unit}")
+
+
+def services():
+    bad = []
+    for scope in ((), ("--user",)):
+        for unit in json.loads(run("systemctl", *scope, "list-units", "--failed", "--output=json").stdout):
+            if unit["unit"] not in UPDATES:
+                bad.append(unit["unit"])
+                problem("Service failed", unit["unit"], " ".join(["journalctl", *scope, "-e", "-u", unit["unit"]]))
+    return None if bad else "none failed"
+
+
+def battery():
+    for folder in glob.glob("/sys/class/power_supply/BAT*"):
+        kind = "energy" if os.path.exists(folder + "/energy_full") else "charge"
+        share = int(read(f"{folder}/{kind}_full")) / int(read(f"{folder}/{kind}_full_design"))
+        if share < 0.8:
+            problem("Battery worn", f"holds {share:.0%} of its design capacity")
+        else:
+            return f"holds {share:.1%} of its design capacity, {read(folder + '/cycle_count')} cycles"
+
+
+def drives():
+    said = []
+    objects = json.loads(run("busctl", "--json=short", "call", "org.freedesktop.UDisks2", "/org/freedesktop/UDisks2",
+                             "org.freedesktop.DBus.ObjectManager", "GetManagedObjects").stdout)["data"][0]
+    for path, interfaces in objects.items():
+        if "org.freedesktop.UDisks2.NVMe.Controller" not in interfaces:
+            continue
+        model = interfaces["org.freedesktop.UDisks2.Drive"]["Model"]["data"]
+        smart = json.loads(run("busctl", "--json=short", "call", "org.freedesktop.UDisks2", path,
+                               "org.freedesktop.UDisks2.NVMe.Controller", "SmartGetAttributes", "a{sv}", "0").stdout)["data"][0]
+        warning = interfaces["org.freedesktop.UDisks2.NVMe.Controller"]["SmartCriticalWarning"]["data"]
+        errors, used = smart["media_errors"]["data"], smart["percent_used"]["data"]
+        spare, least = smart["avail_spare"]["data"], smart["spare_thresh"]["data"]
+        if warning:
+            problem("SSD warning", f"{model}: {warning}")
+        if errors:
+            problem("SSD errors", f"{model}: {errors} unreadable or failed")
+        if used >= 80 or spare <= least + 10:
+            problem("SSD worn", f"{model}: {used}% of its rated life used, {spare}% spare left")
+        said.append(f"{used}% of rated life used, {errors} media errors")
+    return "; ".join(said)
+
+
+def space():
+    said = []
+    for path in ("/", "/boot"):
+        total, _, free = shutil.disk_usage(path)
+        if free / total < 0.1:
+            problem("Disk nearly full", f"{path}: {free / 1e9:.1f} GB free")
+        said.append(f"{path} {free / 1e9:.0f} GB free")
+    return ", ".join(said)
+
+
+def driver_dumps():
+    recent = [p for p in glob.glob("/var/lib/expertbook/gpu-dumps/*") if time.time() - os.path.getmtime(p) < DAY]
+    if recent:
+        problem("Driver saved an error dump", f"{len(recent)} in the last day", "ls -l /var/lib/expertbook/gpu-dumps")
+    return "none in the last day"
+
+
+def crashes():
+    reply = run("coredumpctl", "list", "--since", "-1 day", "--json=short", "--no-pager")
+    if reply.returncode and "No coredumps" not in reply.stderr:
+        raise RuntimeError(reply.stderr.strip())
+    out = reply.stdout.strip()
+    names = sorted({os.path.basename(c["exe"] or "") for c in json.loads(out or "[]") if OURS.search(c["exe"] or "")})
+    for name in names:
+        problem("Crashed in the last day", name, "coredumpctl list --since -1day")
+    return "no desktop crashes in the last day"
+
+
+def kernel():
+    log = journal("-b", "all", "-k", "--since", "-1 day")
+    lines = [line for line in log.splitlines()
+             if re.search(r"I/O error|nvme.*timeout|BTRFS error|EXT4-fs error|Hardware Error|MAX_RETRY|GPU HANG|Oops", line)]
+    if lines:
+        problem("Kernel error", lines[-1], "journalctl -k --since -1day")
+    return "no disk, graphics or sound-bus errors in the last day"
+
+
+def wifi():
+    log = journal("-u", "wpa_supplicant", "--since", "-1 day")
+    drops = [line for line in log.splitlines() if "CTRL-EVENT-DISCONNECTED" in line and "locally_generated" not in line]
+    if len(drops) >= 5:
+        problem("Wi-Fi dropped", f"{len(drops)} times in the last day", "journalctl -e -u wpa_supplicant")
+    return f"{len(drops)} drops in the last day"
+
+
+def firmware():
+    reply = run("fwupdmgr", "get-updates", "--json")
+    devices = json.loads(reply.stdout)["Devices"]
+    for device in devices:
+        problem("Firmware update available", device.get("Name", ""), "fwupdmgr get-updates")
+    return "no updates available"
+
+
+CHECKS = [("System update", system_update), ("Flatpak update", flatpak_update), ("Services", services), ("Battery", battery),
+          ("SSD", drives), ("Disk space", space), ("Driver dumps", driver_dumps), ("Crashes", crashes), ("Kernel", kernel),
+          ("Wi-Fi", wifi), ("Firmware", firmware)]
+
+for name, check in CHECKS:
+    before = len(problems)
+    try:
+        said = check()
+        if len(problems) == before and said:
+            fine.append((name, said))
+    except Exception as error:
+        problem("Could not check " + name, str(error) or type(error).__name__)
+
+os.makedirs(os.path.dirname(STATE), exist_ok=True)
+with open(STATE + ".new", "w") as f:
+    json.dump({"at": int(time.time()), "problems": problems}, f)
+os.replace(STATE + ".new", STATE)
+subprocess.run(["qs", "ipc", "call", "health", "refresh"], capture_output=True)
+
+for p in problems:
+    print(f"PROBLEM  {p['what']}: {p['detail']}")
+    if p["command"]:
+        print(f"         {p['command']}")
+for name, said in fine:
+    print(f"ok       {name}: {said}")
+if "--pause" in sys.argv:
+    input("\nEnter closes this window. ")

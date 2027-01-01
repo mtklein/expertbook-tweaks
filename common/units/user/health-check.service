@@ -1,0 +1,6 @@
+[Unit]
+Description=Check the health of the machine after an update
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/health-check

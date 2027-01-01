@@ -14,6 +14,7 @@
     options = "--delete-older-than 30d";
   };
   nixpkgs.config.allowUnfree = true;
+  documentation.doc.enable = false;
   system.autoUpgrade = {
     enable = true;
     flake = "'git+file:///home/mtklein/expertbook-tweaks?ref=master&dir=nixos#${config.networking.hostName}'";
@@ -32,6 +33,7 @@
     serviceConfig = {
       Restart = "on-failure";
       RestartSec = "10min";
+      ExecStopPost = "-${pkgs.systemd}/bin/systemctl --user -M mtklein@ start --no-block health-check.service";
     };
   };
   programs.git = {
@@ -105,6 +107,7 @@
         ExecStart = "${pkgs.flatpak}/bin/flatpak update --user --noninteractive --assumeyes";
         Restart = "on-failure";
         RestartSec = "10min";
+        ExecStopPost = "-${pkgs.systemd}/bin/systemctl --user start --no-block health-check.service";
       };
     };
   };

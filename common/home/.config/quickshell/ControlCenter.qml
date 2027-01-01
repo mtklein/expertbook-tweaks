@@ -15,6 +15,7 @@ Item {
   readonly property string flag: Quickshell.env("HOME") + "/.local/state/stay-awake"
   property bool awake: false
   property string reboot: ""
+  property var problems: []
   property var charge: ["full", "auto", "0", "100"]
 
   function duration(seconds) {
@@ -90,6 +91,23 @@ Item {
   }
 
   Process {
+    id: healthRead
+    command: ["cat", Quickshell.env("HOME") + "/.local/state/health.json"]
+    running: true
+    stdout: StdioCollector {
+      onStreamFinished: {
+        var found = String(text).trim()
+        root.problems = found === "" ? [] : JSON.parse(found).problems
+      }
+    }
+  }
+
+  IpcHandler {
+    target: "health"
+    function refresh(): void { healthRead.running = true }
+  }
+
+  Process {
     id: check
     command: ["test", "-e", root.flag]
     running: true
@@ -114,6 +132,12 @@ Item {
       height: Theme.barHeight
       visible: Sound.muted
       text: Sound.headphones ? "󰟎" : "󰝟"
+    }
+    BarIcon {
+      height: Theme.barHeight
+      visible: root.problems.length > 0
+      text: "󰀦"
+      color: Theme.attention
     }
     BarIcon {
       height: Theme.barHeight
@@ -225,6 +249,19 @@ Item {
       note: root.reboot
       strong: true
       onClicked: Quickshell.execDetached(["session-end", "reboot"])
+    }
+    Repeater {
+      model: root.problems
+      PanelRow {
+        required property var modelData
+        icon: "󰀦"
+        label: modelData.what
+        strong: true
+        onClicked: {
+          Panels.close()
+          Quickshell.execDetached(["ghostty", "-e", "health-check", "--pause"])
+        }
+      }
     }
     PanelRow {
       readonly property var names: ["Power saver", "Balanced", "Performance"]

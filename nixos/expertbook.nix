@@ -57,6 +57,7 @@ in
     "xe.enable_psr=1"
     "resume_offset=102009626"
   ];
+  boot.extraModprobeConfig = "options iwlwifi enable_ini=0";
   hardware.cpu.intel.updateMicrocode = true;
   nixpkgs.overlays = [
     (final: prev: {
