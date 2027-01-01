@@ -1,0 +1,4 @@
+#!/bin/sh
+icd=share/vulkan/icd.d/intel_icd
+export XMX_STOCK_ICD=/run/opengl-driver/$icd.x86_64.json:/run/opengl-driver-32/$icd.i686.json
+exec "$HOME/xess-xmx/xmx-stock.sh" "$@"
