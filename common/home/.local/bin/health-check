@@ -136,12 +136,9 @@ def driver_dumps():
 
 
 def crashes():
-    reply = run("coredumpctl", "list", "--since", "-1 day", "--json=short", "--no-pager")
-    if reply.returncode and "No coredumps" not in reply.stderr:
-        raise RuntimeError(reply.stderr.strip())
-    out = reply.stdout.strip()
-    names = sorted({os.path.basename(c["exe"] or "") for c in json.loads(out or "[]") if OURS.search(c["exe"] or "")})
-    for name in names:
+    log = journal("MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1", "--since", "-1 day", "--output-fields=COREDUMP_EXE", "-o", "json")
+    programs = [json.loads(line).get("COREDUMP_EXE") or "" for line in log.splitlines()]
+    for name in sorted({os.path.basename(p) for p in programs if OURS.search(p)}):
         problem("Crashed in the last day", name, "coredumpctl list --since -1day")
     return "no desktop crashes in the last day"
 

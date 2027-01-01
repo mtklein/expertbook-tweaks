@@ -36,6 +36,7 @@
       ExecStopPost = "-${pkgs.systemd}/bin/systemctl --user -M mtklein@ restart --no-block health-check.service";
     };
   };
+  systemd.services.NetworkManager.stopIfChanged = false;
   programs.git = {
     enable = true;
     config.safe.directory = [ "/home/mtklein/expertbook-tweaks" "/home/mtklein/expertbook-tweaks/.git" ];
@@ -196,6 +197,7 @@
     enable32Bit = true;
   };
   programs.steam.enable = true;
+  programs.steam.extraCompatPackages = [ pkgs.proton-ge-bin ];
   services.flatpak.enable = true;
   systemd.user.timers.flatpak-update = {
     wantedBy = [ "timers.target" ];
