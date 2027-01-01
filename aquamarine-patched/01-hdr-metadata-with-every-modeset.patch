@@ -1,0 +1,11 @@
+--- a/src/backend/drm/DRM.cpp	2027-01-01 13:11:25.411089363 -0600
++++ b/src/backend/drm/DRM.cpp	2027-01-01 13:11:25.453827041 -0600
+@@ -2801,6 +2801,8 @@
+ 
+     data.blocking  = BLOCKING || formatMismatch;
+     data.modeset   = NEEDS_RECONFIG || lastCommitNoBuffer || formatMismatch;
++    if (data.modeset && STATE.enabled && STATE.hdrMetadata.hdmi_metadata_type1.eotf)
++        data.hdrMetadata = STATE.hdrMetadata;
+     data.flags     = flags;
+     data.test      = onlyTest;
+     data.enabled   = STATE.enabled;

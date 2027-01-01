@@ -128,7 +128,11 @@
   programs.hyprland = {
     enable = true;
     withUWSM = true;
-    package = pkgs.hyprland.overrideAttrs (old: {
+    package = (pkgs.hyprland.override {
+      aquamarine = pkgs.aquamarine.overrideAttrs (old: {
+        patches = (old.patches or [ ]) ++ [ (repo + "/aquamarine-patched/01-hdr-metadata-with-every-modeset.patch") ];
+      });
+    }).overrideAttrs (old: {
       patches = (old.patches or [ ]) ++ (map (f: repo + "/hyprland-patched/${f}")
         (lib.filter (lib.hasSuffix ".patch") (lib.attrNames (builtins.readDir (repo + "/hyprland-patched")))));
     });
