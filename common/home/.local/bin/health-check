@@ -36,22 +36,23 @@ def journal(*options):
 
 
 def last_result(what, unit, *scope):
-    out = run("systemctl", *scope, "show", "-p", "Result,ActiveState,SubState", unit).stdout
+    out = run("systemctl", *scope, "show", "-p", "Result,ActiveState,SubState,ExecMainExitTimestampMonotonic", unit).stdout
     found = dict(line.split("=", 1) for line in out.splitlines())
-    if found["ActiveState"] == "activating" and found["SubState"] != "auto-restart":
+    running = found["ActiveState"] == "activating" and found["SubState"] != "auto-restart"
+    if running or found["ExecMainExitTimestampMonotonic"] == "0":
         try:
             problems.extend(p for p in json.loads(read(STATE))["problems"] if p["what"] == what)
         except (OSError, ValueError):
             pass
-        return None
-    return found["Result"]
+        return "running now" if running else "has not run since the restart", None
+    return None, found["Result"]
 
 
 def system_update():
     unit = "nixos-upgrade.service"
-    result = last_result("System update failed", unit)
-    if result is None:
-        return "running now"
+    waiting, result = last_result("System update failed", unit)
+    if waiting:
+        return waiting
     if result == "success":
         return f"last run succeeded, on nixpkgs {json.loads(run('nixos-version', '--json').stdout)['nixpkgsRevision'][:10]}"
     log = journal("-u", unit, "--since", "-2 days")
@@ -64,9 +65,9 @@ def system_update():
 
 def flatpak_update():
     unit = "flatpak-update.service"
-    result = last_result("Flatpak update failed", unit, "--user")
-    if result is None:
-        return "running now"
+    waiting, result = last_result("Flatpak update failed", unit, "--user")
+    if waiting:
+        return waiting
     if result == "success":
         return "last run succeeded"
     log = journal("--user", "-u", unit, "--since", "-2 days")

@@ -33,7 +33,7 @@
     serviceConfig = {
       Restart = "on-failure";
       RestartSec = "10min";
-      ExecStopPost = "-${pkgs.systemd}/bin/systemctl --user -M mtklein@ start --no-block health-check.service";
+      ExecStopPost = "-${pkgs.systemd}/bin/systemctl --user -M mtklein@ restart --no-block health-check.service";
     };
   };
   programs.git = {
@@ -107,7 +107,7 @@
         ExecStart = "${pkgs.flatpak}/bin/flatpak update --user --noninteractive --assumeyes";
         Restart = "on-failure";
         RestartSec = "10min";
-        ExecStopPost = "-${pkgs.systemd}/bin/systemctl --user start --no-block health-check.service";
+        ExecStopPost = "-${pkgs.systemd}/bin/systemctl --user restart --no-block health-check.service";
       };
     };
   };
