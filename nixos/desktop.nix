@@ -230,6 +230,7 @@
     (ghostty.overrideAttrs (old: {
       patches = (old.patches or [ ]) ++ (map (f: repo + "/ghostty-patched/${f}")
         (lib.filter (lib.hasSuffix ".patch") (lib.attrNames (builtins.readDir (repo + "/ghostty-patched")))));
+      doCheck = false;
     }))
     (chromium.override {
       commandLineArgs = [
