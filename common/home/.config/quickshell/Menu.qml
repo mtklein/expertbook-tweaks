@@ -76,7 +76,7 @@ PanelWindow {
     if (item.command) Quickshell.execDetached(item.command)
     else {
       Launches.start()
-      Quickshell.execDetached(["uwsm-app", "--", item.entry.id + ".desktop"])
+      Quickshell.execDetached(["uwsm-app"].concat(item.entry.runInTerminal ? ["-T"] : [], ["--"], item.entry.command))
     }
   }
 
