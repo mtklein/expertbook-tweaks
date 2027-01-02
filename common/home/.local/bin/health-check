@@ -131,7 +131,8 @@ def space():
 def driver_dumps():
     recent = [p for p in glob.glob("/var/lib/expertbook/gpu-dumps/*") if time.time() - os.path.getmtime(p) < DAY]
     if recent:
-        problem("Driver saved an error dump", f"{len(recent)} in the last day", "ls -l /var/lib/expertbook/gpu-dumps")
+        drivers = sorted({os.path.basename(p).partition("-")[2] or "unknown driver" for p in recent})
+        problem("A driver saved a debug dump", f"{', '.join(drivers)}: {len(recent)} in the last day", "ls -l /var/lib/expertbook/gpu-dumps")
     return "none in the last day"
 
 
